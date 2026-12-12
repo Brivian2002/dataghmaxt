@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { StatCard, Badge } from "@/components/ui";

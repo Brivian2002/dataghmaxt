@@ -9,7 +9,7 @@
     "start": "next start -p 3000 -H 0.0.0.0",
     "swap:prisma:sqlite": "node scripts/swap-prisma.mjs",
     "db:push:sqlite": "node scripts/swap-prisma.mjs && prisma db push --schema prisma/schema.sqlite.prisma --skip-generate && prisma generate --schema prisma/schema.sqlite.prisma && node prisma/seed.mjs",
-    "db:push:postgres": "prisma db push && prisma generate && node prisma/seed.mjs",
+    "db:push:postgres": "prisma db push && prisma generate",
     "db:seed": "node prisma/seed.mjs"
   },
   "dependencies": {

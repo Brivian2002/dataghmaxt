@@ -23,6 +23,9 @@ function hashPasswordStable(password, salt) {
 const GHS = (v) => Math.round(v * 100);
 
 async function main() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("The demo seed is disabled in production; it deletes application data and creates demo accounts.");
+  }
   console.log("Seeding DataGHmart demo data...");
 
   // wipe (dependency order)

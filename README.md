@@ -48,24 +48,27 @@ Demo accounts (seeded):
 a decline → order tracking. Supplier outcomes (success/failure/timeout) are injected deterministically by the
 simulator so fallback and reconciliation paths can be demonstrated.
 
-## Production (PostgreSQL + Vercel)
+## Production (PostgreSQL + Netlify)
 
 ```bash
-cp .env.example .env      # fill real values
-npm run db:push:postgres  # against DATABASE_URL (Neon / Vercel Postgres)
+cp .env.example .env      # local setup only; use Netlify's encrypted environment settings in production
+npm run db:push:postgres  # schema + client only; does not create demo users or data
 npm run build
 ```
 
-1. Push this repo to GitHub → import into **Vercel**.
-2. Set environment variables from `.env.example` (Production env):
-   `DATABASE_URL`, `AUTH_SECRET`, `APP_BASE_URL`, `SUPPLIER_MODE=live`, the four
-   `DATAMART_*` secrets, `PAYMENT_PROVIDER=paystack` + `PAYSTACK_*` (after merchant approval),
-   `CRON_SECRET`.
-3. Never prefix secrets with `NEXT_PUBLIC_`; keep supplier + gateway keys server-side only (§11.1).
-4. Point the DataMart store webhooks at `/api/webhooks/datamart/simple` and `/api/webhooks/datamart/full`,
-   and the gateway webhook at `/api/webhooks/payments/paystack`.
-5. Vercel Cron calls `/api/cron/reconcile` every 5 minutes (Hobby plan limits crons to daily — upgrade or
-   use an external scheduler for 5-minute cadence).
+1. Connect the `main` branch to the existing **Netlify** site and use `npm run build` as the build command.
+2. Set production `SUPPLIER_MODE=live` and `PAYMENT_PROVIDER=paystack`; the application rejects simulator/mock
+   providers in production. Configure `APP_BASE_URL`, `DATABASE_URL`, `DATABASE_SSL`, `AUTH_SECRET` (at least
+   32 characters), and `CRON_SECRET` in Netlify's encrypted environment settings.
+3. Add both store API keys and their actual HMAC webhook secrets, plus `DATAMART_API_BASE_URL`. Do not put the
+   webhook target URL in a `*_WEBHOOK_SECRET` variable. Configure each DataMart key's webhook target as
+   `https://<site>/api/webhooks/datamart/simple` or `/api/webhooks/datamart/full`.
+4. Configure Paystack's live secret/webhook credentials only after merchant approval; set its webhook target to
+   `https://<site>/api/webhooks/payments/paystack`. Checkout remains unavailable until the real credentials exist.
+5. Apply the PostgreSQL schema through a reviewed migration process. The demo seed deletes application data and
+   is blocked in production; never run it against a live database. Provision the first admin with a unique,
+   high-entropy credential before opening access to customers.
+6. Never prefix secrets with `NEXT_PUBLIC_`; supplier and payment credentials stay server-side only.
 
 ## Switching from simulator to real suppliers
 

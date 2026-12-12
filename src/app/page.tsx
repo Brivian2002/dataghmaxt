@@ -5,6 +5,8 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
 
+export const dynamic = "force-dynamic";
+
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
   { n: 2, title: "Choose your bundle", text: "Pick a size from 1GB to 20GB with clear, fixed prices. No expiry on any bundle." },

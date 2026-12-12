@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { HealthPill } from "@/components/ui";

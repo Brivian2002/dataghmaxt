@@ -105,7 +105,9 @@ const mockAdapter: PaymentAdapter = {
 
 export function getPaymentAdapter(provider?: string): PaymentAdapter {
   const p = provider ?? env.paymentProvider;
-  return p === "paystack" ? paystackAdapter : mockAdapter;
+  if (p === "paystack") return paystackAdapter;
+  if (p === "mock" && process.env.NODE_ENV !== "production") return mockAdapter;
+  throw new Error(`Payment provider '${p}' is not enabled for this environment`);
 }
 
 /**

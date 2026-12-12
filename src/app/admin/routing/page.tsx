@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { db } from "@/lib/db";
 import { getRoutingConfig } from "@/lib/routing";
 import { RoutingForm } from "@/components/admin-actions";

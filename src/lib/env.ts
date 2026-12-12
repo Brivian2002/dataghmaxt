@@ -6,18 +6,20 @@ function str(name: string, fallback = ""): string {
   return process.env[name] || fallback;
 }
 
-export const env = {
-  authSecret: str("AUTH_SECRET", "dev-only-secret-do-not-use-in-production"),
-  baseUrl: str("APP_BASE_URL", "http://localhost:3000"),
+const production = process.env.NODE_ENV === "production";
 
-  // supplier integration: "simulator" (default, deterministic fake stores) | "live"
-  supplierMode: (str("SUPPLIER_MODE", "simulator") === "live" ? "live" : "simulator") as
+export const env = {
+  authSecret: str("AUTH_SECRET", production ? "" : "dev-only-secret-do-not-use-in-production"),
+  baseUrl: str("APP_BASE_URL", production ? "" : "http://localhost:3000"),
+
+  // Production defaults to real suppliers; simulator is for local development only.
+  supplierMode: (str("SUPPLIER_MODE", production ? "live" : "simulator") === "live" ? "live" : "simulator") as
     | "simulator"
     | "live",
   datamartBaseUrl: str("DATAMART_API_BASE_URL", ""),
 
-  // payment: "mock" (sandbox hosted page) | "paystack"
-  paymentProvider: (str("PAYMENT_PROVIDER", "mock") === "paystack" ? "paystack" : "mock") as
+  // Production defaults to Paystack; mock checkout is for local development only.
+  paymentProvider: (str("PAYMENT_PROVIDER", production ? "paystack" : "mock") === "paystack" ? "paystack" : "mock") as
     | "mock"
     | "paystack",
 

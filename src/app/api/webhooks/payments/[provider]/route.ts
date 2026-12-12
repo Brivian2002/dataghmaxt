@@ -9,6 +9,7 @@ import { processPaymentWebhook } from "@/lib/webhooks";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
   try {
     const { provider } = await params;
+    if (process.env.NODE_ENV === "production" && provider !== "paystack") return err("Only Paystack webhooks are enabled in production", 404);
     if (provider !== "paystack" && provider !== "mock") return err("Unknown provider", 404);
     const rawBody = await req.text();
     const signature =

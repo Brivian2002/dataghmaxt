@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { db } from "@/lib/db";
 import { HealthPill, StatCard } from "@/components/ui";
 import { formatGHS } from "@/lib/money";

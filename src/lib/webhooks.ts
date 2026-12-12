@@ -87,7 +87,7 @@ export async function processSupplierWebhook(input: SupplierWebhookInput): Promi
   if (!supplier) return { accepted: false, detail: "Unknown supplier" };
 
   const secret = secretByRef(supplier.webhookSecretRef);
-  const valid = verifyHmac(input.rawBody, input.signature, secret || "simulator-webhook-secret", "sha256");
+  const valid = verifyHmac(input.rawBody, input.signature, secret, "sha256");
   let payload: Record<string, unknown> = {};
   try {
     payload = JSON.parse(input.rawBody) as Record<string, unknown>;
@@ -171,7 +171,7 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
   const valid =
     input.provider === "paystack"
       ? verifyHmac(input.rawBody, input.signature, process.env.PAYSTACK_WEBHOOK_SECRET ?? "", "sha512")
-      : verifyHmac(input.rawBody, input.signature, process.env.MOCK_WEBHOOK_SECRET ?? "mock-webhook-secret", "sha256");
+      : verifyHmac(input.rawBody, input.signature, process.env.MOCK_WEBHOOK_SECRET ?? "", "sha256");
 
   const eventType = String(payload.event ?? "unknown");
   const data = (payload.data ?? {}) as Record<string, unknown>;

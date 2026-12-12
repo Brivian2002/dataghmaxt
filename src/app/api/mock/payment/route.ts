@@ -11,8 +11,8 @@ import { processPaymentWebhook } from "@/lib/webhooks";
  * No card data is accepted, stored or processed here.
  */
 export async function POST(req: NextRequest) {
-  if (process.env.NODE_ENV === "production" && process.env.PAYMENT_PROVIDER === "paystack") {
-    return err("Mock gateway is disabled while PAYMENT_PROVIDER=paystack", 403);
+  if (process.env.NODE_ENV === "production") {
+    return err("Mock payment endpoint is disabled in production", 404);
   }
   const body = await readJson<{ reference?: string; outcome?: "success" | "failure" }>(req);
   const reference = body.reference ?? "";

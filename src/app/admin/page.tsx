@@ -41,7 +41,7 @@ export default async function AdminOverview() {
         <StatCard label="Pending dispatch" value={String(pending)} />
         <StatCard label="Unresolved attempts" value={String(unresolved)} hint={unresolved > 0 ? "Run reconciliation" : "All clear"} />
         <StatCard label="Suppliers" value={`${suppliers.filter((s) => s.enabled).length}/${suppliers.length} enabled`} />
-        <StatCard label="Routing mode" value="Weighted" hint={suppliers.map((s) => `${s.storeType} ${s.weight}%").join(" · ")} />
+        <StatCard label="Routing mode" value="Weighted" hint={suppliers.map((s) => `${s.storeType} ${s.weight}%`).join(" · ")} />
       </div>
 
       <section>

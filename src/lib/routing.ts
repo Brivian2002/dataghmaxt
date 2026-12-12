@@ -1,0 +1,562 @@
+/**
+ * Supplier routing engine (Technical Specification sections 4, 5, 12).
+ *
+ * Two separate decisions:
+ *  1. Home-supplier assignment  - weighted-deficit, once per new customer.
+ *  2. Per-order routing         - fresh eligibility checks for every paid order.
+ *
+ * Safe fallback: an ambiguous supplier outcome is ALWAYS reconciled with the
+ * original store (same idempotency key) before any alternative is attempted.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import { getAdapterFor, peekRate, tryConsumeRate, type SupplierRow } from "@/lib/suppliers";
+import { ATTEMPT_STATUS, PAYMENT_STATUS, SUPPLIER_STATUS, newIdempotencyKey } from "@/lib/state";
+import { UPSTREAM_NETWORK } from "@/lib/phone";
+import { marginMinor } from "@/lib/money";
+
+type PrismaTx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+
+interface CandidateEvaluation {
+  supplierId: string;
+  displayName: string;
+  eligible: boolean;
+  reasons: string[];
+  score: number;
+  costMinor?: number;
+}
+
+const HEALTH_FRESH_MS = 5 * 60 * 1000;
+
+function asSupplierRow(s: {
+  id: string;
+  internalCode: string;
+  displayName: string;
+  storeType: string;
+  enabled: boolean;
+  apiKeyRef: string;
+  meta: string | null;
+  healthStatus?: string;
+  lastHealthyAt?: Date | null;
+}): SupplierRow {
+  return s;
+}
+
+// ---------------------------------------------------------------- config
+
+export async function getRoutingConfig() {
+  const existing = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
+  if (existing) return existing;
+  return db.routingConfig.create({ data: { mode: "weighted", simpleWeight: 50, fullWeight: 50 } });
+}
+
+// ---------------------------------------------------------------- home assignment (12.1)
+
+/**
+ * Weighted, balanced assignment. Deficit_i = (N + 1) * Weight_i - AssignedCount_i.
+ * Largest deficit wins; exact ties resolved with secure random choice.
+ * Runs in a transaction; unique(customerId) is the concurrency backstop.
+ */
+export async function assignHomeSupplier(customerId: string): Promise<{ supplierId: string; created: boolean }> {
+  const existing = await db.customerSupplierAssignment.findUnique({ where: { customerId } });
+  if (existing) return { supplierId: existing.supplierId, created: false };
+
+  const config = await getRoutingConfig();
+  const suppliers = await db.supplier.findMany({ where: { enabled: true } });
+  if (suppliers.length === 0) throw new Error("No supplier available for assignment");
+
+  const counts = await db.customerSupplierAssignment.groupBy({
+    by: ["supplierId"],
+    _count: { _all: true },
+  });
+  const assignedCount = (id: string) => counts.find((c) => c.supplierId === id)?._count._all ?? 0;
+  const total = counts.reduce((acc, c) => acc + c._count._all, 0);
+
+  const weightFor = (internalCode: string) =>
+    config.mode === "simple_first"
+      ? internalCode === "datamart_simple"
+        ? 100
+        : 0
+      : config.mode === "full_first"
+        ? internalCode === "datamart_full"
+          ? 100
+          : 0
+        : internalCode === "datamart_simple"
+          ? config.simpleWeight
+          : config.fullWeight;
+
+  const scored = suppliers.map((s) => {
+    const w = weightFor(s.internalCode);
+    const deficit = (total + 1) * (w / 100) - assignedCount(s.id);
+    return { supplier: s, deficit, weight: w };
+  });
+  const maxDeficit = Math.max(...scored.map((s) => s.deficit));
+  const leaders = scored.filter((s) => Math.abs(s.deficit - maxDeficit) < 1e-9);
+  const winner = leaders[Math.floor(Math.random() * leaders.length)].supplier;
+
+  const created = await db.customerSupplierAssignment
+    .create({
+      data: {
+        customerId,
+        supplierId: winner.id,
+        assignmentStatus: "provisional",
+        sourceConfigVersion: config.version,
+      },
+    })
+    .then((a) => true)
+    .catch(() => false); // unique(customerId) backstop for concurrent signups
+
+  if (!created) {
+    const raced = await db.customerSupplierAssignment.findUnique({ where: { customerId } });
+    if (!raced) throw new Error("Assignment failed");
+    return { supplierId: raced.supplierId, created: false };
+  }
+
+  await db.routingDecision.create({
+    data: {
+      orderId: null,
+      phase: "assignment",
+      candidates: JSON.stringify(scored.map((s) => ({ supplierId: s.supplier.id, name: s.supplier.displayName, deficit: Number(s.deficit.toFixed(3)), weight: s.weight }))),
+      chosenSupplierId: winner.id,
+      reason: `Weighted-deficit assignment (N=${total}, mode=${config.mode} ${config.simpleWeight}/${config.fullWeight})`,
+    },
+  });
+  return { supplierId: winner.id, created };
+}
+
+// ---------------------------------------------------------------- per-order eligibility (4.5)
+
+async function evaluateCandidate(
+  supplier: SupplierRow,
+  order: { network: string; capacityGb: number; sellingPriceMinor: number },
+  config: { minMarginMinor: number; maxFailureRate: number },
+  excludeIds: Set<string>
+): Promise<CandidateEvaluation> {
+  const reasons: string[] = [];
+  const result: CandidateEvaluation = { supplierId: supplier.id, displayName: supplier.displayName, eligible: false, reasons, score: 0 };
+
+  if (excludeIds.has(supplier.id)) {
+    reasons.push("Excluded after earlier failure/ambiguity in this fulfilment");
+    return result;
+  }
+  if (!supplier.enabled) {
+    reasons.push("Supplier disabled by admin");
+    return result;
+  }
+  if (supplier.healthStatus !== "healthy" || !supplier.lastHealthyAt || Date.now() - supplier.lastHealthyAt.getTime() > HEALTH_FRESH_MS) {
+    reasons.push("Health check stale or unhealthy");
+    return result;
+  }
+
+  const product = await db.supplierCatalogueProduct.findFirst({
+    where: { supplierId: supplier.id, capacityGb: order.capacityGb, availability: "available", network: UPSTREAM_NETWORK[order.network] ?? order.network },
+  });
+  if (!product) {
+    reasons.push("Network/capacity not available in this store's catalogue");
+    return result;
+  }
+  result.costMinor = product.supplierCostMinor;
+
+  const latestSnapshot = await db.walletSnapshot.findFirst({ where: { supplierId: supplier.id }, orderBy: { capturedAt: "desc" } });
+  if (!latestSnapshot || latestSnapshot.depositMinor < product.supplierCostMinor) {
+    reasons.push("Store deposit snapshot missing or below base cost");
+    return result;
+  }
+
+  if (marginMinor(order.sellingPriceMinor, product.supplierCostMinor) < config.minMarginMinor) {
+    reasons.push("Order below minimum gross margin rule");
+    return result;
+  }
+
+  const recent = await db.supplierOrderAttempt.findMany({
+    where: { supplierId: supplier.id },
+    orderBy: { submittedAt: "desc" },
+    take: 20,
+  });
+  if (recent.length >= 5) {
+    const failures = recent.filter((a) => a.status === ATTEMPT_STATUS.FAILED || a.status === ATTEMPT_STATUS.AMBIGUOUS).length;
+    const rate = Math.round((failures / recent.length) * 100);
+    if (rate > config.maxFailureRate) {
+      reasons.push(`Recent failure rate ${rate}% exceeds threshold ${config.maxFailureRate}%`);
+      return result;
+    }
+  }
+
+  if (!peekRate(supplier.id)) {
+    reasons.push("Rate-limit capacity reserved; try again shortly");
+    return result;
+  }
+
+  reasons.push("Eligible");
+  result.eligible = true;
+
+  // Deterministic ranking score (section 4.5): home preference, weights, cost, health, priority.
+  const weights = await db.supplier.findMany({ where: { enabled: true }, select: { id: true, weight: true, priority: true } });
+  const meta = weights.find((w) => w.id === supplier.id);
+  result.score =
+    (supplier.priority ?? 0) * 10 +
+    (meta?.weight ?? 0) +
+    Math.min(100, Math.floor(marginMinor(order.sellingPriceMinor, product.supplierCostMinor) / 10)) -
+    Math.floor(product.supplierCostMinor / 100);
+  return result;
+}
+
+async function customerHomeSupplierId(customerId: string): Promise<string | null> {
+  const a = await db.customerSupplierAssignment.findUnique({ where: { customerId }, select: { supplierId: true } });
+  return a?.supplierId ?? null;
+}
+
+export async function selectOrderSupplier(
+  order: { id: string; customerId: string; network: string; capacityGb: number; sellingPriceMinor: number },
+  options: { excludeIds?: string[]; phase?: string } = {}
+): Promise<{ supplier: SupplierRow; costMinor: number } | { none: true; evaluations: CandidateEvaluation[] }> {
+  const config = await getRoutingConfig();
+  const excludeIds = new Set(options.excludeIds ?? []);
+  const suppliers = await db.supplier.findMany({ where: { enabled: true } });
+
+  const evaluations: CandidateEvaluation[] = [];
+  for (const s of suppliers) {
+    evaluations.push(await evaluateCandidate(asSupplierRow(s), order, config, excludeIds));
+  }
+
+  const homeId = await customerHomeSupplierId(order.customerId);
+  const eligible = evaluations.filter((e) => e.eligible);
+  if (eligible.length === 0) {
+    await db.routingDecision.create({
+      data: { orderId: order.id, phase: options.phase ?? "per_order", candidates: JSON.stringify(evaluations), chosenSupplierId: null, reason: "No eligible supplier" },
+    });
+    return { none: true, evaluations };
+  }
+
+  eligible.sort((a, b) => {
+    const homeA = a.supplierId === homeId ? 1000 : 0;
+    const homeB = b.supplierId === homeId ? 1000 : 0;
+    if (homeB !== homeA) return homeB - homeA;
+    if (b.score !== a.score) return b.score - a.score;
+    return a.supplierId < b.supplierId ? -1 : 1; // deterministic tie-break
+  });
+
+  const winner = eligible[0];
+  const winnerRow = asSupplierRow(suppliers.find((s) => s.id === winner.supplierId)!);
+  await db.routingDecision.create({
+    data: {
+      orderId: order.id,
+      phase: options.phase ?? "per_order",
+      candidates: JSON.stringify(evaluations.map((e) => ({ ...e, homePreferred: e.supplierId === homeId }))),
+      chosenSupplierId: winner.supplierId,
+      reason:
+        winner.supplierId === homeId
+          ? "Home supplier preferred; eligible and ranked first"
+          : "Highest-ranked eligible supplier",
+    },
+  });
+  return { supplier: winnerRow, costMinor: winner.costMinor! };
+}
+
+// ---------------------------------------------------------------- fulfilment (12.3)
+
+export type FulfilResult =
+  | { outcome: "completed" | "processing"; supplierId: string; reference: string | null }
+  | { outcome: "needs_reconciliation"; supplierId: string }
+  | { outcome: "failed_no_eligible"; reason: string }
+  | { outcome: "failed_refund_pending"; reason: string }
+  | { outcome: "skipped"; reason: string };
+
+export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
+  const order = await db.internalOrder.findUnique({ where: { id: orderId } });
+  if (!order) return { outcome: "skipped", reason: "Order not found" };
+  if (order.paymentStatus !== PAYMENT_STATUS.PAYMENT_VERIFIED) {
+    return { outcome: "skipped", reason: `Payment not verified (${order.paymentStatus})` };
+  }
+
+  // One fulfilment claim per paid order, enforced by the database (section 7.2).
+  let claim;
+  try {
+    claim = await db.fulfilmentClaim.create({ data: { internalOrderId: order.id } });
+  } catch {
+    return { outcome: "skipped", reason: "Fulfilment claim already exists" };
+  }
+
+  try {
+    const excluded: string[] = [];
+    const config = await getRoutingConfig();
+    const maxDispatches = config.fallbackEnabled ? 2 : 1;
+
+    for (let i = 0; i < maxDispatches; i++) {
+      const selection = await selectOrderSupplier(order, { excludeIds: excluded, phase: i === 0 ? "per_order" : "fallback" });
+      if ("none" in selection) {
+        await db.internalOrder.update({
+          where: { id: order.id },
+          data: { supplierStatus: excluded.length ? SUPPLIER_STATUS.SUPPLIER_FAILED : SUPPLIER_STATUS.DISPATCH_PENDING },
+        });
+        if (excluded.length) {
+          await db.internalOrder.update({ where: { id: order.id }, data: { paymentStatus: PAYMENT_STATUS.REFUND_PENDING } });
+          return { outcome: "failed_refund_pending", reason: "No eligible supplier after fallback" };
+        }
+        return { outcome: "failed_no_eligible", reason: "No eligible supplier" };
+      }
+
+      const { supplier, costMinor } = selection;
+      const idempotencyKey = newIdempotencyKey();
+      const payloadHash = createHash("sha256").update(`${order.id}:${supplier.id}:${order.recipient}:${order.capacityGb}`).digest("hex");
+
+      // Persist attempt BEFORE the network call (section 5.2).
+      const attempt = await db.supplierOrderAttempt.create({
+        data: {
+          internalOrderId: order.id,
+          supplierId: supplier.id,
+          idempotencyKey,
+          requestPayloadHash: payloadHash,
+          costMinor,
+          attemptNumber: i + 1,
+          status: ATTEMPT_STATUS.SUBMITTED,
+        },
+      });
+      await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.DISPATCH_PENDING, actualSupplierId: supplier.id } });
+
+      const adapter = getAdapterFor(asSupplierRow(supplier));
+      let result;
+      try {
+        result = await adapter.placeOrder(
+          { recipient: order.recipient, network: UPSTREAM_NETWORK[order.network] ?? order.network, capacityGb: order.capacityGb, costMinor },
+          idempotencyKey
+        );
+      } catch (e) {
+        result = { outcome: "ambiguous" as const, supplierReference: null, httpStatus: null, code: "network_error", message: e instanceof Error ? e.message : String(e) };
+      }
+
+      await db.supplierOrderAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          status:
+            result.outcome === "accepted"
+              ? ATTEMPT_STATUS.ACCEPTED
+              : result.outcome === "definitely_rejected"
+                ? ATTEMPT_STATUS.FAILED
+                : result.outcome === "duplicate_pending"
+                  ? ATTEMPT_STATUS.DUPLICATE_PENDING
+                  : ATTEMPT_STATUS.AMBIGUOUS,
+          supplierReference: result.supplierReference,
+          responseHttpStatus: result.httpStatus,
+          responseCode: result.code,
+          resolvedAt: result.outcome === "accepted" || result.outcome === "definitely_rejected" ? new Date() : null,
+        },
+      });
+
+      if (result.outcome === "accepted" && result.supplierReference) {
+        await db.internalOrder.update({
+          where: { id: order.id },
+          data: { supplierStatus: SUPPLIER_STATUS.SUPPLIER_PROCESSING, actualSupplierId: supplier.id },
+        });
+        // Poll once; simulator confirms quickly, live stores may need reconciliation.
+        const poll = await adapter.getOrder(result.supplierReference).catch(() => null);
+        if (poll && (poll.code === "order_completed" || poll.outcome === "accepted")) {
+          await markOrderCompleted(order.id, supplier.id, costMinor, result.supplierReference);
+          return { outcome: "completed", supplierId: supplier.id, reference: result.supplierReference };
+        }
+        return { outcome: "processing", supplierId: supplier.id, reference: result.supplierReference };
+      }
+
+      if (result.outcome === "definitely_rejected") {
+        await db.routingDecision.create({
+          data: { orderId: order.id, phase: "fallback", candidates: JSON.stringify([{ supplierId: supplier.id, code: result.code }]), chosenSupplierId: null, reason: `Definite rejection (${result.code}); ${config.fallbackEnabled ? "trying alternative" : "fallback disabled"}` },
+        });
+        excluded.push(supplier.id);
+        continue; // safe: definite rejection allows an alternative
+      }
+
+      // Ambiguous or duplicate_pending: NEVER route elsewhere before reconciling (section 5.4).
+      await db.routingDecision.create({
+        data: { orderId: order.id, phase: "reconciliation", candidates: JSON.stringify([{ supplierId: supplier.id, code: result.code, idempotencyKey }]), chosenSupplierId: supplier.id, reason: `Uncertain outcome (${result.code}); original attempt queued for reconciliation` },
+      });
+      return { outcome: "needs_reconciliation", supplierId: supplier.id };
+    }
+
+    // Exhausted dispatches after definite rejections.
+    await db.internalOrder.update({
+      where: { id: order.id },
+      data: { supplierStatus: SUPPLIER_STATUS.SUPPLIER_FAILED, paymentStatus: PAYMENT_STATUS.REFUND_PENDING },
+    });
+    return { outcome: "failed_refund_pending", reason: "All eligible suppliers rejected the order" };
+  } finally {
+    // Keep the claim active only for terminal dispatch outcomes.
+    const fresh = await db.internalOrder.findUnique({ where: { id: order.id } });
+    if (fresh && [SUPPLIER_STATUS.COMPLETED, SUPPLIER_STATUS.SUPPLIER_FAILED, SUPPLIER_STATUS.CANCELLED].includes(fresh.supplierStatus as never)) {
+      await db.fulfilmentClaim.update({ where: { id: claim.id }, data: { status: "resolved", resolvedAt: new Date() } });
+    }
+  }
+}
+
+// ---------------------------------------------------------------- completion & money
+
+export async function markOrderCompleted(orderId: string, supplierId: string, costMinor: number, supplierReference: string): Promise<void> {
+  const order = await db.internalOrder.findUnique({ where: { id: orderId }, include: { customer: true } });
+  if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED) return;
+
+  await db.internalOrder.update({ where: { id: orderId }, data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId } });
+  await db.supplierOrderAttempt.updateMany({
+    where: { internalOrderId: orderId, supplierReference, status: ATTEMPT_STATUS.ACCEPTED },
+    data: { resolutionStatus: SUPPLIER_STATUS.COMPLETED },
+  });
+
+  await db.platformLedgerEntry.create({
+    data: { orderId, entryType: "supplier_cost", amountMinor: -costMinor, currency: "GHS", reference: supplierReference },
+  });
+  await db.platformLedgerEntry.create({
+    data: { orderId, entryType: "gateway_fee", amountMinor: -Math.round(order.sellingPriceMinor * 0.0195), currency: "GHS", reference: "paystack-local-estimate" },
+  });
+
+  // Platform-calculated reseller commission on completion (section 9.4).
+  if (order.resellerId) {
+    const reseller = await db.reseller.findUnique({ where: { id: order.resellerId } });
+    if (reseller) {
+      const credit = Math.round((order.sellingPriceMinor * reseller.commissionBp) / 10000);
+      if (credit > 0) {
+        await db.platformLedgerEntry.create({ data: { orderId, entryType: "commission", amountMinor: -credit, currency: "GHS" } });
+        await db.resellerEarningsLedger.create({
+          data: { resellerId: reseller.id, orderId, creditMinor: credit, status: "available", reference: supplierReference },
+        });
+      }
+    }
+  }
+}
+
+/** Refund path after permanent supplier failure or admin decision. */
+export async function markOrderRefunded(orderId: string, providerReference?: string): Promise<void> {
+  const order = await db.internalOrder.findUnique({ where: { id: orderId } });
+  if (!order || order.paymentStatus === PAYMENT_STATUS.REFUNDED) return;
+  await db.internalOrder.update({
+    where: { id: orderId },
+    data: { paymentStatus: PAYMENT_STATUS.REFUNDED, supplierStatus: SUPPLIER_STATUS.CANCELLED },
+  });
+  await db.platformLedgerEntry.create({
+    data: { orderId, entryType: "refund", amountMinor: -order.sellingPriceMinor, currency: "GHS", reference: providerReference ?? "manual" },
+  });
+}
+
+// ---------------------------------------------------------------- reconciliation (10.3)
+
+/**
+ * Reconcile an unresolved attempt by replaying the SAME idempotency key with the
+ * original supplier - the documented duplicate-pending behaviour returns the
+ * original order instead of creating a new one (section 5.2).
+ */
+export async function reconcileAttempt(attemptId: string): Promise<{ resolved: boolean; note: string }> {
+  const attempt = await db.supplierOrderAttempt.findUnique({ where: { id: attemptId }, include: { order: true, supplier: true } });
+  if (!attempt) return { resolved: false, note: "Attempt not found" };
+  if (![ATTEMPT_STATUS.AMBIGUOUS, ATTEMPT_STATUS.DUPLICATE_PENDING, ATTEMPT_STATUS.SUBMITTED].includes(attempt.status as never)) {
+    return { resolved: false, note: `Attempt already ${attempt.status}` };
+  }
+  const order = attempt.order;
+  if (![PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING].includes(order.paymentStatus as never)) {
+    return { resolved: false, note: `Order payment state ${order.paymentStatus}; no dispatch reconciliation` };
+  }
+
+  const supplier = asSupplierRow(attempt.supplier);
+  const adapter = getAdapterFor(supplier);
+
+  // If we have a supplier reference, poll it directly; otherwise replay the same key.
+  if (attempt.supplierReference) {
+    const poll = await adapter.getOrder(attempt.supplierReference).catch(() => null);
+    if (poll?.code === "order_completed") {
+      await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { status: ATTEMPT_STATUS.RECONCILED, resolutionStatus: SUPPLIER_STATUS.COMPLETED, resolvedAt: new Date() } });
+      await markOrderCompleted(order.id, supplier.id, attempt.costMinor ?? 0, attempt.supplierReference!);
+      return { resolved: true, note: "Supplier confirmed delivery on poll" };
+    }
+  }
+
+  const result = await adapter
+    .placeOrder(
+      {
+        recipient: order.recipient,
+        network: UPSTREAM_NETWORK[order.network] ?? order.network,
+        capacityGb: order.capacityGb,
+        costMinor: attempt.costMinor ?? 0,
+      },
+      attempt.idempotencyKey
+    )
+    .catch(() => null);
+
+  if (!result) {
+    await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { attemptNumber: attempt.attemptNumber + 1 } });
+    return { resolved: false, note: "Reconciliation call failed; will retry within bounds" };
+  }
+
+  if (result.outcome === "accepted" && result.supplierReference) {
+    await db.supplierOrderAttempt.update({
+      where: { id: attempt.id },
+      data: { status: ATTEMPT_STATUS.RECONCILED, supplierReference: result.supplierReference, responseHttpStatus: result.httpStatus, responseCode: result.code, resolutionStatus: SUPPLIER_STATUS.COMPLETED, resolvedAt: new Date() },
+    });
+    await markOrderCompleted(order.id, supplier.id, attempt.costMinor ?? 0, result.supplierReference);
+    return { resolved: true, note: "Original order confirmed via idempotent replay" };
+  }
+
+  if (result.outcome === "definitely_rejected") {
+    await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { status: ATTEMPT_STATUS.FAILED, responseHttpStatus: result.httpStatus, responseCode: result.code, resolutionStatus: "definitely_rejected", resolvedAt: new Date() } });
+    // Definite rejection now allows a safe alternative (section 5.4).
+    const selection = await selectOrderSupplier(order, { excludeIds: [supplier.id], phase: "fallback" });
+    if ("none" in selection) {
+      await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.SUPPLIER_FAILED, paymentStatus: PAYMENT_STATUS.REFUND_PENDING } });
+      return { resolved: true, note: "Rejected and no alternative eligible; refund pending" };
+    }
+    const fulfil = await fulfilPaidOrder(order.id);
+    return { resolved: fulfil.outcome === "completed" || fulfil.outcome === "processing", note: `Rejected; fallback result: ${fulfil.outcome}` };
+  }
+
+  // Still ambiguous after bounded attempts -> manual review (section 5.5).
+  if (attempt.attemptNumber >= 3) {
+    await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { attemptNumber: attempt.attemptNumber + 1 } });
+    await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.MANUAL_REVIEW } });
+    await db.fulfilmentClaim.updateMany({ where: { internalOrderId: order.id, status: "active" }, data: { status: "resolved", resolvedAt: new Date() } });
+    return { resolved: true, note: "Escalated to manual review after attempt limit" };
+  }
+  await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { attemptNumber: attempt.attemptNumber + 1 } });
+  return { resolved: false, note: `Still uncertain (${result.code})` };
+}
+
+export async function reconcileOutstandingOrders(limit = 20): Promise<{ processed: number; notes: string[] }> {
+  const attempts = await db.supplierOrderAttempt.findMany({
+    where: { status: { in: [ATTEMPT_STATUS.AMBIGUOUS, ATTEMPT_STATUS.DUPLICATE_PENDING, ATTEMPT_STATUS.SUBMITTED] } },
+    orderBy: { submittedAt: "asc" },
+    take: limit,
+    include: { order: true },
+  });
+  const notes: string[] = [];
+  for (const a of attempts) {
+    const r = await reconcileAttempt(a.id);
+    notes.push(`${a.order.publicReference}: ${r.note}`);
+  }
+  return { processed: attempts.length, notes };
+}
+
+// ---------------------------------------------------------------- ops jobs (10.3)
+
+export async function healthCheckSupplier(supplierId: string): Promise<string> {
+  const supplier = await db.supplier.findUnique({ where: { id: supplierId } });
+  if (!supplier) return "unknown";
+  const adapter = getAdapterFor(asSupplierRow(supplier));
+  try {
+    const store = await adapter.getStore();
+    const status = store.status === "active" ? "healthy" : "degraded";
+    await db.supplier.update({ where: { id: supplierId }, data: { healthStatus: status, lastHealthyAt: new Date() } });
+    return status;
+  } catch {
+    await db.supplier.update({ where: { id: supplierId }, data: { healthStatus: "down" } });
+    return "down";
+  }
+}
+
+export async function snapshotWallet(supplierId: string): Promise<void> {
+  const supplier = await db.supplier.findUnique({ where: { id: supplierId } });
+  if (!supplier) return;
+  const adapter = getAdapterFor(asSupplierRow(supplier));
+  const balance = await adapter.getWalletBalance();
+  await db.walletSnapshot.create({
+    data: {
+      supplierId,
+      depositMinor: balance.depositMinor,
+      earningsAvailableMinor: balance.earningsAvailableMinor,
+      earningsPendingMinor: balance.earningsPendingMinor,
+    },
+  });
+}

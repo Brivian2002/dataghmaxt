@@ -1,0 +1,22 @@
+import { SiteFooter, SiteHeader } from "@/components/storefront";
+import { TrackClient } from "@/components/track-client";
+
+export const metadata = { title: "Track Order" };
+
+export default function TrackPage() {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+        <p className="section-eyebrow">No account needed</p>
+        <h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Track your order</h1>
+        <div className="underline-bar" />
+        <p className="mt-4 max-w-xl text-sm text-brand-muted">
+          Enter the reference from your checkout confirmation (it looks like DGH-XXXXXX).
+        </p>
+        <TrackClient />
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

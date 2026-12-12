@@ -1,0 +1,27 @@
+import { NextRequest } from "next/server";
+import { db } from "@/lib/db";
+import { err, ok, readJson, withPublic } from "@/lib/api";
+import { createQuote } from "@/lib/catalogue";
+import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
+
+/** POST /api/checkout/quote - calculate and persist a price quote (section 3.4). */
+export const POST = withPublic(async (req: NextRequest) => {
+  const body = await readJson<{ sku?: string; phone?: string }>(req);
+  const phone = normalizeGhanaPhone(body.phone ?? "");
+  if (!phone) return err("Enter a valid Ghana phone number (e.g. 024 123 4567)");
+
+  const product = await db.product.findUnique({ where: { sku: body.sku ?? "" } });
+  if (!product || !product.isActive) return err("Select a valid data bundle");
+
+  const phoneNetwork = detectNetwork(phone);
+  if (phoneNetwork && phoneNetwork !== product.network) {
+    return err(`That number is an ${phoneNetwork} line - please choose a ${phoneNetwork} bundle for this recipient.`);
+  }
+
+  try {
+    const quote = await createQuote(product.sku, phone);
+    return ok(quote, 201);
+  } catch (e) {
+    return err(e instanceof Error ? e.message : "Quote failed", 422);
+  }
+});

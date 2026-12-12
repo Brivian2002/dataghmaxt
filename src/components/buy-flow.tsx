@@ -1,0 +1,242 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { formatGHSPlain } from "@/lib/money";
+import { NetworkDot } from "@/components/ui";
+
+interface ProductLite {
+  sku: string;
+  network: string;
+  capacityGb: number;
+  displayName: string;
+  priceMinor: number;
+}
+
+const STEP_LABELS = ["Network", "Bundle", "Recipient", "Pay"];
+
+const NETWORK_ORDER = ["MTN", "TELECEL", "AIRTELTIGO"];
+const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
+
+export function BuyFlow({ products }: { products: ProductLite[] }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const preSku = params.get("sku") ?? "";
+  const preNetwork = params.get("network") ?? "";
+
+  const [step, setStep] = useState(preSku ? 3 : preNetwork ? 2 : 1);
+  const [network, setNetwork] = useState(
+    preSku ? products.find((p) => p.sku === preSku)?.network ?? "MTN" : preNetwork || "MTN"
+  );
+  const [sku, setSku] = useState(preSku);
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [resellerCode, setResellerCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
+
+  const bundles = useMemo(() => products.filter((p) => p.network === network), [products, network]);
+  const selected = products.find((p) => p.sku === sku) ?? null;
+
+  function pickNetwork(n: string) {
+    setNetwork(n);
+    setSku("");
+    setQuote(null);
+    setStep(2);
+  }
+
+  function pickBundle(s: string) {
+    setSku(s);
+    setQuote(null);
+    setStep(3);
+  }
+
+  async function validateAndQuote() {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/checkout/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku, phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Could not validate the recipient number");
+        return;
+      }
+      setQuote({ quoteId: data.quoteId, sellingPriceMinor: data.sellingPriceMinor });
+      setStep(4);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pay() {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/checkout/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteId: quote!.quoteId, phone, email: email || undefined, resellerCode: resellerCode || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Checkout could not be created");
+        return;
+      }
+      // redirect to hosted checkout (mock gateway page in sandbox, Paystack in production)
+      window.location.href = data.checkoutUrl;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+      <div>
+        {/* Stepper */}
+        <ol className="mb-8 flex items-center gap-2">
+          {STEP_LABELS.map((label, i) => {
+            const n = i + 1;
+            const state = n < step ? "done" : n === step ? "active" : "todo";
+            return (
+              <li key={label} className="flex flex-1 items-center gap-2">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
+                    state === "done"
+                      ? "bg-brand-success text-white"
+                      : state === "active"
+                        ? "bg-gradient-to-br from-brand-yellow to-brand-gold text-white shadow-pop"
+                        : "bg-white border border-brand-line text-brand-muted"
+                  }`}
+                >
+                  {state === "done" ? "✓" : n}
+                </span>
+                <span className={`hidden text-xs font-bold sm:inline ${state === "todo" ? "text-brand-muted" : "text-brand-navy"}`}>{label}</span>
+                {n < STEP_LABELS.length ? <span className={`h-0.5 flex-1 rounded ${n < step ? "bg-brand-success" : "bg-brand-line"}`} /> : null}
+              </li>
+            );
+          })}
+        </ol>
+
+        {error ? (
+          <div className="mb-6 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>
+        ) : null}
+
+        {step === 1 ? (
+          <div className="grid gap-4 sm:grid-cols-3">
+            {NETWORK_ORDER.map((n) => (
+              <button key={n} onClick={() => pickNetwork(n)} className="card p-6 text-left transition-transform hover:-translate-y-0.5 hover:border-brand-gold">
+                <NetworkDot network={n} />
+                <p className="mt-3 font-extrabold text-brand-navy">{NETWORK_NAMES[n]}</p>
+                <p className="mt-1 text-sm text-brand-muted">{products.filter((p) => p.network === n).length} bundles available</p>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {bundles.map((b) => (
+              <button key={b.sku} onClick={() => pickBundle(b.sku)} className="card p-5 text-left transition-transform hover:-translate-y-0.5 hover:border-brand-gold">
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-extrabold text-brand-navy">{b.capacityGb}GB</span>
+                  <NetworkDot network={b.network} />
+                </div>
+                <p className="mt-2 text-lg font-extrabold text-brand-goldHover">GH₵ {formatGHSPlain(b.priceMinor)}</p>
+                <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
+              </button>
+            ))}
+            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">← Change network</button>
+          </div>
+        ) : null}
+
+        {step === 3 ? (
+          <div className="card max-w-lg p-6">
+            <p className="label">Recipient phone number</p>
+            <input
+              className="input"
+              placeholder="e.g. 024 123 4567"
+              inputMode="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+            <p className="mt-2 text-xs text-brand-muted">
+              We normalise to +233 and verify the number is an {NETWORK_NAMES[network]} line before quoting.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="label">Email (optional)</p>
+                <input className="input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+              <div>
+                <p className="label">Reseller code (optional)</p>
+                <input className="input" placeholder="e.g. BRIGHT10" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} />
+              </div>
+            </div>
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => setStep(2)} className="btn-outline">← Back</button>
+              <button onClick={validateAndQuote} disabled={busy || phone.length < 9} className="btn-gold flex-1">
+                {busy ? "Validating…" : "Continue to payment →"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 4 && selected && quote ? (
+          <div className="card max-w-lg p-6">
+            <p className="section-eyebrow">Order summary</p>
+            <div className="mt-4 space-y-3">
+              <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
+              <Row label="Recipient" value={phone} />
+              <Row label="Validity" value="No expiry" />
+              <Row label="Card fee" value="GH₵ 0.00 — absorbed by DataGHmart" />
+              <div className="border-t border-brand-line pt-3">
+                <Row label="Total" value={`GH₵ ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
+              </div>
+            </div>
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => setStep(3)} className="btn-outline">← Back</button>
+              <button onClick={pay} disabled={busy} className="btn-gold flex-1">
+                {busy ? "Opening secure checkout…" : `Pay GH₵ ${formatGHSPlain(quote.sellingPriceMinor)} →`}
+              </button>
+            </div>
+            <p className="mt-4 text-xs text-brand-muted">
+              You will be redirected to a hosted, Visa-capable card checkout. DataGHmart never sees your card details.
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Summary rail */}
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <div className="card p-5">
+          <p className="text-sm font-extrabold text-brand-navy">Your selection</p>
+          <div className="mt-3 space-y-2 text-sm">
+            <Row label="Network" value={NETWORK_NAMES[network] ?? "—"} />
+            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "—"} />
+            <Row label="Price" value={selected ? `GH₵ ${formatGHSPlain(selected.priceMinor)}` : "—"} strong />
+          </div>
+          <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
+            <p>✓ Price locked by quote snapshot</p>
+            <p>✓ Per-store availability checked at dispatch</p>
+            <p>✓ {`Delivery usually 10 min – 24 h`}</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="text-sm text-brand-muted">{label}</span>
+      <span className={`text-right text-sm ${strong ? "font-extrabold text-brand-navy" : "font-semibold text-brand-navy"}`}>{value}</span>
+    </div>
+  );
+}

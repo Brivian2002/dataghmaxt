@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+
+interface OrderView {
+  reference: string;
+  sku: string;
+  network: string;
+  capacityGb: number;
+  amountMinor: number;
+  recipient: string;
+  paymentStatus: string;
+  supplierStatus: string;
+  stage: string;
+  supplierName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
+
+const TERMINAL = ["completed", "refunded", "cancelled", "manual_review"];
+
+function timelineSteps(stage: string) {
+  const idx = [
+    "created",
+    "awaiting_payment",
+    "payment_verified",
+    "dispatch_pending",
+    "supplier_processing",
+    "completed",
+  ].indexOf(stage);
+  return idx;
+}
+
+export function OrderTracker({ initial }: { initial: OrderView }) {
+  const [order, setOrder] = useState(initial);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (TERMINAL.includes(order.stage)) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/orders/${order.reference}`, { cache: "no-store" });
+        if (res.ok) {
+          setOrder(await res.json());
+          setRefreshNote(null);
+        }
+      } catch {
+        setRefreshNote("Live updates paused - refresh to try again");
+      }
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [order.reference, order.stage]);
+
+  const activeIdx = timelineSteps(order.stage);
+  const failed = ["manual_review", "supplier_failed"].includes(order.supplierStatus);
+  const refunded = ["refunded", "refund_pending"].includes(order.paymentStatus);
+  const steps = [
+    { label: "Order created", hint: "Bundle reserved at quoted price" },
+    { label: "Payment", hint: "Awaiting secure card payment" },
+    { label: "Verified", hint: "Confirmed server-side by our team & gateway" },
+    { label: "Dispatch", hint: "Sent to the eligible supplier store" },
+    { label: "Delivery", hint: "Supplier processing the bundle" },
+    { label: "Delivered", hint: "Bundle received by recipient" },
+  ];
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+      <div className="card p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="section-eyebrow">Order reference</p>
+            <p className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy">{order.reference}</p>
+          </div>
+          <span className={`chip ${failed ? "bg-brand-danger/15 text-red-700" : refunded ? "bg-brand-info/15 text-blue-700" : order.stage === "completed" ? "bg-brand-success/15 text-emerald-700" : "bg-brand-gold/15 text-brand-goldHover"}`}>
+            {failed ? "Needs attention" : refunded ? "Refund path" : order.stage === "completed" ? "Delivered ✓" : "In progress"}
+          </span>
+        </div>
+
+        <ol className="mt-8 space-y-0">
+          {steps.map((s, i) => {
+            const done = !failed && !refunded && activeIdx >= i && (i !== 1 || activeIdx > 1 || order.paymentStatus !== "awaiting_payment");
+            const current = !failed && !refunded && activeIdx === i;
+            const errored = failed && i >= 4;
+            return (
+              <li key={s.label} className="relative flex gap-4 pb-8 last:pb-0">
+                {i < steps.length - 1 ? (
+                  <span className={`absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 ${done && !errored ? "bg-brand-success" : "bg-brand-line"}`} />
+                ) : null}
+                <span
+                  className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
+                    errored
+                      ? "bg-brand-danger text-white"
+                      : done
+                        ? "bg-brand-success text-white"
+                        : current
+                          ? "bg-gradient-to-br from-brand-yellow to-brand-gold text-white shadow-pop"
+                          : "bg-white border-2 border-brand-line text-brand-muted"
+                  }`}
+                >
+                  {errored ? "!" : done ? "✓" : i + 1}
+                </span>
+                <div className="pt-1">
+                  <p className={`text-sm font-bold ${done || current ? "text-brand-navy" : "text-brand-muted"}`}>{s.label}</p>
+                  <p className="text-xs text-brand-muted">{s.hint}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {failed ? (
+          <div className="mt-4 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm text-red-700">
+            We hit a supplier problem. Our team is reviewing this order — a safe alternative dispatch or a full refund
+            will be actioned. Your payment record is intact.
+          </div>
+        ) : null}
+        {refunded ? (
+          <div className="mt-4 rounded-xl border border-brand-info/40 bg-blue-50 px-4 py-3 text-sm text-blue-700">
+            This order is on the refund path through the payment gateway. Track the refund from your payment provider
+            statement; the platform ledger mirrors it.
+          </div>
+        ) : null}
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
+          <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
+          {order.paymentStatus === "awaiting_payment" ? (
+            <Link href={`/pay/${order.reference}`} className="btn-navy btn-sm">Resume payment</Link>
+          ) : null}
+        </div>
+        {!TERMINAL.includes(order.stage) ? (
+          <p className="mt-4 text-xs text-brand-muted">{refreshNote ?? "This page refreshes itself every few seconds."}</p>
+        ) : null}
+      </div>
+
+      <aside className="lg:sticky lg:top-24 lg:self-start">
+        <div className="card p-5">
+          <p className="text-sm font-extrabold text-brand-navy">Bundle details</p>
+          <div className="mt-3 space-y-2 text-sm">
+            <Row label="Bundle" value={`${NETWORK_NAMES[order.network] ?? order.network} ${order.capacityGb}GB`} />
+            <Row label="Amount" value={`GH₵ ${(order.amountMinor / 100).toFixed(2)}`} strong />
+            <Row label="Recipient" value={order.recipient} />
+            <Row label="Placed" value={new Date(order.createdAt).toLocaleString("en-GB")} />
+            {order.supplierName ? <Row label="Fulfilled by" value={order.supplierName} /> : null}
+          </div>
+          <div className="mt-4 rounded-xl bg-brand-cloud px-4 py-3 text-xs text-brand-muted">
+            Deliveries usually land in 10 minutes – 24 hours. Keep this reference for support.
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <span className="text-brand-muted">{label}</span>
+      <span className={`text-right ${strong ? "font-extrabold text-brand-navy" : "font-semibold text-brand-navy"}`}>{value}</span>
+    </div>
+  );
+}

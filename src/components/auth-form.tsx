@@ -1,0 +1,97 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Logo } from "@/components/ui";
+
+const HOME_BY_ROLE: Record<string, string> = {
+  super_admin: "/admin",
+  admin: "/admin",
+  reseller: "/reseller",
+  customer: "/buy",
+};
+
+export function AuthForm({ mode }: { mode: "login" | "register" }) {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [resellerCode, setResellerCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          mode === "login" ? { email, password } : { email, password, phone: phone || undefined, resellerCode: resellerCode || undefined }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong");
+        return;
+      }
+      router.push(mode === "register" ? "/buy" : HOME_BY_ROLE[data.role] ?? "/buy");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card mx-auto w-full max-w-md p-7">
+      <div className="flex justify-center"><Logo size="lg" /></div>
+      <h1 className="mt-5 text-center text-2xl font-extrabold text-brand-navy">
+        {mode === "login" ? "Welcome back" : "Create your account"}
+      </h1>
+      <p className="mt-1 text-center text-sm text-brand-muted">
+        {mode === "login" ? "Sign in to manage orders and earnings" : "Track orders, keep history, join the community"}
+      </p>
+
+      {error ? (
+        <div className="mt-5 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>
+      ) : null}
+
+      <form className="mt-6 space-y-4" onSubmit={submit}>
+        <div>
+          <p className="label">Email</p>
+          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+        </div>
+        <div>
+          <p className="label">Password</p>
+          <input className="input" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+        </div>
+        {mode === "register" ? (
+          <>
+            <div>
+              <p className="label">Phone (optional)</p>
+              <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 123 4567" />
+            </div>
+            <div>
+              <p className="label">Reseller code (optional)</p>
+              <input className="input" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} placeholder="e.g. BRIGHT10" />
+            </div>
+          </>
+        ) : null}
+        <button className="btn-gold w-full py-3" disabled={busy}>
+          {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+        </button>
+      </form>
+
+      <p className="mt-5 text-center text-sm text-brand-muted">
+        {mode === "login" ? (
+          <>New to DataGHmart? <Link href="/register" className="font-bold text-brand-goldHover hover:underline">Create an account</Link></>
+        ) : (
+          <>Already have an account? <Link href="/login" className="font-bold text-brand-goldHover hover:underline">Sign in</Link></>
+        )}
+      </p>
+    </div>
+  );
+}

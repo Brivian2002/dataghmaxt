@@ -13,9 +13,9 @@ export default async function AdminPaymentsPage() {
   });
 
   return (
-    <div className="card overflow-x-auto">
+    <div className="admin-card overflow-x-auto">
       <table className="w-full min-w-[820px]">
-        <thead className="border-b border-brand-line bg-brand-cloud">
+        <thead className="border-b border-white/10 bg-white/5">
           <tr>
             <th className="th">Provider reference</th>
             <th className="th">Order</th>
@@ -27,9 +27,9 @@ export default async function AdminPaymentsPage() {
             <th className="th">Events</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-line/70">
+        <tbody className="divide-y divide-white/10">
           {intents.map((p) => (
-            <tr key={p.id} className="hover:bg-brand-cloud/60">
+            <tr key={p.id} className="hover:bg-white/5">
               <td className="td font-mono text-xs">{p.providerReference}</td>
               <td className="td font-semibold">{p.order.publicReference}</td>
               <td className="td">{maskPhone(p.order.recipient)}</td>
@@ -42,7 +42,7 @@ export default async function AdminPaymentsPage() {
           ))}
         </tbody>
       </table>
-      <p className="border-t border-brand-line px-4 py-3 text-xs text-brand-muted">
+      <p className="border-t border-white/10 px-4 py-3 text-xs text-slate-400">
         Verification is server-side only (amount, currency and reference re-checked) — browser redirects are never trusted
         as proof of payment.
       </p>

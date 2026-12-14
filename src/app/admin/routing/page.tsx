@@ -16,7 +16,7 @@ export default async function AdminRoutingPage() {
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="mb-4 text-lg font-extrabold text-brand-navy">Configuration (v{config.version})</h2>
+        <h2 className="mb-4 text-lg font-extrabold text-white">Configuration (v{config.version})</h2>
         <RoutingForm
           config={{
             mode: config.mode,
@@ -31,10 +31,10 @@ export default async function AdminRoutingPage() {
       </section>
 
       <section>
-        <h2 className="mb-4 text-lg font-extrabold text-brand-navy">Routing decision log</h2>
-        <div className="card overflow-x-auto">
+        <h2 className="mb-4 text-lg font-extrabold text-white">Routing decision log</h2>
+        <div className="admin-card overflow-x-auto">
           <table className="w-full min-w-[720px]">
-            <thead className="border-b border-brand-line bg-brand-cloud">
+            <thead className="border-b border-white/10 bg-white/5">
               <tr>
                 <th className="th">When</th>
                 <th className="th">Phase</th>
@@ -42,22 +42,22 @@ export default async function AdminRoutingPage() {
                 <th className="th">Reason</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-line/70">
+            <tbody className="divide-y divide-white/10">
               {logs.map((d) => (
-                <tr key={d.id} className="hover:bg-brand-cloud/60">
+                <tr key={d.id} className="hover:bg-white/5">
                   <td className="td whitespace-nowrap text-xs">{new Date(d.createdAt).toLocaleString("en-GB")}</td>
                   <td className="td"><span className="chip bg-brand-info/15 text-blue-700">{d.phase}</span></td>
                   <td className="td font-semibold">{d.chosenSupplier?.displayName ?? "—"}</td>
-                  <td className="td text-xs text-brand-muted">{d.reason}</td>
+                  <td className="td text-xs text-slate-400">{d.reason}</td>
                 </tr>
               ))}
               {logs.length === 0 ? (
-                <tr><td className="td text-brand-muted" colSpan={4}>No routing decisions recorded yet.</td></tr>
+                <tr><td className="td text-slate-400" colSpan={4}>No routing decisions recorded yet.</td></tr>
               ) : null}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-brand-muted">
+        <p className="mt-3 text-xs text-slate-400">
           Minimum margin rule: {formatGHS(config.minMarginMinor)} per order · max failure rate {config.maxFailureRate}% ·
           {" "}fallback {config.fallbackEnabled ? "enabled" : "disabled"}.
         </p>

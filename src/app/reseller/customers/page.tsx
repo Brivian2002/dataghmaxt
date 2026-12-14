@@ -19,9 +19,9 @@ export default async function ResellerCustomersPage() {
   });
 
   return (
-    <div className="card overflow-x-auto">
+    <div className="admin-card overflow-x-auto">
       <table className="w-full min-w-[640px]">
-        <thead className="border-b border-brand-line bg-brand-cloud">
+        <thead className="border-b border-white/10 bg-white/5">
           <tr>
             <th className="th">Customer</th>
             <th className="th">Orders</th>
@@ -30,9 +30,9 @@ export default async function ResellerCustomersPage() {
             <th className="th">Since</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-line/70">
+        <tbody className="divide-y divide-white/10">
           {customers.map((c) => (
-            <tr key={c.id} className="hover:bg-brand-cloud/60">
+            <tr key={c.id} className="hover:bg-white/5">
               <td className="td font-bold">{maskPhone(c.normalizedPhone)}</td>
               <td className="td">{c.orders.length}</td>
               <td className="td">
@@ -45,11 +45,11 @@ export default async function ResellerCustomersPage() {
             </tr>
           ))}
           {customers.length === 0 ? (
-            <tr><td className="td text-brand-muted" colSpan={5}>No customers linked yet — share your agent code.</td></tr>
+            <tr><td className="td text-slate-400" colSpan={5}>No customers linked yet — share your agent code.</td></tr>
           ) : null}
         </tbody>
       </table>
-      <p className="border-t border-brand-line px-4 py-3 text-xs text-brand-muted">
+      <p className="border-t border-white/10 px-4 py-3 text-xs text-slate-400">
         Phone numbers are masked for privacy; full numbers are only visible to Super Admin and support flows.
       </p>
     </div>

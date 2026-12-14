@@ -21,9 +21,9 @@ export default async function ResellerOrdersPage() {
   });
 
   return (
-    <div className="card overflow-x-auto">
+    <div className="admin-card overflow-x-auto">
       <table className="w-full min-w-[720px]">
-        <thead className="border-b border-brand-line bg-brand-cloud">
+        <thead className="border-b border-white/10 bg-white/5">
           <tr>
             <th className="th">Reference</th>
             <th className="th">Bundle</th>
@@ -34,9 +34,9 @@ export default async function ResellerOrdersPage() {
             <th className="th">Placed</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-line/70">
+        <tbody className="divide-y divide-white/10">
           {orders.map((o) => (
-            <tr key={o.id} className="hover:bg-brand-cloud/60">
+            <tr key={o.id} className="hover:bg-white/5">
               <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldHover">{o.publicReference}</Link></td>
               <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
               <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
@@ -47,7 +47,7 @@ export default async function ResellerOrdersPage() {
             </tr>
           ))}
           {orders.length === 0 ? (
-            <tr><td className="td text-brand-muted" colSpan={7}>No orders yet.</td></tr>
+            <tr><td className="td text-slate-400" colSpan={7}>No orders yet.</td></tr>
           ) : null}
         </tbody>
       </table>

@@ -33,12 +33,12 @@ export function StoreLinkCard({ username, storeName, code }: { username: string;
   }
 
   return (
-    <div className="card border-l-4 border-l-brand-gold p-5">
+    <div className="admin-card border-l-4 border-l-brand-gold p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-bold text-brand-navy">Your public storefront</p>
+          <p className="font-bold text-white">Your public storefront</p>
           <p className="mt-1 break-all text-sm font-semibold text-brand-goldHover">{storeUrl}</p>
-          <p className="mt-1 text-xs text-brand-muted">
+          <p className="mt-1 text-xs text-slate-400">
             Customers who buy here are linked to you automatically (agent code <span className="font-bold">{code}</span> is applied at checkout
             and hidden from them).
           </p>

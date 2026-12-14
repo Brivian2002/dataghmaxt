@@ -28,9 +28,9 @@ export default async function ResellerEarningsPage() {
         <StatCard label="Pending" value={formatGHS(pending)} hint="Awaiting delivery confirmation" />
       </div>
 
-      <div className="card overflow-x-auto">
+      <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[560px]">
-          <thead className="border-b border-brand-line bg-brand-cloud">
+          <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Date</th>
               <th className="th">Credit</th>
@@ -38,9 +38,9 @@ export default async function ResellerEarningsPage() {
               <th className="th">Reference</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-brand-line/70">
+          <tbody className="divide-y divide-white/10">
             {entries.map((e) => (
-              <tr key={e.id} className="hover:bg-brand-cloud/60">
+              <tr key={e.id} className="hover:bg-white/5">
                 <td className="td text-xs">{new Date(e.createdAt).toLocaleString("en-GB")}</td>
                 <td className="td font-bold text-brand-goldHover">{formatGHS(e.creditMinor)}</td>
                 <td className="td"><Badge tone={e.status === "available" ? "success" : "warn"}>{e.status}</Badge></td>
@@ -48,13 +48,13 @@ export default async function ResellerEarningsPage() {
               </tr>
             ))}
             {entries.length === 0 ? (
-              <tr><td className="td text-brand-muted" colSpan={4}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
+              <tr><td className="td text-slate-400" colSpan={4}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
             ) : null}
           </tbody>
         </table>
       </div>
 
-      <p className="text-xs text-brand-muted">
+      <p className="text-xs text-slate-400">
         Commission rate: {(reseller.commissionBp / 100).toFixed(1)}% of the retail price on every completed order.
         Withdrawals are a future, separately-designed facility — earnings remain platform-managed for now (section 15.1).
       </p>

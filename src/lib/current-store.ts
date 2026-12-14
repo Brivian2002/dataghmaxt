@@ -187,19 +187,164 @@ async function syncedProductFallback(sku: string): Promise<CurrentStoreProduct |
   }
 }
 
+/** Admin overrides keyed by SKU (hidden flag + pesewas price override). Never throws. */
+async function overrideMap(): Promise<Map<string, { hidden: boolean; priceOverrideMinor: number | null }>> {
+  try {
+    const rows = await db.productOverride.findMany();
+    return new Map(rows.map((r) => [r.sku, { hidden: r.hidden, priceOverrideMinor: r.priceOverrideMinor }]));
+  } catch (e) {
+    console.error("[current-store] override lookup failed:", e instanceof Error ? e.message : e);
+    return new Map();
+  }
+}
+
+/** Apply one override to a storefront product: hidden -> null, price override -> replaced price. */
+function applyOverride(
+  product: StorefrontProduct,
+  override?: { hidden: boolean; priceOverrideMinor: number | null },
+): StorefrontProduct | null {
+  if (!override) return product;
+  if (override.hidden) return null;
+  const price = override.priceOverrideMinor;
+  if (price != null && Number.isFinite(price) && price > 0) {
+    const priceMinor = Math.round(price);
+    return {
+      ...product,
+      priceMinor,
+      originalPriceMinor: priceMinor < product.priceMinor ? product.priceMinor : null,
+      isOnSale: priceMinor < product.priceMinor,
+    };
+  }
+  return product;
+}
+
 export async function getStorefrontCatalogue(): Promise<StorefrontProduct[]> {
-  const live = await fetchCurrentStoreProducts();
+  const [live, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
   if (live && live.length > 0) {
-    return live.filter((p) => p.availability === "available").map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product);
+    return live
+      .filter((p) => p.availability === "available")
+      .map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product)
+      .map((p) => applyOverride(p, overrides.get(p.sku)))
+      .filter((p): p is StorefrontProduct => p !== null);
   }
   // Live customer-store feed unreachable or empty from this runtime -
   // serve the synced catalogue instead of an empty page.
-  return syncedCatalogueFallback();
+  const fallback = await syncedCatalogueFallback();
+  return fallback
+    .map((p) => applyOverride(p, overrides.get(p.sku)))
+    .filter((p): p is StorefrontProduct => p !== null);
 }
 
 export async function getCurrentStoreProduct(sku: string): Promise<CurrentStoreProduct | null> {
-  const products = await fetchCurrentStoreProducts();
+  const [products, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
   const live = products?.find((p) => p.sku === sku && p.availability === "available");
-  if (live) return live;
-  return syncedProductFallback(sku);
+  if (live) {
+    const override = overrides.get(sku);
+    if (override?.hidden) return null;
+    if (override?.priceOverrideMinor != null && override.priceOverrideMinor > 0) {
+      return { ...live, priceMinor: Math.round(override.priceOverrideMinor) };
+    }
+    return live;
+  }
+  const fallback = await syncedProductFallback(sku);
+  if (!fallback) return null;
+  const override = overrides.get(sku);
+  if (override?.hidden) return null;
+  if (override?.priceOverrideMinor != null && override.priceOverrideMinor > 0) {
+    return { ...fallback, priceMinor: Math.round(override.priceOverrideMinor) };
+  }
+  return fallback;
+}
+
+/** One row of the Admin > Store Products table. */
+export interface AdminCatalogueRow {
+  sku: string;
+  network: string;
+  capacityGb: number;
+  displayName: string;
+  /** Upstream (customer-store / synced) price in pesewas. */
+  upstreamPriceMinor: number;
+  /** Price after admin overrides, in pesewas. */
+  effectivePriceMinor: number;
+  hidden: boolean;
+  hasOverride: boolean;
+  note: string | null;
+}
+
+/**
+ * Full admin catalogue: live customer-store feed merged with the synced
+ * database rows, joined with admin overrides. Includes hidden bundles so the
+ * admin can see and re-show them. Never throws - a broken source degrades to
+ * the other one.
+ */
+export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
+  const [live, overrides] = await Promise.all([
+    fetchCurrentStoreProducts().catch(() => null),
+    overrideMap(),
+  ]);
+
+  const base = new Map<string, StorefrontProduct>();
+  if (live && live.length > 0) {
+    for (const p of live) {
+      base.set(p.sku, {
+        sku: p.sku,
+        network: p.network,
+        capacityGb: p.capacityGb,
+        displayName: p.displayName,
+        priceMinor: p.priceMinor,
+        originalPriceMinor: p.originalPriceMinor,
+        isOnSale: p.isOnSale,
+      });
+    }
+  }
+  try {
+    const rows = await db.product.findMany({ where: { isActive: true }, orderBy: [{ network: "asc" }, { capacityGb: "asc" }] });
+    for (const p of rows) {
+      if (!base.has(p.sku)) {
+        base.set(p.sku, {
+          sku: p.sku,
+          network: p.network,
+          capacityGb: p.capacityGb,
+          displayName: p.displayName,
+          priceMinor: p.sellingPriceMinor,
+          originalPriceMinor: null,
+          isOnSale: false,
+        });
+      }
+    }
+  } catch (e) {
+    console.error("[current-store] admin catalogue db merge failed:", e instanceof Error ? e.message : e);
+  }
+
+  const notes = new Map<string, string>();
+  const hiddenFlags = new Map<string, boolean>();
+  const priceOverrides = new Map<string, number>();
+  for (const [sku, o] of overrides) {
+    hiddenFlags.set(sku, o.hidden);
+    if (o.priceOverrideMinor != null && o.priceOverrideMinor > 0) priceOverrides.set(sku, o.priceOverrideMinor);
+  }
+  try {
+    const rows = await db.productOverride.findMany();
+    for (const r of rows) if (r.note) notes.set(r.sku, r.note);
+  } catch {
+    // notes are cosmetic - ignore lookup failures
+  }
+
+  return [...base.values()]
+    .map((p) => {
+      const priceOverride = priceOverrides.get(p.sku);
+      const hidden = hiddenFlags.get(p.sku) ?? false;
+      return {
+        sku: p.sku,
+        network: p.network,
+        capacityGb: p.capacityGb,
+        displayName: p.displayName,
+        upstreamPriceMinor: p.priceMinor,
+        effectivePriceMinor: priceOverride ?? p.priceMinor,
+        hidden,
+        hasOverride: hidden || priceOverride != null,
+        note: notes.get(p.sku) ?? null,
+      };
+    })
+    .sort((a, b) => a.network.localeCompare(b.network) || a.capacityGb - b.capacityGb);
 }

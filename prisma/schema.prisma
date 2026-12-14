@@ -4,7 +4,9 @@
 // portable between PostgreSQL (production) and SQLite (local sandbox preview).
 
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client-js"
+  // rhel-openssl-3.0.x = AWS Lambda / Netlify Functions runtime (Amazon Linux)
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -45,7 +47,11 @@ model Reseller {
   userId           String   @unique
   user             User     @relation(fields: [userId], references: [id])
   status           String   @default("active")
-  code             String   @unique // referral code
+  code             String   @unique // referral code (checkout attribution)
+  username         String   @unique // public storefront slug: dataghmart.com/username
+  storeName        String?  // public storefront display name
+  storeTagline     String?  // public storefront tagline
+  storeWhatsApp    String?  // WhatsApp contact shown on the storefront
   commissionBp     Int      @default(500) // basis points: 500 = 5%
   pricingProfileId String?
   createdAt        DateTime @default(now())
@@ -66,7 +72,7 @@ model Supplier {
   priority         Int      @default(0) // per-order ranking priority
   healthStatus     String   @default("unknown") // healthy | degraded | down | unknown
   lastHealthyAt    DateTime?
-  meta             String? // JSON blob: simulator config (deposit, failure injection), thresholds
+  meta             String? // JSON blob: store-specific operational notes and thresholds
   createdAt        DateTime @default(now())
   catalogue        SupplierCatalogueProduct[]
   assignments      CustomerSupplierAssignment[]
@@ -240,7 +246,7 @@ model PaymentIntent {
   id                String    @id @default(cuid())
   internalOrderId   String
   order             InternalOrder @relation(fields: [internalOrderId], references: [id])
-  provider          String // paystack | mock
+  provider          String // paystack
   providerReference String    @unique
   amountMinor       Int
   currency          String    @default("GHS")
@@ -296,7 +302,7 @@ model WalletSnapshot {
 
 model WebhookEvent {
   id             String    @id @default(cuid())
-  provider       String // datamart_simple | datamart_full | paystack | mock
+  provider       String // datamart_simple | datamart_full | paystack
   supplierId     String?
   supplier       Supplier? @relation(fields: [supplierId], references: [id])
   eventId        String

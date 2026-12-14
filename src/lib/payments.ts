@@ -1,9 +1,6 @@
 /**
- * Provider-agnostic payment adapter (section 6).
- * - "paystack": hosted checkout via Paystack Ghana (leading candidate; enable with
- *   PAYMENT_PROVIDER=paystack + secret keys). Amounts travel as GHS pesewas.
- * - "mock": sandbox hosted page at /pay/<reference> for demos without credentials.
- *
+ * Paystack payment adapter (section 6) - the platform's own merchant account.
+ * Hosted checkout via Paystack Ghana; amounts travel as GHS pesewas.
  * Raw card data NEVER touches this platform - hosted checkout only (security rule 6.6).
  */
 import { db } from "@/lib/db";
@@ -23,7 +20,7 @@ export interface VerifyResult {
 }
 
 export interface PaymentAdapter {
-  provider: "paystack" | "mock";
+  provider: "paystack";
   createCheckout(input: {
     orderReference: string;
     providerReference: string;
@@ -85,29 +82,11 @@ const paystackAdapter: PaymentAdapter = {
   },
 };
 
-const mockAdapter: PaymentAdapter = {
-  provider: "mock",
-  async createCheckout(input) {
-    return { checkoutUrl: `/pay/${input.orderReference}` };
-  },
-  async verify(providerReference) {
-    const intent = await db.paymentIntent.findUnique({ where: { providerReference } });
-    if (!intent) return { status: "payment_failed", amountMinor: null, currency: null };
-    if (intent.status === PAYMENT_STATUS.PAYMENT_VERIFIED) {
-      return { status: "payment_verified", amountMinor: intent.amountMinor, currency: intent.currency };
-    }
-    if (intent.status === PAYMENT_STATUS.PAYMENT_FAILED || intent.status === PAYMENT_STATUS.ABANDONED) {
-      return { status: "payment_failed", amountMinor: intent.amountMinor, currency: intent.currency };
-    }
-    return { status: "payment_pending", amountMinor: intent.amountMinor, currency: intent.currency };
-  },
-};
-
-export function getPaymentAdapter(provider?: string): PaymentAdapter {
-  const p = provider ?? env.paymentProvider;
-  if (p === "paystack") return paystackAdapter;
-  if (p === "mock" && process.env.NODE_ENV !== "production") return mockAdapter;
-  throw new Error(`Payment provider '${p}' is not enabled for this environment`);
+/**
+ * The platform's payment gateway. Paystack only - no sandbox or fallback gateway.
+ */
+export function getPaymentAdapter(_provider?: string): PaymentAdapter {
+  return paystackAdapter;
 }
 
 /**

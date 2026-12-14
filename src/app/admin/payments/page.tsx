@@ -1,5 +1,3 @@
-export const dynamic = "force-dynamic";
-
 import { db } from "@/lib/db";
 import { PaymentPill, Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";

@@ -18,6 +18,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [resellerCode, setResellerCode] = useState("");
+  const [accountType, setAccountType] = useState<"customer" | "reseller">("customer");
+  const [username, setUsername] = useState("");
+  const [storeName, setStoreName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +33,17 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          mode === "login" ? { email, password } : { email, password, phone: phone || undefined, resellerCode: resellerCode || undefined }
+          mode === "login"
+            ? { email, password }
+            : {
+                email,
+                password,
+                phone: phone || undefined,
+                resellerCode: resellerCode || undefined,
+                accountType,
+                username: accountType === "reseller" ? username || undefined : undefined,
+                storeName: accountType === "reseller" ? storeName || undefined : undefined,
+              }
         ),
       });
       const data = await res.json();
@@ -38,7 +51,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         setError(data.error ?? "Something went wrong");
         return;
       }
-      router.push(mode === "register" ? "/buy" : HOME_BY_ROLE[data.role] ?? "/buy");
+      const role = data.role as string | undefined;
+      const home =
+        mode === "login"
+          ? HOME_BY_ROLE[role ?? ""] ?? "/buy"
+          : role === "reseller"
+            ? "/reseller"
+            : "/buy";
+      router.push(home);
       router.refresh();
     } finally {
       setBusy(false);
@@ -70,18 +90,67 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         </div>
         {mode === "register" ? (
           <>
-            <div>
-              <p className="label">Phone (optional)</p>
-              <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 123 4567" />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setAccountType("customer")}
+                className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${
+                  accountType === "customer"
+                    ? "border-brand-gold bg-brand-gold/10 text-brand-navy"
+                    : "border-brand-line bg-white text-brand-muted hover:border-brand-gold/50"
+                }`}
+              >
+                I&apos;m buying data
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountType("reseller")}
+                className={`rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${
+                  accountType === "reseller"
+                    ? "border-brand-gold bg-brand-gold/10 text-brand-navy"
+                    : "border-brand-line bg-white text-brand-muted hover:border-brand-gold/50"
+                }`}
+              >
+                I want to resell
+              </button>
             </div>
-            <div>
-              <p className="label">Reseller code (optional)</p>
-              <input className="input" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} placeholder="e.g. BRIGHT10" />
-            </div>
+            {accountType === "reseller" ? (
+              <>
+                <div>
+                  <p className="label">Store username</p>
+                  <div className="flex items-center gap-2">
+                    <span className="hidden shrink-0 rounded-lg bg-brand-cloud px-2.5 py-2 text-xs font-semibold text-brand-muted sm:block">dataghmart.com/</span>
+                    <input
+                      className="input"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                      placeholder="my-store"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-brand-muted">Your public storefront: dataghmart.com/{username || "yourname"}</p>
+                </div>
+                <div>
+                  <p className="label">Store name (optional)</p>
+                  <input className="input" value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="My Data Hub" />
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="label">Phone (optional)</p>
+                  <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="024 123 4567" />
+                </div>
+                <div>
+                  <p className="label">Reseller code (optional)</p>
+                  <input className="input" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} placeholder="e.g. DATA10" />
+                </div>
+              </>
+            )}
           </>
         ) : null}
         <button className="btn-gold w-full py-3" disabled={busy}>
-          {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+          {busy ? "Please wait…" : mode === "login" ? "Sign in" : accountType === "reseller" ? "Create my store →" : "Create account"}
         </button>
       </form>
 

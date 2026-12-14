@@ -1,7 +1,4 @@
-export const dynamic = "force-dynamic";
-
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
 import { HealthPill } from "@/components/ui";
 import { SupplierActions } from "@/components/admin-actions";
 import { formatGHS } from "@/lib/money";
@@ -26,7 +23,7 @@ export default async function AdminSuppliersPage() {
   return (
     <div className="space-y-6">
       <div className="card p-4 text-sm text-brand-muted">
-        Adapter mode: <span className="chip bg-brand-gold/15 text-brand-goldHover">{env.supplierMode === "live" ? "Live DataMart Store API" : "Simulator (sandbox)"}</span>{" "}
+        Adapter mode: <span className="chip bg-brand-gold/15 text-brand-goldHover">Live DataMart Store API</span>{" "}
         · API keys stay server-side and are referenced by environment-variable name only ({suppliers.map((s) => s.apiKeyRef).join(", ")}).
       </div>
 

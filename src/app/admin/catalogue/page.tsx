@@ -1,5 +1,3 @@
-export const dynamic = "force-dynamic";
-
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
@@ -66,7 +64,7 @@ export default async function AdminCataloguePage() {
       </div>
       <p className="text-xs text-brand-muted">
         One customer-facing catalogue per SKU; store-specific offers carry their own upstream codes, costs and
-        availability (section 3). Prices here are platform retail values, editable in the seed/admin pricing workflow.
+        availability (section 3). Prices here are platform retail values, editable in the admin pricing workflow.
       </p>
     </div>
   );

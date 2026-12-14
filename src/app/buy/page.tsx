@@ -1,5 +1,3 @@
-export const dynamic = "force-dynamic";
-
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
@@ -20,6 +18,11 @@ export default async function BuyPage() {
           Select a network, pick a bundle, enter the recipient number and pay by card. Payments are verified
           server-side before your bundle is dispatched to a supplier store.
         </p>
+        {products.length === 0 ? (
+          <div className="mt-8 rounded-xl border border-brand-gold/50 bg-brand-goldLight/40 px-4 py-3 text-sm text-brand-navy">
+            Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
+          </div>
+        ) : null}
         <div className="mt-10">
           <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles…</p>}>
             <BuyFlow

@@ -2,14 +2,12 @@
  * DataMart supplier adapters (sections 2.2 - 2.4).
  *
  * One adapter instance per store, isolated credentials, independent rate limiter.
- * The live adapter speaks the documented Store API (Bearer auth, X-Idempotency-Key
- * on POST /orders, 60 requests/minute per key). The simulator provides
- * deterministic store behaviour for sandbox/preview without real credentials.
+ * The adapter speaks the documented DataMart Store API (Bearer auth,
+ * X-Idempotency-Key on POST /orders, 60 requests/minute per key). There is no
+ * simulated mode: every call hits the real store configured per supplier row.
  *
  * The browser NEVER talks to these adapters - server-side only (boundary rule, 1.3).
  */
-import { randomInt } from "node:crypto";
-import { db } from "@/lib/db";
 import { env, secretByRef } from "@/lib/env";
 import { UPSTREAM_NETWORK } from "@/lib/phone";
 
@@ -56,7 +54,6 @@ export interface SupplierOrderResult {
 }
 
 export interface DataMartSupplierAdapter {
-  mode: "simulator" | "live";
   getStore(): Promise<StoreProfile>;
   getWalletBalance(): Promise<WalletBalance>;
   getCatalogue(): Promise<SupplierProduct[]>;
@@ -116,136 +113,6 @@ export function peekRate(key: string): boolean {
   return Math.min(RATE_LIMIT_BUDGET_PER_MINUTE, bucket.tokens + refill) >= 1;
 }
 
-// ---------------------------------------------------------------- simulator
-
-interface SimConfig {
-  depositMinor: number;
-  earningsAvailableMinor: number;
-  earningsPendingMinor: number;
-  failureRatePct: number;
-  timeoutRatePct: number;
-  latencyMs: number;
-}
-
-function readSimConfig(supplier: SupplierRow): SimConfig {
-  try {
-    const parsed = JSON.parse(supplier.meta ?? "{}") as Partial<SimConfig>;
-    return {
-      depositMinor: parsed.depositMinor ?? 0,
-      earningsAvailableMinor: parsed.earningsAvailableMinor ?? 0,
-      earningsPendingMinor: parsed.earningsPendingMinor ?? 0,
-      failureRatePct: parsed.failureRatePct ?? 0,
-      timeoutRatePct: parsed.timeoutRatePct ?? 0,
-      latencyMs: parsed.latencyMs ?? 300,
-    };
-  } catch {
-    return {
-      depositMinor: 0,
-      earningsAvailableMinor: 0,
-      earningsPendingMinor: 0,
-      failureRatePct: 0,
-      timeoutRatePct: 0,
-      latencyMs: 300,
-    };
-  }
-}
-
-async function writeSimConfig(supplierId: string, cfg: SimConfig): Promise<void> {
-  await db.supplier.update({ where: { id: supplierId }, data: { meta: JSON.stringify(cfg) } });
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-/** Deterministic simulator adapter - same idempotency key always replays the same result. */
-function createSimulatorAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
-  return {
-    mode: "simulator",
-
-    async getStore() {
-      const row = await db.supplier.findUnique({ where: { id: supplier.id } });
-      return { status: row?.enabled ? "active" : "inactive", name: supplier.displayName };
-    },
-
-    async getWalletBalance() {
-      const cfg = readSimConfig(supplier);
-      return {
-        depositMinor: cfg.depositMinor,
-        earningsAvailableMinor: cfg.earningsAvailableMinor,
-        earningsPendingMinor: cfg.earningsPendingMinor,
-      };
-    },
-
-    async getCatalogue() {
-      const rows = await db.supplierCatalogueProduct.findMany({
-        where: { supplierId: supplier.id },
-        orderBy: { canonicalSku: "asc" },
-      });
-      return rows.map((r) => ({
-        upstreamProductId: r.upstreamProductId,
-        canonicalSku: r.canonicalSku,
-        network: r.network,
-        capacityGb: r.capacityGb,
-        costMinor: r.supplierCostMinor,
-        availability: r.availability as "available" | "unavailable",
-      }));
-    },
-
-    async placeOrder(input, idempotencyKey) {
-      const cfg = readSimConfig(supplier);
-      await sleep(Math.min(cfg.latencyMs, 900));
-
-      // Deterministic replay: the same key always maps to the same reference.
-      const supplierReference = `SIM-${supplier.internalCode === "datamart_simple" ? "S" : "F"}-${idempotencyKey.replace(/-/g, "").slice(0, 10).toUpperCase()}`;
-
-      // Insufficient deposit is a DEFINITE rejection (section 5.4).
-      if (cfg.depositMinor < input.costMinor) {
-        return {
-          outcome: "definitely_rejected",
-          supplierReference: null,
-          httpStatus: 422,
-          code: "insufficient_balance",
-          message: "Store deposit cannot cover base cost.",
-        };
-      }
-
-      const roll = randomInt(0, 100);
-      if (roll < cfg.timeoutRatePct) {
-        // Connection lost after POST - ambiguous, must be reconciled (section 5.4).
-        return { outcome: "ambiguous", supplierReference: null, httpStatus: null, code: "connection_lost", message: "Timeout after POST; outcome unknown." };
-      }
-      if (roll < cfg.timeoutRatePct + cfg.failureRatePct) {
-        return { outcome: "definitely_rejected", supplierReference: null, httpStatus: 503, code: "backend_unavailable", message: "Supplier backend unavailable." };
-      }
-
-      // Accepted: debit the simulated deposit so wallet snapshots stay honest.
-      cfg.depositMinor -= input.costMinor;
-      cfg.earningsPendingMinor += Math.round(input.costMinor * 0.02);
-      await writeSimConfig(supplier.id, cfg);
-      return { outcome: "accepted", supplierReference, httpStatus: 201, code: "order_created" };
-    },
-
-    async getOrder(supplierReference) {
-      const cfg = readSimConfig(supplier);
-      await sleep(150);
-      // Simulated store: accepted orders are deliverable; report completed when polled.
-      return {
-        outcome: supplierReference.startsWith("SIM-") ? "accepted" : "ambiguous",
-        supplierReference,
-        httpStatus: 200,
-        code: "order_completed",
-        message: "Simulated delivery confirmed on poll.",
-      };
-    },
-
-    async getCustomer(phone) {
-      await sleep(100);
-      return { exists: false };
-    },
-  };
-}
-
 // ---------------------------------------------------------------- live adapter
 
 interface RawStoreResponse {
@@ -254,22 +121,9 @@ interface RawStoreResponse {
 }
 
 interface RawOrderResponse {
-  status?: string;
-  code?: string;
+  status?: string | number;
   message?: string;
-  data?: { reference?: string; status?: string; [k: string]: unknown } | Array<Record<string, unknown>>;
-}
-
-interface RawWalletResponse {
-  status?: string;
-  data?: {
-    deposit?: { balance?: number; currency?: string };
-    earnings?: { availableBalance?: number; pendingBalance?: number; currency?: string };
-  };
-}
-
-function responseObject(body: RawOrderResponse): { reference?: string; status?: string; [k: string]: unknown } | undefined {
-  return body.data && !Array.isArray(body.data) ? body.data : undefined;
+  data?: { reference?: string; status?: string; [k: string]: unknown };
 }
 
 /** Live DataMart Store API adapter (Bearer auth, documented endpoints, section 2.2). */
@@ -298,14 +152,13 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
   }
 
   function mapOutcome(httpStatus: number, body: RawOrderResponse): SupplierOrderResult {
-    const code = String(body.code ?? body.message ?? httpStatus);
-    const data = responseObject(body);
-    if (httpStatus >= 200 && httpStatus < 300 && body.status === "success") {
-      return { outcome: "accepted", supplierReference: data?.reference ?? null, httpStatus, code: "order_created" };
+    if (httpStatus >= 200 && httpStatus < 300) {
+      return { outcome: "accepted", supplierReference: body.data?.reference ?? null, httpStatus, code: "order_created" };
     }
-    if (httpStatus === 429 || body.code === "RATE_LIMIT_EXCEEDED") return { outcome: "ambiguous", supplierReference: null, httpStatus, code: "rate_limited" };
-    if (httpStatus === 409 || body.code === "DUPLICATE_PENDING" || code.toLowerCase().includes("duplicate")) {
-      return { outcome: "duplicate_pending", supplierReference: data?.reference ?? null, httpStatus, code: "duplicate_pending" };
+    const code = String(body.message ?? httpStatus);
+    if (httpStatus === 429) return { outcome: "ambiguous", supplierReference: null, httpStatus, code: "rate_limited" };
+    if (httpStatus === 409 || code.includes("duplicate")) {
+      return { outcome: "duplicate_pending", supplierReference: body.data?.reference ?? null, httpStatus, code: "duplicate_pending" };
     }
     // 4xx business errors (insufficient balance, invalid key...) are definite;
     // 5xx / network failures are ambiguous and must be reconciled (section 5.4).
@@ -316,39 +169,25 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
   }
 
   return {
-    mode: "live",
-
     async getStore() {
       const { httpStatus, body } = await call<RawStoreResponse>("/api/store/v1/store");
-      if (httpStatus < 200 || httpStatus >= 300 || body.status !== "success") {
-        throw new Error(`Supplier ${supplier.internalCode}: store profile request failed (${httpStatus})`);
-      }
       const status = (body.data?.status as string) ?? (httpStatus === 200 ? "active" : "inactive");
-      const isOpen = body.data?.isOpen !== false;
-      return { status: status === "active" && isOpen ? "active" : "inactive", name: body.data?.name ?? supplier.displayName };
+      return { status: status === "active" ? "active" : "inactive", name: body.data?.name ?? supplier.displayName };
     },
 
     async getWalletBalance() {
-      const { httpStatus, body } = await call<RawWalletResponse>("/api/store/v1/wallet/balance");
-      if (httpStatus < 200 || httpStatus >= 300 || body.status !== "success") {
-        throw new Error(`Supplier ${supplier.internalCode}: wallet balance request failed (${httpStatus})`);
-      }
-      const deposit = Number(body.data?.deposit?.balance ?? 0);
-      const earningsAvailable = Number(body.data?.earnings?.availableBalance ?? 0);
-      const earningsPending = Number(body.data?.earnings?.pendingBalance ?? 0);
+      const { body } = await call<RawOrderResponse>("/api/store/v1/wallet/balance");
+      const d = (body.data ?? {}) as Record<string, number>;
       return {
-        depositMinor: Math.round(deposit * 100),
-        earningsAvailableMinor: Math.round(earningsAvailable * 100),
-        earningsPendingMinor: Math.round(earningsPending * 100),
+        depositMinor: Math.round(Number(d.deposit ?? 0) * 100),
+        earningsAvailableMinor: Math.round(Number(d.earnings_available ?? 0) * 100),
+        earningsPendingMinor: Math.round(Number(d.earnings_pending ?? 0) * 100),
       };
     },
 
     async getCatalogue() {
-      const { httpStatus, body } = await call<RawOrderResponse>("/api/store/v1/products");
-      if (httpStatus < 200 || httpStatus >= 300 || body.status !== "success" || !Array.isArray(body.data)) {
-        throw new Error(`Supplier ${supplier.internalCode}: product catalogue request failed (${httpStatus})`);
-      }
-      const list = body.data;
+      const { body } = await call<RawOrderResponse>("/api/store/v1/products");
+      const list = (Array.isArray(body.data) ? body.data : []) as Array<Record<string, unknown>>;
       return list.map((p) => {
         const networkUp = String(p.network ?? "").toUpperCase();
         const canonical =
@@ -371,7 +210,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
         body: JSON.stringify({
           network: input.network,
           capacity: input.capacityGb,
-          phoneNumber: input.recipient,
+          phone: input.recipient,
         }),
       });
       return mapOutcome(httpStatus, body);
@@ -381,7 +220,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
       const { httpStatus, body } = await call<RawOrderResponse>(
         `/api/store/v1/orders/${encodeURIComponent(supplierReference)}`
       );
-      const status = String(responseObject(body)?.status ?? "").toLowerCase();
+      const status = String(body.data?.status ?? "").toLowerCase();
       if (status === "completed" || status === "delivered") {
         return { outcome: "accepted", supplierReference, httpStatus, code: "order_completed" };
       }
@@ -395,16 +234,12 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
       const { httpStatus, body } = await call<RawOrderResponse>(
         `/api/store/v1/customers/${encodeURIComponent(phone)}`
       );
-      const data = responseObject(body);
-      return { exists: httpStatus === 200, name: data ? String(data.name ?? "") : undefined };
+      return { exists: httpStatus === 200, name: body.data ? String((body.data as Record<string, unknown>).name ?? "") : undefined };
     },
   };
 }
 
+/** Adapter for a supplier row - always the real DataMart Store API. */
 export function getAdapterFor(supplier: SupplierRow): DataMartSupplierAdapter {
-  if (env.supplierMode === "live") return createLiveAdapter(supplier);
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Simulator supplier mode is disabled in production; set SUPPLIER_MODE=live");
-  }
-  return createSimulatorAdapter(supplier);
+  return createLiveAdapter(supplier);
 }

@@ -2,7 +2,6 @@
  * Webhook signature verification and durable event processing (section 10).
  * - DataMart stores: HMAC-SHA256 over the raw JSON body, X-Webhook-Signature header.
  * - Paystack: HMAC-SHA512 over the raw body, x-paystack-signature header.
- * - Mock provider (sandbox): HMAC-SHA256, x-mock-signature header.
  *
  * Events are persisted BEFORE processing and deduplicated by (provider, eventId);
  * delivery is acknowledged with HTTP 2xx promptly.
@@ -154,12 +153,12 @@ export async function processSupplierWebhook(input: SupplierWebhookInput): Promi
 // ---------------------------------------------------------------- payment webhooks
 
 export interface PaymentWebhookInput {
-  provider: "paystack" | "mock";
+  provider: "paystack";
   rawBody: string;
   signature: string | null;
 }
 
-/** Payment gateway webhook; verifies signature, dedupes, confirms payment server-side. */
+/** Paystack webhook; verifies signature, dedupes, confirms payment server-side. */
 export async function processPaymentWebhook(input: PaymentWebhookInput): Promise<{ accepted: boolean; detail: string }> {
   let payload: Record<string, unknown> = {};
   try {
@@ -168,10 +167,7 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
     return { accepted: false, detail: "invalid json" };
   }
 
-  const valid =
-    input.provider === "paystack"
-      ? verifyHmac(input.rawBody, input.signature, process.env.PAYSTACK_WEBHOOK_SECRET ?? "", "sha512")
-      : verifyHmac(input.rawBody, input.signature, process.env.MOCK_WEBHOOK_SECRET ?? "", "sha256");
+  const valid = verifyHmac(input.rawBody, input.signature, process.env.PAYSTACK_WEBHOOK_SECRET ?? "", "sha512");
 
   const eventType = String(payload.event ?? "unknown");
   const data = (payload.data ?? {}) as Record<string, unknown>;

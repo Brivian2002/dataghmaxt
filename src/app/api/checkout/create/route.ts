@@ -5,7 +5,6 @@ import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { assignHomeSupplier } from "@/lib/routing";
 import { getPaymentAdapter } from "@/lib/payments";
 import { PAYMENT_STATUS, SUPPLIER_STATUS, newPublicReference } from "@/lib/state";
-import { env } from "@/lib/env";
 
 /**
  * POST /api/checkout/create
@@ -63,8 +62,8 @@ export const POST = withPublic(async (req: NextRequest) => {
 
   await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
 
-  const provider = env.paymentProvider;
-  const providerReference = `${provider}-${publicReference}`;
+  const provider = "paystack"; // the platform's own Paystack merchant account (section 5)
+  const providerReference = `PS-${publicReference}`;
   const intent = await db.paymentIntent.create({
     data: {
       internalOrderId: order.id,

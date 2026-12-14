@@ -5,8 +5,6 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
 
-export const dynamic = "force-dynamic";
-
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
   { n: 2, title: "Choose your bundle", text: "Pick a size from 1GB to 20GB with clear, fixed prices. No expiry on any bundle." },
@@ -85,7 +83,12 @@ export default async function HomePage() {
                   <p className="mt-4 text-3xl font-extrabold text-brand-navy">
                     {list.length} <span className="text-base font-bold text-brand-muted">bundles</span>
                   </p>
-                  <p className="mt-1 text-sm text-brand-muted">from <span className="font-bold text-brand-goldHover">{(min / 100).toFixed(2)} GH₵</span></p>
+                  <p className="mt-1 text-sm text-brand-muted">
+                    from{" "}
+                    <span className="font-bold text-brand-goldHover">
+                      {list.length ? `${(min / 100).toFixed(2)} GH₵` : "—"}
+                    </span>
+                  </p>
                   <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm mt-5 w-full">View {n.label} bundles</Link>
                 </div>
               );
@@ -97,9 +100,15 @@ export default async function HomePage() {
         <section className="bg-white py-14">
           <div className="mx-auto max-w-6xl px-4">
             <SectionHead eyebrow="Data bundles available" title="Best prices, updated live" sub="Every bundle is quoted from our supplier stores before payment - the price you see is the price you pay." center />
-            <div className="mt-10">
-              <BundleTabs bundles={bundles} />
-            </div>
+            {bundles.length === 0 ? (
+              <p className="mt-10 text-center text-sm text-brand-muted">
+                Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
+              </p>
+            ) : (
+              <div className="mt-10">
+                <BundleTabs bundles={bundles} />
+              </div>
+            )}
           </div>
         </section>
 

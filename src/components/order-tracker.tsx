@@ -37,6 +37,28 @@ function timelineSteps(stage: string) {
 export function OrderTracker({ initial }: { initial: OrderView }) {
   const [order, setOrder] = useState(initial);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const [resuming, setResuming] = useState(false);
+
+  /** Re-initialize Paystack hosted checkout for an unpaid order and redirect. */
+  async function resumePayment() {
+    setResuming(true);
+    try {
+      const res = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference: order.reference }),
+      });
+      const data = await res.json();
+      if (res.ok && data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+      setRefreshNote(data.error ?? "Payment gateway unavailable - please try again.");
+    } catch {
+      setRefreshNote("Payment gateway unavailable - please try again.");
+    }
+    setResuming(false);
+  }
 
   useEffect(() => {
     if (TERMINAL.includes(order.stage)) return;
@@ -128,7 +150,9 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
           <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
           {order.paymentStatus === "awaiting_payment" ? (
-            <Link href={`/pay/${order.reference}`} className="btn-navy btn-sm">Resume payment</Link>
+            <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
+              {resuming ? "Opening Paystack…" : "Resume payment"}
+            </button>
           ) : null}
         </div>
         {!TERMINAL.includes(order.stage) ? (

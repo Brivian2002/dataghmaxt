@@ -1,11 +1,10 @@
-export const dynamic = "force-dynamic";
-
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { StatCard, PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
+import { StoreLinkCard } from "@/components/store-link-card";
 
 export default async function ResellerOverview() {
   const user = await getSessionUser();
@@ -35,11 +34,13 @@ export default async function ResellerOverview() {
         <StatCard label="Total earnings" value={formatGHS(earningsAgg._sum.creditMinor ?? 0)} hint="Platform-calculated commission" />
       </div>
 
+      <StoreLinkCard username={reseller.username} storeName={reseller.storeName ?? `@${reseller.username}`} code={reseller.code} />
+
       <div className="card border-l-4 border-l-brand-gold p-5">
         <p className="font-bold text-brand-navy">Grow your base</p>
         <p className="mt-1 text-sm text-brand-muted">
-          Share your agent code <span className="chip bg-brand-gold/15 font-bold text-brand-goldHover">{reseller.code}</span>{" "}
-          — customers who buy with it are linked to you automatically, and you earn{" "}
+          Share your storefront link above or your agent code <span className="chip bg-brand-gold/15 font-bold text-brand-goldHover">{reseller.code}</span>{" "}
+          — customers who buy with either are linked to you automatically, and you earn{" "}
           <span className="font-bold">{(reseller.commissionBp / 100).toFixed(1)}%</span> on every completed order.
           Earnings are calculated by the platform, never copied from supplier wallets.
         </p>

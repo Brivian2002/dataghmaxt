@@ -26,7 +26,7 @@ export const GET = withAuth(async () => {
       priority: s.priority,
       healthStatus: s.healthStatus,
       lastHealthyAt: s.lastHealthyAt,
-      mode: env.supplierMode,
+      mode: "live",
       wallet: snapshot
         ? { depositMinor: snapshot.depositMinor, earningsAvailableMinor: snapshot.earningsAvailableMinor, earningsPendingMinor: snapshot.earningsPendingMinor, capturedAt: snapshot.capturedAt }
         : null,

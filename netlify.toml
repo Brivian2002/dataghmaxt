@@ -1,0 +1,19 @@
+# Netlify deployment for YourData GH (Next.js 15 full-stack app)
+# Docs: https://docs.netlify.com/frameworks/next-js/overview/
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Skip Netlify's auto Next.js setup telemetry; plugin below does the work
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Required for Next.js SSR / API routes on Netlify
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Prisma query engine needs more memory on serverless functions
+[functions]
+  included_files = ["node_modules/.prisma/**", "node_modules/@prisma/**"]

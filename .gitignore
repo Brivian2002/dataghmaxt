@@ -26,3 +26,6 @@ yarn-debug.log*
 yarn-error.log*
 .vercel
 *.tsbuildinfo
+
+# derived from schema.prisma by scripts/swap-prisma.mjs
+prisma/schema.sqlite.prisma

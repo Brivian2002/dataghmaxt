@@ -14,7 +14,7 @@ export const GET = withAuth(async () => {
     });
     result.push({
       supplier: { id: s.id, internalCode: s.internalCode, displayName: s.displayName, storeType: s.storeType },
-      mode: env.supplierMode,
+      mode: "live",
       latest: snapshots[0] ?? null,
       history: snapshots.map((w) => ({
         depositMinor: w.depositMinor,

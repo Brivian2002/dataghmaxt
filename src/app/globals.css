@@ -3,21 +3,22 @@
 @tailwind utilities;
 
 :root {
-  --gold: #f8a800;
-  --yellow: #ffbf00;
-  --navy: #182838;
+  --gold: #ffc400;
+  --yellow: #ffd24d;
+  --navy: #17243a;
+  --ink: #202735;
 }
 
 body {
-  @apply bg-brand-mist text-brand-navy antialiased;
+  @apply bg-brand-mist text-brand-ink antialiased;
 }
 
 /* ---------- buttons ---------- */
 .btn-gold {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gold px-5 py-2.5 text-sm font-semibold text-white shadow-pop transition-colors hover:bg-brand-goldHover focus:outline-none focus:ring-2 focus:ring-brand-gold/50 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gold px-5 py-2.5 text-sm font-semibold text-brand-navy shadow-pop transition-colors hover:bg-brand-goldHover hover:text-white focus:outline-none focus:ring-2 focus:ring-brand-gold/50 disabled:cursor-not-allowed disabled:opacity-60;
 }
 .btn-navy {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0e1a27] focus:outline-none focus:ring-2 focus:ring-brand-navy/40 disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0d1826] focus:outline-none focus:ring-2 focus:ring-brand-navy/40 disabled:opacity-60;
 }
 .btn-outline {
   @apply inline-flex items-center justify-center gap-2 rounded-xl border border-brand-line bg-white px-5 py-2.5 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-gold hover:text-brand-goldHover disabled:opacity-60;
@@ -37,12 +38,12 @@ body {
   @apply rounded-2xl bg-brand-navy text-white;
 }
 .gradient-gold {
-  background-image: linear-gradient(135deg, #ffbf00 0%, #f8a800 55%, #e99b00 100%);
+  background-image: linear-gradient(135deg, #ffd24d 0%, #ffc400 55%, #e8a800 100%);
 }
 
 /* ---------- forms ---------- */
 .input {
-  @apply w-full rounded-xl border border-brand-line bg-white px-4 py-2.5 text-sm text-brand-navy placeholder:text-brand-muted/70 focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/40;
+  @apply w-full rounded-xl border border-brand-line bg-white px-4 py-2.5 text-sm text-brand-ink placeholder:text-brand-muted/70 focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/40;
 }
 .label {
   @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-brand-muted;
@@ -65,5 +66,5 @@ body {
   @apply px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted;
 }
 .td {
-  @apply px-4 py-3 text-sm text-brand-navy;
+  @apply px-4 py-3 text-sm text-brand-ink;
 }

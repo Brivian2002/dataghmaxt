@@ -18,7 +18,7 @@ export const GET = withPublic<{ params: Promise<{ id: string }> }>(async (_req: 
   if (!order) return err("Order not found", 404);
 
   const intent = order.intents[0];
-  if (intent && order.paymentStatus !== "payment_verified" && intent.provider !== "mock") {
+  if (intent && order.paymentStatus !== "payment_verified") {
     const verified = await getPaymentAdapter(intent.provider).verify(intent.providerReference).catch(() => null);
     if (verified?.status === "payment_verified") {
       await confirmPaymentSuccess(intent.id, { amountMinor: verified.amountMinor, currency: verified.currency });

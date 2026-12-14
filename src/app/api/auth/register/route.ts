@@ -1,15 +1,40 @@
 import { NextRequest } from "next/server";
+import { randomInt } from "node:crypto";
 import { db } from "@/lib/db";
 import { createSessionCookie, hashPassword } from "@/lib/auth";
 import { err, ok, readJson } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
 
-/** Register a customer account. Reseller code links the customer to a reseller. */
+/**
+ * Register a customer OR reseller account (spec sections 6 & 7).
+ * Resellers immediately get a public storefront at /<username> with a
+ * locked agent code for attribution; the Super Admin can adjust
+ * commission, status and pricing later.
+ */
+
+// Single-segment routes that must never be shadowed by a storefront username.
+const RESERVED_USERNAMES = new Set([
+  "admin", "reseller", "buy", "track", "about", "contact", "login", "register",
+  "orders", "pay", "api", "auth", "checkout", "webhooks", "cron",
+  "products", "public", "static", "favicon.ico", "logo.jpg", "_next", "robots.txt", "sitemap.xml",
+]);
+
+const USERNAME_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await readJson<{ email?: string; password?: string; phone?: string; resellerCode?: string }>(req);
+    const body = await readJson<{
+      email?: string;
+      password?: string;
+      phone?: string;
+      resellerCode?: string;
+      accountType?: "customer" | "reseller";
+      username?: string;
+      storeName?: string;
+    }>(req);
     const email = (body.email ?? "").trim().toLowerCase();
     const password = body.password ?? "";
+    const accountType = body.accountType === "reseller" ? "reseller" : "customer";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Enter a valid email address");
     if (password.length < 8) return err("Password must be at least 8 characters");
 
@@ -19,6 +44,25 @@ export async function POST(req: NextRequest) {
     const existing = await db.user.findUnique({ where: { email } });
     if (existing) return err("An account with this email already exists", 409);
 
+    // ------------------------------------------------ reseller storefront fields
+    let username: string | null = null;
+    let referralCode: string | null = null;
+    if (accountType === "reseller") {
+      username = (body.username ?? "").trim().toLowerCase();
+      if (!USERNAME_RE.test(username)) {
+        return err("Store username must be 3-30 lowercase letters, numbers or hyphens (no spaces)", 422, "invalid_username");
+      }
+      if (RESERVED_USERNAMES.has(username)) {
+        return err("That username is reserved - please choose another", 422, "username_reserved");
+      }
+      const taken = await db.reseller.findUnique({ where: { username } });
+      if (taken) return err("That storefront username is already taken", 409, "username_taken");
+
+      // Agent code: readable prefix of the username + two random digits.
+      referralCode = `${username.replace(/-/g, "").slice(0, 6).toUpperCase()}${randomInt(10, 100)}`;
+    }
+
+    // Optional referral linkage for customers (and resellers who were referred).
     let resellerId: string | null = null;
     if (body.resellerCode) {
       const reseller = await db.reseller.findUnique({ where: { code: body.resellerCode.trim().toUpperCase() } });
@@ -30,15 +74,28 @@ export async function POST(req: NextRequest) {
       data: {
         email,
         passwordHash: hashPassword(password),
-        role: "customer",
-        customer: normalizedPhone
-          ? { create: { normalizedPhone, email, resellerId } }
-          : undefined,
+        role: accountType,
+        ...(accountType === "customer" && normalizedPhone
+          ? { customer: { create: { normalizedPhone, email, resellerId } } }
+          : {}),
+        ...(accountType === "reseller"
+          ? {
+              reseller: {
+                create: {
+                  username: username!,
+                  code: referralCode!,
+                  storeName: (body.storeName ?? "").trim() || null,
+                  storeTagline: null,
+                  commissionBp: 500,
+                },
+              },
+            }
+          : {}),
       },
-      include: { customer: true },
+      include: { customer: true, reseller: true },
     });
 
-    await createSessionCookie(user.id, "customer");
+    await createSessionCookie(user.id, accountType);
     return ok({ id: user.id, email: user.email, role: user.role }, 201);
   } catch (e) {
     console.error("[register]", e instanceof Error ? e.message : e);

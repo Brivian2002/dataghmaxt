@@ -214,8 +214,17 @@ export async function selectOrderSupplier(
   const excludeIds = new Set(options.excludeIds ?? []);
   const suppliers = await db.supplier.findMany({ where: { enabled: true } });
 
-  const evaluations: CandidateEvaluation[] = [];
+  // Lazy health refresh: eligibility needs a fresh probe (5 min TTL). Without a
+  // running cron (sandbox/preview), dispatch-time is exactly when to re-probe.
   for (const s of suppliers) {
+    if (s.healthStatus !== "healthy" || !s.lastHealthyAt || Date.now() - s.lastHealthyAt.getTime() > HEALTH_FRESH_MS) {
+      await healthCheckSupplier(s.id);
+    }
+  }
+  const fresh = await db.supplier.findMany({ where: { enabled: true } });
+
+  const evaluations: CandidateEvaluation[] = [];
+  for (const s of fresh) {
     evaluations.push(await evaluateCandidate(asSupplierRow(s), order, config, excludeIds));
   }
 
@@ -237,7 +246,7 @@ export async function selectOrderSupplier(
   });
 
   const winner = eligible[0];
-  const winnerRow = asSupplierRow(suppliers.find((s) => s.id === winner.supplierId)!);
+  const winnerRow = asSupplierRow(fresh.find((s) => s.id === winner.supplierId)!);
   await db.routingDecision.create({
     data: {
       orderId: order.id,
@@ -293,6 +302,9 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
           await db.internalOrder.update({ where: { id: order.id }, data: { paymentStatus: PAYMENT_STATUS.REFUND_PENDING } });
           return { outcome: "failed_refund_pending", reason: "No eligible supplier after fallback" };
         }
+        // Nothing was submitted to any store - release the claim so the ops
+        // cron can retry this order once health/catalogue recovers.
+        await db.fulfilmentClaim.delete({ where: { id: claim.id } }).catch(() => undefined);
         return { outcome: "failed_no_eligible", reason: "No eligible supplier" };
       }
 
@@ -348,7 +360,8 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
           where: { id: order.id },
           data: { supplierStatus: SUPPLIER_STATUS.SUPPLIER_PROCESSING, actualSupplierId: supplier.id },
         });
-        // Poll once; simulator confirms quickly, live stores may need reconciliation.
+        // Poll once; stores usually confirm on the next call - otherwise the
+        // reconcile job completes the order from the supplier's own status.
         const poll = await adapter.getOrder(result.supplierReference).catch(() => null);
         if (poll && (poll.code === "order_completed" || poll.outcome === "accepted")) {
           await markOrderCompleted(order.id, supplier.id, costMinor, result.supplierReference);
@@ -382,7 +395,7 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
     // Keep the claim active only for terminal dispatch outcomes.
     const fresh = await db.internalOrder.findUnique({ where: { id: order.id } });
     if (fresh && [SUPPLIER_STATUS.COMPLETED, SUPPLIER_STATUS.SUPPLIER_FAILED, SUPPLIER_STATUS.CANCELLED].includes(fresh.supplierStatus as never)) {
-      await db.fulfilmentClaim.update({ where: { id: claim.id }, data: { status: "resolved", resolvedAt: new Date() } });
+      await db.fulfilmentClaim.updateMany({ where: { id: claim.id }, data: { status: "resolved", resolvedAt: new Date() } });
     }
   }
 }
@@ -394,6 +407,10 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
   if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED) return;
 
   await db.internalOrder.update({ where: { id: orderId }, data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId } });
+  await db.fulfilmentClaim.updateMany({
+    where: { internalOrderId: orderId, status: "active" },
+    data: { status: "resolved", resolvedAt: new Date() },
+  });
   await db.supplierOrderAttempt.updateMany({
     where: { internalOrderId: orderId, supplierReference, status: ATTEMPT_STATUS.ACCEPTED },
     data: { resolutionStatus: SUPPLIER_STATUS.COMPLETED },
@@ -428,6 +445,10 @@ export async function markOrderRefunded(orderId: string, providerReference?: str
   await db.internalOrder.update({
     where: { id: orderId },
     data: { paymentStatus: PAYMENT_STATUS.REFUNDED, supplierStatus: SUPPLIER_STATUS.CANCELLED },
+  });
+  await db.fulfilmentClaim.updateMany({
+    where: { internalOrderId: orderId, status: "active" },
+    data: { status: "resolved", resolvedAt: new Date() },
   });
   await db.platformLedgerEntry.create({
     data: { orderId, entryType: "refund", amountMinor: -order.sellingPriceMinor, currency: "GHS", reference: providerReference ?? "manual" },
@@ -493,7 +514,10 @@ export async function reconcileAttempt(attemptId: string): Promise<{ resolved: b
 
   if (result.outcome === "definitely_rejected") {
     await db.supplierOrderAttempt.update({ where: { id: attempt.id }, data: { status: ATTEMPT_STATUS.FAILED, responseHttpStatus: result.httpStatus, responseCode: result.code, resolutionStatus: "definitely_rejected", resolvedAt: new Date() } });
-    // Definite rejection now allows a safe alternative (section 5.4).
+    // Definite rejection now allows a safe alternative (section 5.4). The old
+    // attempt is terminal (no purchase was created), so the workflow claim can
+    // be released for a fresh dispatch cycle.
+    await db.fulfilmentClaim.deleteMany({ where: { internalOrderId: order.id } });
     const selection = await selectOrderSupplier(order, { excludeIds: [supplier.id], phase: "fallback" });
     if ("none" in selection) {
       await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.SUPPLIER_FAILED, paymentStatus: PAYMENT_STATUS.REFUND_PENDING } });

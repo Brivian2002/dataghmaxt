@@ -19,11 +19,21 @@ const STEP_LABELS = ["Network", "Bundle", "Recipient", "Pay"];
 const NETWORK_ORDER = ["MTN", "TELECEL", "AIRTELTIGO"];
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
-export function BuyFlow({ products }: { products: ProductLite[] }) {
+export function BuyFlow({
+  products,
+  lockedResellerCode,
+  lockedStoreName,
+}: {
+  products: ProductLite[];
+  /** Storefront attribution: set on /<username> storefronts, hidden from the customer. */
+  lockedResellerCode?: string;
+  lockedStoreName?: string;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const preSku = params.get("sku") ?? "";
   const preNetwork = params.get("network") ?? "";
+  const viaUrl = params.get("via") ?? "";
 
   const [step, setStep] = useState(preSku ? 3 : preNetwork ? 2 : 1);
   const [network, setNetwork] = useState(
@@ -32,7 +42,7 @@ export function BuyFlow({ products }: { products: ProductLite[] }) {
   const [sku, setSku] = useState(preSku);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [resellerCode, setResellerCode] = useState("");
+  const [resellerCode, setResellerCode] = useState(lockedResellerCode ?? viaUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
@@ -81,14 +91,19 @@ export function BuyFlow({ products }: { products: ProductLite[] }) {
       const res = await fetch("/api/checkout/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteId: quote!.quoteId, phone, email: email || undefined, resellerCode: resellerCode || undefined }),
+        body: JSON.stringify({
+          quoteId: quote!.quoteId,
+          phone,
+          email: email || undefined,
+          resellerCode: (lockedResellerCode ?? resellerCode) || undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Checkout could not be created");
         return;
       }
-      // redirect to hosted checkout (mock gateway page in sandbox, Paystack in production)
+      // redirect to Paystack hosted checkout (the platform's own merchant account)
       window.location.href = data.checkoutUrl;
     } finally {
       setBusy(false);
@@ -173,10 +188,20 @@ export function BuyFlow({ products }: { products: ProductLite[] }) {
                 <p className="label">Email (optional)</p>
                 <input className="input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
-              <div>
-                <p className="label">Reseller code (optional)</p>
-                <input className="input" placeholder="e.g. BRIGHT10" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} />
-              </div>
+              {lockedResellerCode ? (
+                <div>
+                  <p className="label">Shopping via</p>
+                  <div className="flex h-[42px] items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4">
+                    <span className="truncate font-bold text-brand-navy">{lockedStoreName ?? "Reseller storefront"}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} — attributed automatically.</p>
+                </div>
+              ) : (
+                <div>
+                  <p className="label">Reseller code (optional)</p>
+                  <input className="input" placeholder="e.g. BRIGHT10" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} />
+                </div>
+              )}
             </div>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setStep(2)} className="btn-outline">← Back</button>

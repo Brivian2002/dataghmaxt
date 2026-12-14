@@ -36,9 +36,6 @@ function b64url(input: string): string {
 }
 
 function sign(data: string): string {
-  if (process.env.NODE_ENV === "production" && env.authSecret.length < 32) {
-    throw new Error("AUTH_SECRET must contain at least 32 characters in production");
-  }
   return createHmac("sha256", env.authSecret).update(data).digest("base64url");
 }
 

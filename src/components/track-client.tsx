@@ -35,7 +35,7 @@ export function TrackClient() {
       <div className="card mt-6 flex max-w-xl flex-col gap-3 p-5 sm:flex-row">
         <input
           className="input flex-1"
-          placeholder="DGH-7KQ2X1"
+          placeholder="DGH-XXXXXX"
           value={reference}
           onChange={(e) => setReference(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && lookup()}

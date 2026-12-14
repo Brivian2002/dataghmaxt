@@ -6,28 +6,30 @@ const GROUPS = [
   {
     group: "Overview",
     items: [
-      { href: "/admin", label: "Dashboard", icon: "📊" },
-      { href: "/admin/catalogue", label: "Product Comparison", icon: "🗂️" },
+      { href: "/admin", label: "Dashboard", icon: "grid" },
+      { href: "/admin/ads", label: "Ads & Announcements", icon: "megaphone" },
+      { href: "/admin/products", label: "Store Products", icon: "box" },
     ],
   },
   {
-    group: "Suppliers",
+    group: "Catalogue",
     items: [
-      { href: "/admin/suppliers", label: "Supplier Management", icon: "🏬" },
-      { href: "/admin/wallets", label: "Supplier Wallets", icon: "👛" },
-      { href: "/admin/routing", label: "Routing & Allocation", icon: "🧭" },
+      { href: "/admin/catalogue", label: "Product Comparison", icon: "layers" },
+      { href: "/admin/suppliers", label: "Suppliers", icon: "store" },
+      { href: "/admin/wallets", label: "Supplier Wallets", icon: "wallet" },
+      { href: "/admin/routing", label: "Routing", icon: "route" },
     ],
   },
   {
     group: "Commerce",
     items: [
-      { href: "/admin/orders", label: "Orders", icon: "📦" },
-      { href: "/admin/payments", label: "Transactions", icon: "💳" },
+      { href: "/admin/orders", label: "Orders", icon: "bag" },
+      { href: "/admin/payments", label: "Transactions", icon: "cash" },
     ],
   },
   {
     group: "System",
-    items: [{ href: "/admin/audit", label: "Audit Logs", icon: "🧾" }],
+    items: [{ href: "/admin/audit", label: "Audit Logs", icon: "file" }],
   },
 ];
 
@@ -39,7 +41,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user.role !== "super_admin" && user.role !== "admin") redirect("/login");
 
   return (
-    <DashboardShell user={user} groups={GROUPS} title="Super Admin" subtitle="Platform control, supplier configuration, routing and financial records">
+    <DashboardShell user={user} groups={GROUPS} title="Super Admin" subtitle="Store control, catalogue, routing and finances">
       {children}
     </DashboardShell>
   );

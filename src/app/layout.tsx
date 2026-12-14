@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
+import { WhatsAppWidget } from "@/components/whatsapp-widget";
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND.name} | ${BRAND.heroTitle}`,
+    default: `${BRAND.name} | Fast and Affordable Data`,
     template: `%s | ${BRAND.name}`,
   },
-  description: BRAND.tagline,
+  description: BRAND.heroSubtitle,
   other: {
     "google-site-verification": "rFXCJfN2PKInkfgkJx2gD9GTfN27-evXzaTyxQG2zGk",
   },
@@ -23,7 +24,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen">{children}</body>
+      <body className="min-h-screen">
+        {children}
+        <WhatsAppWidget />
+      </body>
     </html>
   );
 }

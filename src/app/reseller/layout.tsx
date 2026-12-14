@@ -7,10 +7,10 @@ const GROUPS = [
   {
     group: "My business",
     items: [
-      { href: "/reseller", label: "Overview", icon: "📊" },
-      { href: "/reseller/orders", label: "My Orders", icon: "📦" },
-      { href: "/reseller/customers", label: "My Customers", icon: "👥" },
-      { href: "/reseller/earnings", label: "Earnings", icon: "💰" },
+      { href: "/reseller", label: "Overview", icon: "grid" },
+      { href: "/reseller/orders", label: "My Orders", icon: "bag" },
+      { href: "/reseller/customers", label: "My Customers", icon: "users" },
+      { href: "/reseller/earnings", label: "Earnings", icon: "coin" },
     ],
   },
 ];
@@ -25,7 +25,7 @@ export default async function ResellerLayout({ children }: { children: React.Rea
   if (!reseller) redirect("/login");
 
   return (
-    <DashboardShell user={user} groups={GROUPS} title="Reseller Dashboard" subtitle={`Agent code ${reseller.code} · commission ${(reseller.commissionBp / 100).toFixed(1)}% on completed orders`}>
+    <DashboardShell user={user} groups={GROUPS} title={reseller.storeName ?? `@${reseller.username}`} subtitle={`Agent ${reseller.code} · ${(reseller.commissionBp / 100).toFixed(1)}% commission`}>
       {children}
     </DashboardShell>
   );

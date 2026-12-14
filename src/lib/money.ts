@@ -1,18 +1,26 @@
 /**
  * Money helpers - ALL amounts are integer pesewas (GHS 1.00 = 100 pesewas).
  * Never use JavaScript floats for monetary calculations (section 7).
+ *
+ * Display convention: "GHC 41" for whole cedis, "GHC 41.50" when pesewas are
+ * meaningful. No cedi symbol - plain GHC text renders the same everywhere.
  */
 
-export function formatGHS(minor: number): string {
+export function formatGHC(minor: number): string {
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(Math.trunc(minor));
   const cedis = Math.floor(abs / 100);
   const pesewas = abs % 100;
-  return `${sign}GH\u20B5 ${cedis.toLocaleString("en-US")}.${String(pesewas).padStart(2, "0")}`;
+  if (pesewas === 0) return `${sign}GHC ${cedis.toLocaleString("en-US")}`;
+  return `${sign}GHC ${cedis.toLocaleString("en-US")}.${String(pesewas).padStart(2, "0")}`;
 }
 
-export function formatGHSPlain(minor: number): string {
-  return formatGHS(minor).replace("GH\u20B5 ", "");
+/** Legacy alias kept so every existing call site formats consistently. */
+export const formatGHS = formatGHC;
+
+/** Amount only, without the "GHC" prefix (e.g. "41" or "41.50"). */
+export function formatGHCPlain(minor: number): string {
+  return formatGHC(minor).replace(/^-GHC /, "-").replace(/^GHC /, "");
 }
 
 /** Parse a user-entered cedi string ("12.50", "12", "12,50"-safe) into pesewas. */

@@ -5,17 +5,30 @@
 export const BRAND = {
   name: "DataGHmart",
   shortName: "DGH",
-  tagline: "Fast and Affordable data",
-  heroBadge: "Fast Ghana data bundles",
-  heroTitle: "Fast and Affordable data",
+  tagline: "Ghana's fastest and most affordable data bundles",
+  heroBadge: "Ghana's trusted data marketplace",
+  heroTitle: "Fast and Affordable Data for Everyone",
   heroSubtitle:
-    "Buy MTN, Telecel and AirtelTigo bundles with live prices, guest checkout and quick delivery across Ghana.",
+    "Buy MTN, Telecel and AirtelTigo bundles at live prices with guest checkout and quick delivery across Ghana.",
   deliveryPromise: "Delivery may take less than 30 minutes, or longer during system or network issues.",
-  resellerHook: "Data for everyday Ghana",
+  resellerHook: "Earn with every bundle you sell",
   communityLine: "Join the DataGHmart WhatsApp channel",
   supportPhone: "0535343490",
+  supportPhoneIntl: "233535343490",
   whatsapp: "0275903629",
+  whatsappIntl: "233275903629",
+  whatsappChatUrl: "https://api.whatsapp.com/send/?phone=233275903629",
+  whatsappChannelUrl: "https://whatsapp.com/channel/0029VbBi57OKgsNrDCV4zs1E",
   location: "Adenta, Greater Accra",
   communityUrl: "https://whatsapp.com/channel/0029VbBi57OKgsNrDCV4zs1E",
+  heroImageUrl: "https://api.quickdatashop.com/v1/public/assets/w_1d4fbcedb0aa70bf/a_1b57c4047945a949.webp",
   orderRefPrefix: "DGH-",
 } as const;
+
+/** Normalise a Ghana local number (0XXXXXXXXX) to wa.me / api.whatsapp.com form. */
+export function waNumber(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (digits.startsWith("233")) return digits;
+  if (digits.startsWith("0")) return `233${digits.slice(1)}`;
+  return digits;
+}

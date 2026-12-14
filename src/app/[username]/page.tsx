@@ -75,7 +75,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
         {/* Hero */}
         <section className="overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-10">
-          <p className="chip bg-brand-gold/20 text-brand-goldLight">Official reseller \u00b7 Powered by DataGHmart</p>
+          <p className="chip bg-brand-gold/20 text-brand-goldLight">Official reseller · Powered by DataGHmart</p>
           <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">{storeName}</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog sm:text-base">
             {store.storeTagline ?? "Ghana's cheapest non-expiry data bundles - MTN, Telecel and AirtelTigo, delivered straight to your number."}
@@ -110,7 +110,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <h2 className="mt-1 text-2xl font-extrabold text-brand-navy sm:text-3xl">Buy a data bundle from {storeName}</h2>
           <div className="underline-bar" />
           <div className="mt-8">
-            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles\u2026</p>}>
+            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles…</p>}>
               <BuyFlow
                 products={products.map((p) => ({
                   sku: p.sku,

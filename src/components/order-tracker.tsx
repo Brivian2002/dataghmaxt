@@ -106,7 +106,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             <p className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy">{order.reference}</p>
           </div>
           <span className={`chip ${failed ? "bg-brand-danger/15 text-red-700" : refunded ? "bg-brand-info/15 text-blue-700" : order.stage === "completed" ? "bg-brand-success/15 text-emerald-700" : "bg-brand-gold/15 text-brand-goldHover"}`}>
-            {failed ? "Needs attention" : refunded ? "Refund path" : order.stage === "completed" ? "Delivered \u2713" : "In progress"}
+            {failed ? "Needs attention" : refunded ? "Refund path" : order.stage === "completed" ? "Delivered ✓" : "In progress"}
           </span>
         </div>
 
@@ -131,7 +131,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
                           : "bg-white border-2 border-brand-line text-brand-muted"
                   }`}
                 >
-                  {errored ? "!" : done ? "\u2713" : i + 1}
+                  {errored ? "!" : done ? "✓" : i + 1}
                 </span>
                 <div className="pt-1">
                   <p className={`text-sm font-bold ${done || current ? "text-brand-navy" : "text-brand-muted"}`}>{s.label}</p>
@@ -144,7 +144,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
 
         {failed ? (
           <div className="mt-4 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm text-red-700">
-            We hit a supplier problem. Our team is reviewing this order \u2014 a safe alternative dispatch or a full refund
+            We hit a supplier problem. Our team is reviewing this order — a safe alternative dispatch or a full refund
             will be actioned. Your payment record is intact.
           </div>
         ) : null}
@@ -160,7 +160,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
           {order.paymentStatus === "awaiting_payment" && order.trackingSource !== "current_store" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
-              {resuming ? "Opening Paystack\u2026" : "Resume payment"}
+              {resuming ? "Opening Paystack…" : "Resume payment"}
             </button>
           ) : null}
         </div>
@@ -180,7 +180,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             {order.supplierName ? <Row label="Fulfilled by" value={order.supplierName} /> : null}
           </div>
           <div className="mt-4 rounded-xl bg-brand-cloud px-4 py-3 text-xs text-brand-muted">
-            Deliveries usually land in 10 minutes \u2013 24 hours. Keep this reference for support.
+            Deliveries usually land in 10 minutes – 24 hours. Keep this reference for support.
           </div>
         </div>
       </aside>

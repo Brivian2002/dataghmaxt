@@ -70,7 +70,7 @@ export function SupplierActions({
       if (!res.ok) setNote(body.error ?? "Failed");
       else if (label === "Test connection") {
         const wallet = body.wallet as { depositMinor?: number } | null;
-        setNote(`Store ${body.healthStatus}${wallet ? ` \u00b7 deposit ${formatGHC(wallet.depositMinor ?? 0)}` : ""}`);
+        setNote(`Store ${body.healthStatus}${wallet ? ` · deposit ${formatGHC(wallet.depositMinor ?? 0)}` : ""}`);
         router.refresh();
       } else setNote(`Catalogue synced: ${body.synced} products`);
     } finally {
@@ -166,8 +166,8 @@ export function RoutingForm({
             value={form.fallbackEnabled ? "on" : "off"}
             onChange={(e) => setForm({ ...form, fallbackEnabled: e.target.value === "on" })}
           >
-            <option value="on">Enabled \u2014 alternative store after confirmed rejection</option>
-            <option value="off">Disabled \u2014 refund/manual review instead</option>
+            <option value="on">Enabled — alternative store after confirmed rejection</option>
+            <option value="off">Disabled — refund/manual review instead</option>
           </select>
         </div>
         <div>
@@ -188,11 +188,11 @@ export function RoutingForm({
         </div>
       </div>
       <div className="mt-5 flex items-center gap-3">
-        <button onClick={save} disabled={busy} className="btn-gold">{busy ? "Saving\u2026" : "Save routing config"}</button>
+        <button onClick={save} disabled={busy} className="btn-gold">{busy ? "Saving…" : "Save routing config"}</button>
         {note ? <p className="text-xs font-semibold text-brand-goldHover">{note}</p> : null}
       </div>
       <p className="mt-3 text-xs text-brand-muted">
-        Weight changes apply prospectively \u2014 existing customers keep their home supplier (section 4.4).
+        Weight changes apply prospectively — existing customers keep their home supplier (section 4.4).
       </p>
     </div>
   );
@@ -201,7 +201,7 @@ export function RoutingForm({
 /** Manual reconciliation trigger for orders with unresolved attempts. */
 export function ReconcileButton({ orderId, disabled }: { orderId: string; disabled?: boolean }) {
   const { busy, note, run } = useAction();
-  if (disabled) return <span className="text-xs text-brand-muted">\u2014</span>;
+  if (disabled) return <span className="text-xs text-brand-muted">—</span>;
   return (
     <span className="inline-flex flex-col">
       <button
@@ -209,7 +209,7 @@ export function ReconcileButton({ orderId, disabled }: { orderId: string; disabl
         disabled={busy}
         className="btn-outline btn-sm"
       >
-        {busy ? "Reconciling\u2026" : "Reconcile"}
+        {busy ? "Reconciling…" : "Reconcile"}
       </button>
       {note ? <span className="mt-1 text-[10px] font-semibold text-brand-goldHover">{note}</span> : null}
     </span>

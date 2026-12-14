@@ -66,13 +66,41 @@ function dataObject(body: Record<string, unknown> | null): Record<string, unknow
   return body?.data && typeof body.data === "object" ? body.data as Record<string, unknown> : null;
 }
 
+/**
+ * Fallback MashUp catalogue from the synced database rows (refreshed by every
+ * build via prisma/sync-simple.mjs and on demand via Admin > Suppliers > Sync
+ * catalogue). Served when the live mashup feed cannot be reached from this
+ * runtime, so the homepage, /buy and reseller storefronts never render an
+ * empty MashUp tab because one upstream fetch failed.
+ */
+async function syncedMashupFallback(): Promise<MashupPackage[]> {
+  try {
+    const rows = await db.mashupOffer.findMany({
+      where: { isActive: true },
+      orderBy: { dataMb: "asc" },
+    });
+    return rows.map((r) => ({
+      title: r.title,
+      priceMinor: r.priceMinor,
+      dataMb: r.dataMb,
+      onnetMinutes: r.onnetMinutes,
+      offnetMinutes: r.offnetMinutes,
+      sms: r.sms,
+      validityDays: r.validityDays,
+    }));
+  } catch (e) {
+    console.error("[current-store] mashup fallback lookup failed:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
 export async function fetchMashupPackages(): Promise<MashupPackage[]> {
   const { base, slug } = settings();
   const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`);
   const data = dataObject(body);
   const rows = Array.isArray(data?.products) ? data.products as Array<Record<string, unknown>> : [];
-  if (body?.status !== "success" || data?.available !== true) return [];
-  return rows.flatMap((row) => {
+  if (body?.status !== "success" || data?.available !== true) return syncedMashupFallback();
+  const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
     if (row.isActive === false || !Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) return [];
@@ -86,6 +114,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
       validityDays: Number(row.validityDays ?? 30),
     }];
   });
+  return parsed.length ? parsed : syncedMashupFallback();
 }
 
 export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[] | null> {

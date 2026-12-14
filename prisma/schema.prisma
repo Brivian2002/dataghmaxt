@@ -357,3 +357,36 @@ model AuditLog {
 
   @@index([entityType, entityId])
 }
+
+/// Storefront ads & announcements published from Admin > Ads & Announcements.
+/// kind: ad (homepage highlight card + pinned session popup) | announcement (golden ticker bar).
+/// accent: gold | navy | success | info.
+model PromoPost {
+  id        String   @id @default(cuid())
+  kind      String   @default("announcement")
+  title     String
+  message   String
+  imageUrl  String?
+  ctaLabel  String?
+  ctaUrl    String?
+  accent    String   @default("gold")
+  active    Boolean  @default(true)
+  pinned    Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, kind, pinned])
+}
+
+/// Per-SKU storefront overrides managed from Admin > Store Products.
+/// A hidden bundle disappears from every storefront page; a price override
+/// (pesewas) replaces the upstream price everywhere until it is reset.
+model ProductOverride {
+  sku                String   @id // MTN-1GB
+  hidden             Boolean  @default(false)
+  priceOverrideMinor Int?
+  note               String?
+  updatedBy          String
+  updatedAt          DateTime @updatedAt
+}

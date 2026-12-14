@@ -18,6 +18,9 @@ export function formatGHC(minor: number): string {
 /** Legacy alias kept so every existing call site formats consistently. */
 export const formatGHS = formatGHC;
 
+/** Legacy alias kept so every existing call site formats consistently. */
+export const formatGHSPlain = formatGHCPlain;
+
 /** Amount only, without the "GHC" prefix (e.g. "41" or "41.50"). */
 export function formatGHCPlain(minor: number): string {
   return formatGHC(minor).replace(/^-GHC /, "-").replace(/^GHC /, "");

@@ -22,18 +22,18 @@ export default async function AdminSuppliersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="card p-4 text-sm text-brand-muted">
+      <div className="admin-card p-4 text-sm text-slate-400">
         Adapter mode: <span className="chip bg-brand-gold/15 text-brand-goldHover">Live DataMart Store API</span>{" "}
         · API keys stay server-side and are referenced by environment-variable name only ({suppliers.map((s) => s.apiKeyRef).join(", ")}).
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         {cards.map(({ s, snapshot, assigned, orderCount, failed24 }) => (
-          <div key={s.id} className="card p-5">
+          <div key={s.id} className="admin-card p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="font-extrabold text-brand-navy">{s.displayName}</p>
-                <p className="text-xs text-brand-muted">
+                <p className="font-extrabold text-white">{s.displayName}</p>
+                <p className="text-xs text-slate-400">
                   {s.storeType} store · {s.internalCode} · key ref {s.apiKeyRef}
                 </p>
               </div>
@@ -47,20 +47,20 @@ export default async function AdminSuppliersPage() {
                 { l: "Earnings pending", v: formatGHS(snapshot?.earningsPendingMinor ?? 0) },
                 { l: "Home customers", v: String(assigned) },
               ].map((k) => (
-                <div key={k.l} className="rounded-xl bg-brand-cloud py-3">
-                  <p className="text-[10px] font-bold uppercase text-brand-muted">{k.l}</p>
-                  <p className="mt-1 text-sm font-extrabold text-brand-navy">{k.v}</p>
+                <div key={k.l} className="rounded-xl bg-white/5 py-3">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">{k.l}</p>
+                  <p className="mt-1 text-sm font-extrabold text-white">{k.v}</p>
                 </div>
               ))}
             </div>
 
-            <div className="mt-3 flex justify-between text-xs text-brand-muted">
+            <div className="mt-3 flex justify-between text-xs text-slate-400">
               <span>{orderCount} orders routed · weight {s.weight}% · priority {s.priority}</span>
               <span className={failed24 > 0 ? "font-bold text-red-600" : ""}>{failed24} failed/ambiguous (24 h)</span>
             </div>
 
             <SupplierActions id={s.id} enabled={s.enabled} weight={s.weight} />
-            <p className="mt-3 text-[11px] text-brand-muted">
+            <p className="mt-3 text-[11px] text-slate-400">
               Disabling prevents new order selection; orders already accepted by this store keep being tracked.
             </p>
           </div>

@@ -12,9 +12,9 @@ export default async function AdminCataloguePage() {
 
   return (
     <div className="space-y-5">
-      <div className="card overflow-x-auto">
+      <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[860px]">
-          <thead className="border-b border-brand-line bg-brand-cloud">
+          <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">SKU</th>
               <th className="th">Bundle</th>
@@ -25,7 +25,7 @@ export default async function AdminCataloguePage() {
               <th className="th">Best margin</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-brand-line/70">
+          <tbody className="divide-y divide-white/10">
             {products.map((p) => {
               const simple = p.supplierProducts.find((sp) => sp.supplier.internalCode === "datamart_simple");
               const full = p.supplierProducts.find((sp) => sp.supplier.internalCode === "datamart_full");
@@ -36,11 +36,11 @@ export default async function AdminCataloguePage() {
                     <Badge tone={sp.availability === "available" ? "success" : "danger"}>{sp.availability}</Badge>
                   </span>
                 ) : (
-                  <span className="text-xs text-brand-muted">not mapped</span>
+                  <span className="text-xs text-slate-400">not mapped</span>
                 );
               const best = [simple, full].filter((x) => x && x.availability === "available").sort((a, b) => a!.supplierCostMinor - b!.supplierCostMinor)[0];
               return (
-                <tr key={p.id} className="hover:bg-brand-cloud/60">
+                <tr key={p.id} className="hover:bg-white/5">
                   <td className="td font-mono text-xs">{p.sku}</td>
                   <td className="td font-semibold whitespace-nowrap">{NETWORK_NAMES[p.network]} {p.capacityGb}GB</td>
                   <td className="td font-mono text-xs">{UPSTREAM_NETWORK[p.network]}</td>
@@ -53,7 +53,7 @@ export default async function AdminCataloguePage() {
                         {formatGHS(p.sellingPriceMinor - best.supplierCostMinor)}
                       </span>
                     ) : (
-                      <span className="text-xs text-brand-muted">—</span>
+                      <span className="text-xs text-slate-400">—</span>
                     )}
                   </td>
                 </tr>
@@ -62,7 +62,7 @@ export default async function AdminCataloguePage() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-brand-muted">
+      <p className="text-xs text-slate-400">
         One customer-facing catalogue per SKU; store-specific offers carry their own upstream codes, costs and
         availability (section 3). Prices here are platform retail values, editable in the admin pricing workflow.
       </p>

@@ -13,9 +13,13 @@ body {
   @apply bg-brand-mist text-brand-ink antialiased;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 /* ---------- buttons ---------- */
 .btn-gold {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gold px-5 py-2.5 text-sm font-semibold text-brand-navy shadow-pop transition-colors hover:bg-brand-goldHover hover:text-white focus:outline-none focus:ring-2 focus:ring-brand-gold/50 disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-gold px-5 py-2.5 text-sm font-semibold text-brand-navy shadow-pop transition-all hover:bg-brand-yellow hover:shadow-card focus:outline-none focus:ring-2 focus:ring-brand-gold/50 disabled:cursor-not-allowed disabled:opacity-60;
 }
 .btn-navy {
   @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0d1826] focus:outline-none focus:ring-2 focus:ring-brand-navy/40 disabled:opacity-60;
@@ -24,10 +28,16 @@ body {
   @apply inline-flex items-center justify-center gap-2 rounded-xl border border-brand-line bg-white px-5 py-2.5 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-gold hover:text-brand-goldHover disabled:opacity-60;
 }
 .btn-on-dark {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-brand-gold hover:bg-white/10 hover:text-brand-goldLight;
 }
 .btn-sm {
   @apply rounded-lg px-3 py-1.5 text-xs;
+}
+.btn-danger {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50;
+}
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-navy transition-colors hover:border-brand-gold hover:text-brand-goldHover disabled:opacity-50;
 }
 
 /* ---------- surfaces ---------- */
@@ -41,12 +51,52 @@ body {
   background-image: linear-gradient(135deg, #ffd24d 0%, #ffc400 55%, #e8a800 100%);
 }
 
+/* ---------- dashboard (datamart-style dark content) ---------- */
+.admin-content {
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(255, 196, 0, 0.06), transparent 60%),
+    #0f1a2e;
+}
+.admin-card {
+  @apply rounded-2xl border border-white/5 bg-brand-panel text-white shadow-dark;
+}
+.admin-card-hover {
+  @apply transition-colors hover:border-brand-gold/30;
+}
+.admin-head {
+  @apply text-xl font-extrabold text-white sm:text-2xl;
+}
+.admin-sub {
+  @apply text-sm text-brand-fog;
+}
+.stat-icon {
+  @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg;
+}
+.balance-card {
+  background-image: linear-gradient(120deg, #ffd24d 0%, #ffc400 60%, #f0b400 100%);
+}
+.admin-table th {
+  @apply px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400;
+}
+.admin-table td {
+  @apply px-4 py-3 text-sm text-slate-200;
+}
+.admin-table tbody tr {
+  @apply border-t border-white/5 transition-colors hover:bg-white/[0.03];
+}
+
 /* ---------- forms ---------- */
 .input {
   @apply w-full rounded-xl border border-brand-line bg-white px-4 py-2.5 text-sm text-brand-ink placeholder:text-brand-muted/70 focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/40;
 }
+.input-dark {
+  @apply w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/30;
+}
 .label {
   @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-brand-muted;
+}
+.label-dark {
+  @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-400;
 }
 
 /* ---------- misc ---------- */
@@ -62,9 +112,28 @@ body {
 .underline-bar {
   @apply mt-3 h-1.5 w-14 rounded-full bg-gradient-to-r from-brand-gold to-brand-yellow;
 }
+/* Table cells - used only inside the dark dashboards */
 .th {
-  @apply px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-brand-muted;
+  @apply px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400;
 }
 .td {
-  @apply px-4 py-3 text-sm text-brand-ink;
+  @apply px-4 py-3 text-sm text-slate-200;
+}
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker 36s linear infinite;
+}
+.ticker-wrap:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+/* Thin scrollbars for sidebar and lists */
+.nice-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.nice-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
 }

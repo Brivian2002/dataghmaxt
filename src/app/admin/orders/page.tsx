@@ -21,9 +21,9 @@ export default async function AdminOrdersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="card overflow-x-auto">
+      <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[900px]">
-          <thead className="border-b border-brand-line bg-brand-cloud">
+          <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Reference</th>
               <th className="th">Bundle</th>
@@ -36,14 +36,14 @@ export default async function AdminOrdersPage() {
               <th className="th">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-brand-line/70">
+          <tbody className="divide-y divide-white/10">
             {orders.map((o) => {
               const unresolved = o.attempts.some((a) => ["ambiguous", "duplicate_pending", "submitted"].includes(a.status));
               return (
-                <tr key={o.id} className="hover:bg-brand-cloud/60 align-top">
+                <tr key={o.id} className="hover:bg-white/5 align-top">
                   <td className="td">
-                    <Link href={`/orders/${o.publicReference}`} className="font-bold text-brand-navy hover:text-brand-goldHover">{o.publicReference}</Link>
-                    <p className="text-[11px] text-brand-muted">{new Date(o.createdAt).toLocaleString("en-GB")}</p>
+                    <Link href={`/orders/${o.publicReference}`} className="font-bold text-white hover:text-brand-goldHover">{o.publicReference}</Link>
+                    <p className="text-[11px] text-slate-400">{new Date(o.createdAt).toLocaleString("en-GB")}</p>
                   </td>
                   <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
                   <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
@@ -56,13 +56,13 @@ export default async function AdminOrdersPage() {
                   </td>
                   <td className="td">
                     {o.attempts.length === 0 ? (
-                      <span className="text-xs text-brand-muted">none</span>
+                      <span className="text-xs text-slate-400">none</span>
                     ) : (
                       <div className="space-y-1">
                         {o.attempts.slice(0, 2).map((a) => (
                           <p key={a.id} className="text-[11px] leading-snug">
                             <Badge tone={a.status === "accepted" || a.status === "reconciled" ? "success" : a.status === "failed" ? "danger" : "warn"}>{a.status}</Badge>
-                            <span className="ml-1 text-brand-muted">{a.responseCode ?? ""} · key {a.idempotencyKey.slice(0, 8)}…</span>
+                            <span className="ml-1 text-slate-400">{a.responseCode ?? ""} · key {a.idempotencyKey.slice(0, 8)}…</span>
                           </p>
                         ))}
                       </div>
@@ -75,7 +75,7 @@ export default async function AdminOrdersPage() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-brand-muted">
+      <p className="text-xs text-slate-400">
         Reconciliation replays the ORIGINAL supplier attempt with the same idempotency key — an alternative store is only
         tried after a confirmed rejection (section 5.4).
       </p>

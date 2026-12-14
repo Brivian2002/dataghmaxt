@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui";
+import { SiteHeaderClient } from "@/components/site-header";
 import { BRAND } from "@/lib/brand";
+
+export { NAV_LINKS };
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -11,26 +14,15 @@ const NAV_LINKS = [
 ];
 
 /** Structured storefront header - white bar, navy links, golden CTA. */
-export async function SiteHeader() {
+export function SiteHeader() {
+  return <SiteHeaderClient />;
+}
+
+function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <header className="sticky top-0 z-40 border-b border-brand-line/70 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-        <Link href="/" aria-label="DataGHmart home">
-          <Logo />
-        </Link>
-        <nav className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="rounded-lg px-3 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-gold/10 hover:text-brand-goldHover">
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center gap-2">
-          <Link href="/login" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-gold/10 sm:inline-flex">Sign in</Link>
-          <Link href="/buy" className="btn-gold btn-sm">Buy Data Now \u2192</Link>
-        </div>
-      </div>
-    </header>
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.2L2 22l4.9-1.6A9.9 9.9 0 1 0 12.04 2Zm5.8 14.2c-.3.8-1.5 1.5-2.1 1.5-.6.1-1.3.1-2-.1a17 17 0 0 1-3.6-1.6 13.6 13.6 0 0 1-4-4.3c-.4-.7-.9-1.6-.9-2.5s.5-1.7.9-2c.3-.3.6-.4.9-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.4-.1.7a10.6 10.6 0 0 0 4.7 4.1c.3.1.5.1.7-.1l1.2-1.4c.2-.3.4-.3.7-.2l2.1 1c.3.2.5.3.6.4.1.3.1.9-.2 1.6Z" />
+    </svg>
   );
 }
 
@@ -42,7 +34,33 @@ export function SiteFooter() {
         <div>
           <Logo onDark />
           <p className="mt-4 text-sm leading-relaxed text-brand-fog">{BRAND.tagline}</p>
-          <p className="mt-4 chip bg-brand-gold/20 text-brand-goldLight">\uD83D\uDD14 {BRAND.communityLine}</p>
+          <div className="mt-5 flex gap-2">
+            <a
+              href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart!")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chat on WhatsApp"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-[#25D366]"
+            >
+              <WhatsAppIcon />
+            </a>
+            <a
+              href={BRAND.whatsappChannelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Join our WhatsApp channel"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-brand-gold hover:text-brand-navy"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11.5 21 3l-3.5 18-5.5-6-3 3v-4.5L14.5 8 6 12.5 3 11.5Z" /></svg>
+            </a>
+            <a
+              href={`tel:${BRAND.supportPhone}`}
+              aria-label="Call support"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/25"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>
+            </a>
+          </div>
         </div>
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Quick links</p>
@@ -52,7 +70,6 @@ export function SiteFooter() {
             ))}
             <li><Link href="/login" className="hover:text-white">Sign in</Link></li>
             <li><Link href="/register" className="hover:text-white">Create account</Link></li>
-            <li><Link href="/track" className="hover:text-white">Orders &amp; tracking</Link></li>
             <li><Link href="/buy" className="hover:text-white">Buy bundles</Link></li>
           </ul>
         </div>
@@ -67,7 +84,7 @@ export function SiteFooter() {
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Contact</p>
           <ul className="mt-4 space-y-2 text-sm text-brand-fog">
-            <li>{BRAND.supportPhone}</li>
+            <li>Phone: {BRAND.supportPhone}</li>
             <li>WhatsApp: {BRAND.whatsapp}</li>
             <li>{BRAND.location}</li>
             <li className="pt-1 text-xs">{BRAND.deliveryPromise}</li>
@@ -75,7 +92,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-brand-fog">
-        \u00A9 {new Date().getFullYear()} DataGHmart Ghana \u00B7 Mobile money and card payments on secure hosted checkout \u00B7 MTN, Telecel and AirtelTigo are trademarks of their respective owners.
+        © {new Date().getFullYear()} DataGHmart Ghana · Mobile money and card payments on secure hosted checkout · MTN, Telecel and AirtelTigo are trademarks of their respective owners.
       </div>
     </footer>
   );

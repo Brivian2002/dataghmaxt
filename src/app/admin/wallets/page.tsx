@@ -9,12 +9,12 @@ export default async function AdminWalletsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="card border-l-4 border-l-brand-gold p-4 text-sm text-brand-muted">
-        <span className="font-bold text-brand-navy">Critical wallet rule:</span> deposit balances are never summed across
+      <div className="admin-card border-l-4 border-l-brand-gold p-4 text-sm text-slate-400">
+        <span className="font-bold text-white">Critical wallet rule:</span> deposit balances are never summed across
         stores for routing eligibility — an order must be payable from the selected store's OWN deposit balance (section 2.3).
       </div>
 
-      {suppliers.length === 0 ? <p className="text-sm text-brand-muted">No suppliers configured.</p> : null}
+      {suppliers.length === 0 ? <p className="text-sm text-slate-400">No suppliers configured.</p> : null}
 
       {suppliers.map(async (s) => {
         const snapshots = await db.walletSnapshot.findMany({ where: { supplierId: s.id }, orderBy: { capturedAt: "desc" }, take: 10 });
@@ -22,8 +22,8 @@ export default async function AdminWalletsPage() {
         return (
           <section key={s.id}>
             <div className="mb-3 flex items-center gap-3">
-              <h2 className="text-lg font-extrabold text-brand-navy">{s.displayName}</h2>
-              <span className="chip bg-brand-navy/10 text-brand-muted">{s.storeType}</span>
+              <h2 className="text-lg font-extrabold text-white">{s.displayName}</h2>
+              <span className="chip bg-brand-navy/10 text-slate-400">{s.storeType}</span>
               <HealthPill status={s.healthStatus} />
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -31,9 +31,9 @@ export default async function AdminWalletsPage() {
               <StatCard label="Earnings available" value={formatGHS(latest?.earningsAvailableMinor ?? 0)} hint="Withdrawable — never treated as supplier deposit" />
               <StatCard label="Earnings pending" value={formatGHS(latest?.earningsPendingMinor ?? 0)} hint="Not included in spendable funds" />
             </div>
-            <div className="card mt-4 overflow-x-auto">
+            <div className="admin-card mt-4 overflow-x-auto">
               <table className="w-full min-w-[560px]">
-                <thead className="border-b border-brand-line bg-brand-cloud">
+                <thead className="border-b border-white/10 bg-white/5">
                   <tr>
                     <th className="th">Captured</th>
                     <th className="th">Deposit</th>
@@ -41,9 +41,9 @@ export default async function AdminWalletsPage() {
                     <th className="th">Earnings pending</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-brand-line/70">
+                <tbody className="divide-y divide-white/10">
                   {snapshots.map((w) => (
-                    <tr key={w.id} className="hover:bg-brand-cloud/60">
+                    <tr key={w.id} className="hover:bg-white/5">
                       <td className="td text-xs">{new Date(w.capturedAt).toLocaleString("en-GB")}</td>
                       <td className="td font-semibold">{formatGHS(w.depositMinor)}</td>
                       <td className="td">{formatGHS(w.earningsAvailableMinor)}</td>
@@ -51,7 +51,7 @@ export default async function AdminWalletsPage() {
                     </tr>
                   ))}
                   {snapshots.length === 0 ? (
-                    <tr><td className="td text-brand-muted" colSpan={4}>No snapshots yet — run “Test connection” on the supplier page or wait for the cron job.</td></tr>
+                    <tr><td className="td text-slate-400" colSpan={4}>No snapshots yet — run “Test connection” on the supplier page or wait for the cron job.</td></tr>
                   ) : null}
                 </tbody>
               </table>

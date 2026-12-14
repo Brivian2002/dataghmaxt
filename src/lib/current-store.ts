@@ -1,5 +1,7 @@
 const DEFAULT_PUBLIC_API_BASE = "https://api.datamartgh.shop/api/v1";
 const DEFAULT_STORE_SLUG = "brivian-ltd";
+/** Honest, stable UA for all server-side DataMart API calls (avoids empty-UA bot filtering). */
+export const UPSTREAM_USER_AGENT = "DataGHmart/1.0 (+https://dataghmart.vercel.app)";
 const NETWORK_BY_UPSTREAM: Record<string, string> = { YELLO: "MTN", TELECEL: "TELECEL", AT_PREMIUM: "AIRTELTIGO" };
 const NETWORK_LABELS: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
@@ -48,7 +50,7 @@ async function fetchJson(url: string): Promise<Record<string, unknown> | null> {
   try {
     const response = await fetch(url, {
       cache: "no-store",
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", "User-Agent": UPSTREAM_USER_AGENT },
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return null;

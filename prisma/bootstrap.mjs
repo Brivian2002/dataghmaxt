@@ -16,16 +16,40 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
+import { resolveDatabaseUrl } from "./db-url.mjs";
 
-// Supabase transaction-pooler connections need Prisma's PgBouncer mode to
-// avoid prepared-statement collisions between pooled database sessions.
-if (process.env.DATABASE_URL) {
-  const databaseUrl = new URL(process.env.DATABASE_URL);
-  if (databaseUrl.hostname.toLowerCase().endsWith(".pooler.supabase.com")) {
-    databaseUrl.searchParams.set("pgbouncer", "true");
-    process.env.DATABASE_URL = databaseUrl.toString();
-  }
+// Accept an explicit DATABASE_URL or the Vercel Prisma Postgres integration
+// variables (DATABASE_URL_POOLED / POSTGRES_URL / PRISMA_DATABASE_URL).
+// A file: URL (local SQLite dev workflow) passes through unchanged.
+const rawDbUrl = (process.env.DATABASE_URL ?? "").trim();
+let sqliteLocal = false;
+try {
+  sqliteLocal = rawDbUrl.startsWith("file:");
+} catch {
+  sqliteLocal = false;
 }
+const resolvedUrl = resolveDatabaseUrl();
+if (!resolvedUrl && !sqliteLocal) {
+  console.error("[bootstrap] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED).");
+  process.exit(1);
+}
+if (resolvedUrl) {
+  process.env.DATABASE_URL = resolvedUrl.url;
+}
+
+// Hard deadline: a hung database connection must never stall a deployment
+// build indefinitely. Bootstrap is idempotent (upserts) and its work
+// persists across builds, so a deadline hit logs a warning and exits 0 -
+// the deployment continues and a later build/redeploy finishes the rest.
+const BOOTSTRAP_DEADLINE_MS = Number(process.env.BOOTSTRAP_DEADLINE_MS ?? 120_000);
+const deadline = setTimeout(() => {
+  console.warn(
+    `[bootstrap] WARN: exceeded the ${BOOTSTRAP_DEADLINE_MS / 1000}s deadline - continuing the deployment. ` +
+      "Bootstrap already ran in earlier builds; re-run it via Admin tools or redeploy to finish any pending step."
+  );
+  process.exit(0);
+}, BOOTSTRAP_DEADLINE_MS);
+deadline.unref?.();
 
 const db = new PrismaClient();
 
@@ -45,10 +69,14 @@ async function main() {
   console.log("Bootstrapping DataGHmart (real configuration only)...");
 
   // 1. DataMart store registry - credential REFERENCES only (never raw keys).
+  //    SUPPLIER_MODE is an alias: "simple" (default), "dual"/"both", "full".
+  const mode = (process.env.SUPPLIER_MODE ?? "").trim().toLowerCase();
+  const simpleDefault = mode === "full" ? false : true;
+  const fullWanted = boolEnv("SUPPLIER_FULL_ENABLED", mode === "dual" || mode === "both");
   const simple = await db.supplier.upsert({
     where: { internalCode: "datamart_simple" },
     update: {
-      enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", true),
+      enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", simpleDefault),
       weight: 100,
       meta: JSON.stringify({ checkoutProvider: "current_store", publicApiBase: "https://api.datamartgh.shop/api/v1", storeSlug: "brivian-ltd" }),
     },
@@ -56,7 +84,7 @@ async function main() {
       internalCode: "datamart_simple",
       displayName: "DataGHmart",
       storeType: "SIMPLE",
-      enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", true),
+      enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", simpleDefault),
       apiKeyRef: "DATAMART_SIMPLE_API_KEY",
       webhookSecretRef: "DATAMART_SIMPLE_WEBHOOK_SECRET",
       weight: 100,
@@ -68,21 +96,25 @@ async function main() {
     where: { internalCode: "datamart_full" },
     data: { enabled: false, weight: 0 },
   });
-  console.log(`  SIMPLE store configured (enabled=${simple.enabled}, weight=100); FULL remains disabled.`);
+  console.log(`  SIMPLE store configured (enabled=${simple.enabled}, weight=100${resolvedUrl ? `; DB source: ${resolvedUrl.source}` : "; local SQLite"}).`);
+  if (fullWanted) {
+    console.log("  SUPPLIER_FULL_ENABLED is true but the FULL store (SwiftBundle GH) is not configured yet - FULL stays disabled until its store slug + webhook secret are set.");
+  } else {
+    console.log("  FULL remains disabled.");
+  }
 
-  // 2. Force routing to SIMPLE only until the owner explicitly changes it.
+  // 2. Routing defaults: SIMPLE only until the owner explicitly changes it in
+  //    Super Admin > Routing. An existing configuration is PRESERVED so admin
+  //    changes (50/50, 60/40, 70/30...) survive redeploys.
   const existingConfig = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   if (!existingConfig) {
     await db.routingConfig.create({
       data: { mode: "simple_first", simpleWeight: 100, fullWeight: 0, fallbackEnabled: false, minMarginMinor: 100 },
     });
+    console.log("  Routing config created: SIMPLE only (100%), FULL 0%, fallback disabled.");
   } else {
-    await db.routingConfig.update({
-      where: { id: existingConfig.id },
-      data: { mode: "simple_first", simpleWeight: 100, fullWeight: 0, fallbackEnabled: false },
-    });
+    console.log(`  Routing config preserved from database (${existingConfig.mode}, ${existingConfig.simpleWeight}/${existingConfig.fullWeight}).`);
   }
-  console.log("  Routing config: SIMPLE only (100%), FULL 0%, fallback disabled.");
 
   // 3. Super Admin - promote the configured existing account only by the owner's
   //    authorization. Missing configuration is a warning, not a build failure.
@@ -133,4 +165,7 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(() => db.$disconnect());
+  .finally(() => {
+    clearTimeout(deadline);
+    return db.$disconnect();
+  });

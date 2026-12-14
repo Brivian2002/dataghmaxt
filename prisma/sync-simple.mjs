@@ -6,16 +6,32 @@
  * customer passwords, or raw credential values to the database.
  */
 import { PrismaClient } from "@prisma/client";
+import { resolveDatabaseUrl } from "./db-url.mjs";
 
-if (process.env.DATABASE_URL) {
-  const databaseUrl = new URL(process.env.DATABASE_URL);
-  if (databaseUrl.hostname.toLowerCase().endsWith(".pooler.supabase.com")) {
-    databaseUrl.searchParams.set("pgbouncer", "true");
-    process.env.DATABASE_URL = databaseUrl.toString();
-  }
+// A file: URL (local SQLite dev workflow) passes through unchanged.
+const rawDbUrl = (process.env.DATABASE_URL ?? "").trim();
+const sqliteLocal = rawDbUrl.startsWith("file:");
+const resolvedUrl = resolveDatabaseUrl();
+if (!resolvedUrl && !sqliteLocal) {
+  console.error("[sync-simple] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED).");
+  process.exit(1);
+}
+if (resolvedUrl) {
+  process.env.DATABASE_URL = resolvedUrl.url;
 }
 
 const db = new PrismaClient();
+
+// Hard deadline so a hung database/API connection can never stall a build.
+// A catalogue miss is a soft failure (the site deploys with the existing
+// catalogue), so the deadline exits 0 exactly like the error path below.
+const SYNC_DEADLINE_MS = Number(process.env.SYNC_SIMPLE_DEADLINE_MS ?? 120_000);
+const deadline = setTimeout(() => {
+  console.warn(`[sync-simple] WARN: exceeded the ${SYNC_DEADLINE_MS / 1000}s deadline - deploying with the existing catalogue.`);
+  process.exit(0);
+}, SYNC_DEADLINE_MS);
+deadline.unref?.();
+
 const DEFAULT_MARKUP_PERCENT = 10;
 const DEFAULT_MIN_MARGIN_MINOR = 100;
 const NETWORK_LABELS = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
@@ -32,7 +48,7 @@ async function fetchWithRetry(url, attempts = 3) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const response = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
         signal: AbortSignal.timeout(15000),
       });
       if (response.ok) return response;
@@ -148,6 +164,12 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-}).finally(() => db.$disconnect());
+  // Soft failure: a transient upstream/API outage must never block a deployment.
+  // The catalogue also refreshes on every subsequent build and on demand via
+  // Admin > Suppliers > Sync catalogue.
+  console.error("[sync-simple] WARN: catalogue sync skipped -", error instanceof Error ? error.message : error);
+  console.error("[sync-simple] The site will deploy with the existing catalogue; re-run this step or sync from the admin panel.");
+}).finally(() => {
+  clearTimeout(deadline);
+  return db.$disconnect();
+});

@@ -3,18 +3,43 @@ import { PrismaClient } from "@prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 /**
+ * Resolve the PostgreSQL connection string. An explicitly-set DATABASE_URL
+ * (owner's Supabase/Neon URL) wins; otherwise fall back to the variables the
+ * Vercel Prisma Postgres integration injects - DATABASE_URL_POOLED
+ * (pooled.db.prisma.io, application traffic), POSTGRES_URL and
+ * PRISMA_DATABASE_URL. Returns { url, source } or null.
+ */
+function resolveDatabaseUrl(): { url: string; source: string } | null {
+  const order = ["DATABASE_URL", "DATABASE_URL_POOLED", "POSTGRES_URL", "PRISMA_DATABASE_URL"];
+  for (const name of order) {
+    const raw = (process.env[name] ?? "").trim();
+    if (!raw) continue;
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      continue;
+    }
+    if (!["postgres:", "postgresql:"].includes(url.protocol)) continue;
+
+    if (url.hostname.toLowerCase().endsWith(".pooler.supabase.com") && !url.searchParams.has("pgbouncer")) {
+      url.searchParams.set("pgbouncer", "true");
+    }
+    return { url: url.toString(), source: name };
+  }
+  return null;
+}
+
+/**
  * Preserve a host-provided sslmode, honor DATABASE_SSL when it is needed, and
  * disable prepared statements for Supabase's transaction-mode pooler. The
  * latter avoids duplicate prepared-statement errors across pooled connections.
  * Returns undefined when no override is needed.
  */
-function adjustedDatasourceUrl(): string | undefined {
-  const rawUrl = process.env.DATABASE_URL;
-  if (!rawUrl) return undefined;
-
+function adjustedDatasourceUrl(resolved: { url: string; source: string }): string | undefined {
   let url: URL;
   try {
-    url = new URL(rawUrl);
+    url = new URL(resolved.url);
   } catch {
     return undefined;
   }
@@ -40,7 +65,8 @@ function adjustedDatasourceUrl(): string | undefined {
   return changed ? url.toString() : undefined;
 }
 
-const datasourceUrl = adjustedDatasourceUrl();
+const resolvedDb = resolveDatabaseUrl();
+const datasourceUrl = resolvedDb ? adjustedDatasourceUrl(resolvedDb) : undefined;
 
 export const db =
   globalForPrisma.prisma ??

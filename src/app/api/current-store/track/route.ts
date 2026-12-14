@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const payload = { storeSlug: STORE_SLUG, [searchField]: query, page: 1, limit: 20 };
     const response = await fetch(`${API_BASE}/momo-purchase/track`, {
       method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
       body: JSON.stringify(payload),
       cache: "no-store",
       signal: AbortSignal.timeout(8000),

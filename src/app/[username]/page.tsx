@@ -44,7 +44,10 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const products = await db.product.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+  const products = await db.product.findMany({
+    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
+    orderBy: { sortOrder: "asc" },
+  });
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const shareText = encodeURIComponent(`Buy affordable MTN, Telecel and AirtelTigo data bundles on ${storeName} - non-expiry, delivered fast:`);

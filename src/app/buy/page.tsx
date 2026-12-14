@@ -6,7 +6,10 @@ import { BuyFlow } from "@/components/buy-flow";
 export const metadata = { title: "Buy Data" };
 
 export default async function BuyPage() {
-  const products = await db.product.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+  const products = await db.product.findMany({
+    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
+    orderBy: { sortOrder: "asc" },
+  });
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />

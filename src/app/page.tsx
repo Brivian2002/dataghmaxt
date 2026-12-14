@@ -13,7 +13,10 @@ const STEPS = [
 ];
 
 export default async function HomePage() {
-  const products = await db.product.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } });
+  const products = await db.product.findMany({
+    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
+    orderBy: { sortOrder: "asc" },
+  });
   const bundles = products.map((p) => ({
     sku: p.sku,
     network: p.network,

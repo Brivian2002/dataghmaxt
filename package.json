@@ -6,12 +6,14 @@
   "scripts": {
     "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "next build",
+    "prebuild": "node prisma/bootstrap.mjs && node prisma/sync-simple.mjs",
     "start": "next start -p 3000 -H 0.0.0.0",
     "postinstall": "prisma generate",
     "swap:prisma:sqlite": "node scripts/swap-prisma.mjs",
     "db:push:sqlite": "node scripts/swap-prisma.mjs && prisma db push --schema prisma/schema.sqlite.prisma --skip-generate && prisma generate --schema prisma/schema.sqlite.prisma && node prisma/bootstrap.mjs",
     "db:push:postgres": "prisma db push && prisma generate && node prisma/bootstrap.mjs",
-    "db:bootstrap": "node prisma/bootstrap.mjs"
+    "db:bootstrap": "node prisma/bootstrap.mjs",
+    "db:sync:simple": "node prisma/sync-simple.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.10.0",

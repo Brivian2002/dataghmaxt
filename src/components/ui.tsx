@@ -1,49 +1,82 @@
 import { PAYMENT_LABELS, SUPPLIER_LABELS, type Tone } from "@/lib/state";
 
+/**
+ * Tone chips readable on BOTH light storefront surfaces and dark dashboard
+ * panels (medium-saturation backgrounds + mid-tone text).
+ */
 const TONE_CLASSES: Record<Tone, string> = {
-  gold: "bg-brand-gold/15 text-brand-goldHover",
-  success: "bg-brand-success/15 text-emerald-700",
-  danger: "bg-brand-danger/15 text-red-700",
-  info: "bg-brand-info/15 text-blue-700",
-  muted: "bg-brand-navy/10 text-brand-muted",
-  warn: "bg-amber-500/15 text-amber-700",
+  gold: "bg-brand-gold/20 text-amber-600",
+  success: "bg-emerald-500/15 text-emerald-600",
+  danger: "bg-red-500/15 text-red-600",
+  info: "bg-blue-500/15 text-blue-600",
+  muted: "bg-slate-500/15 text-slate-600",
+  warn: "bg-amber-500/15 text-amber-600",
+};
+
+/** Slightly brighter chip set for use on dark dashboard panels. */
+const TONE_CLASSES_DARK: Record<Tone, string> = {
+  gold: "bg-brand-gold/20 text-brand-goldLight",
+  success: "bg-emerald-500/15 text-emerald-300",
+  danger: "bg-red-500/15 text-red-300",
+  info: "bg-blue-500/15 text-blue-300",
+  muted: "bg-white/10 text-slate-300",
+  warn: "bg-amber-500/15 text-amber-300",
 };
 
 export function Badge({ tone = "muted", children }: { tone?: Tone; children: React.ReactNode }) {
   return <span className={`chip ${TONE_CLASSES[tone]}`}>{children}</span>;
 }
 
-export function PaymentPill({ status }: { status: string }) {
+export function BadgeDark({ tone = "muted", children }: { tone?: Tone; children: React.ReactNode }) {
+  return <span className={`chip ${TONE_CLASSES_DARK[tone]}`}>{children}</span>;
+}
+
+export function PaymentPill({ status, dark = false }: { status: string; dark?: boolean }) {
   const meta = PAYMENT_LABELS[status] ?? { label: status, tone: "muted" as Tone };
-  return <Badge tone={meta.tone}>{meta.label}</Badge>;
+  return <span className={`chip ${dark ? TONE_CLASSES_DARK[meta.tone] : TONE_CLASSES[meta.tone]}`}>{meta.label}</span>;
 }
 
-export function SupplierPill({ status }: { status: string }) {
+export function SupplierPill({ status, dark = false }: { status: string; dark?: boolean }) {
   const meta = SUPPLIER_LABELS[status] ?? { label: status, tone: "muted" as Tone };
-  return <Badge tone={meta.tone}>{meta.label}</Badge>;
+  return <span className={`chip ${dark ? TONE_CLASSES_DARK[meta.tone] : TONE_CLASSES[meta.tone]}`}>{meta.label}</span>;
 }
 
-export function HealthPill({ status }: { status: string }) {
+export function HealthPill({ status, dark = false }: { status: string; dark?: boolean }) {
   const tone = status === "healthy" ? "success" : status === "degraded" ? "warn" : status === "down" ? "danger" : "muted";
-  return <Badge tone={tone}>{status}</Badge>;
+  return (
+    <span className={`chip ${dark ? TONE_CLASSES_DARK[tone] : TONE_CLASSES[tone]}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${status === "healthy" ? "bg-emerald-500" : status === "degraded" ? "bg-amber-500" : status === "down" ? "bg-red-500" : "bg-slate-400"}`} />
+      {status}
+    </span>
+  );
 }
 
+/** Datamart-style dark stat card with an icon chip. */
 export function StatCard({
   label,
   value,
   hint,
   accent,
+  icon,
 }: {
   label: string;
   value: string;
   hint?: string;
   accent?: boolean;
+  icon?: string;
 }) {
   return (
-    <div className={`card p-5 ${accent ? "border-brand-gold/50" : ""}`}>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-brand-muted">{label}</p>
-      <p className={`mt-2 text-2xl font-extrabold ${accent ? "text-brand-goldHover" : "text-brand-navy"}`}>{value}</p>
-      {hint ? <p className="mt-1 text-xs text-brand-muted">{hint}</p> : null}
+    <div className={`admin-card admin-card-hover p-5 ${accent ? "border-brand-gold/40" : ""}`}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+        {icon ? (
+          <span className={`stat-icon ${accent ? "bg-brand-gold/15 text-brand-goldLight" : "bg-white/5 text-slate-300"}`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
+          </span>
+        ) : null}
+      </div>
+      <p className={`mt-2 text-2xl font-extrabold ${accent ? "text-brand-goldLight" : "text-white"}`}>{value}</p>
+      {hint ? <p className="mt-1 text-xs text-slate-400">{hint}</p> : null}
     </div>
   );
 }
@@ -71,10 +104,12 @@ export function SectionHead({
 
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="card flex flex-col items-center justify-center gap-2 p-10 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-gold/15 text-xl">📦</div>
-      <p className="font-semibold text-brand-navy">{title}</p>
-      {hint ? <p className="text-sm text-brand-muted">{hint}</p> : null}
+    <div className="admin-card flex flex-col items-center justify-center gap-2 p-10 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>
+      </div>
+      <p className="font-semibold text-white">{title}</p>
+      {hint ? <p className="text-sm text-slate-400">{hint}</p> : null}
     </div>
   );
 }

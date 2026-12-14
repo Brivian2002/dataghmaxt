@@ -1,43 +1,111 @@
 import { Suspense } from "react";
-import { getStorefrontCatalogue } from "@/lib/current-store";
+import Link from "next/link";
+import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
+import { StoreChrome } from "@/components/store-chrome";
+import { BundleTabs } from "@/components/bundle-tabs";
 import { BuyFlow } from "@/components/buy-flow";
+import { BRAND } from "@/lib/brand";
+import { formatGHC } from "@/lib/money";
 
 export const metadata = { title: "Buy Data" };
 export const dynamic = "force-dynamic";
 
 export default async function BuyPage() {
-  const products = await getStorefrontCatalogue();
+  const [products, mashupPackages] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages()]);
+  const bundles = products.map((p) => ({
+    sku: p.sku,
+    network: p.network,
+    capacityGb: p.capacityGb,
+    displayName: p.displayName,
+    priceMinor: p.priceMinor,
+    originalPriceMinor: p.originalPriceMinor,
+    isOnSale: p.isOnSale,
+  }));
+  const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
+
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
-        <p className="section-eyebrow">No account needed</p>
-        <h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Buy a data bundle</h1>
-        <div className="underline-bar" />
-        <p className="mt-4 max-w-xl text-sm text-brand-muted">
-          Select a network, pick a bundle, enter the recipient number and pay by card. Payments are verified
-          server-side before your bundle is dispatched to a supplier store.
-        </p>
-        {products.length === 0 ? (
-          <div className="mt-8 rounded-xl border border-brand-gold/50 bg-brand-goldLight/40 px-4 py-3 text-sm text-brand-navy">
-            Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
+      <StoreChrome />
+      <main className="flex-1">
+        {/* Page hero */}
+        <section className="relative isolate overflow-hidden bg-brand-navy">
+          <div aria-hidden="true" className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-gold/15 blur-3xl" />
+          <div className="relative mx-auto max-w-6xl px-4 py-12">
+            <p className="chip border border-brand-gold/40 bg-brand-gold/10 text-brand-goldLight">No account needed</p>
+            <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">Buy a data bundle</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog sm:text-base">
+              Select a network, pick a bundle, enter the recipient number and pay by mobile money or card. Payments are verified server-side before your bundle is dispatched.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-brand-fog">
+              <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Live prices from {products.length} bundles</span>
+              {cheapest ? <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Offers from {formatGHC(cheapest)}</span> : null}
+              <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Non-expiry data</span>
+            </div>
           </div>
-        ) : null}
-        <div className="mt-10">
-          <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles…</p>}>
-            <BuyFlow
-              products={products.map((p) => ({
-                sku: p.sku,
-                network: p.network,
-                capacityGb: p.capacityGb,
-                displayName: p.displayName,
-                priceMinor: p.priceMinor,
-                originalPriceMinor: p.originalPriceMinor,
-              }))}
-            />
-          </Suspense>
-        </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-6xl px-4 py-10">
+          {products.length === 0 ? (
+            <div className="rounded-xl border border-brand-gold/50 bg-brand-goldLight/40 px-4 py-3 text-sm text-brand-navy">
+              Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
+            </div>
+          ) : null}
+          <div className="mt-2">
+            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles...</p>}>
+              <BuyFlow
+                products={products.map((p) => ({
+                  sku: p.sku,
+                  network: p.network,
+                  capacityGb: p.capacityGb,
+                  displayName: p.displayName,
+                  priceMinor: p.priceMinor,
+                  originalPriceMinor: p.originalPriceMinor,
+                }))}
+              />
+            </Suspense>
+          </div>
+        </section>
+
+        {/* Full flyer */}
+        <section className="bg-white py-12">
+          <div className="mx-auto max-w-6xl px-4">
+            <h2 className="section-title text-center">Full live price flyer</h2>
+            <p className="mx-auto mt-3 max-w-xl text-center text-sm text-brand-muted">
+              Compare every bundle across networks - prices refresh from our supplier stores on every load.
+            </p>
+            <div className="mt-8">
+              {bundles.length === 0 && !mashupPackages.length ? (
+                <p className="text-center text-sm text-brand-muted">Catalogue is syncing - please check back shortly.</p>
+              ) : (
+                <BundleTabs bundles={bundles} mashupPackages={mashupPackages} />
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* WhatsApp order path */}
+        <section className="mx-auto max-w-6xl px-4 py-10">
+          <div className="dark-panel flex flex-wrap items-center justify-between gap-4 p-7">
+            <div>
+              <p className="section-eyebrow text-brand-goldLight">Prefer to order on WhatsApp?</p>
+              <h2 className="mt-1.5 text-2xl font-extrabold text-white">We can place the order for you</h2>
+              <p className="mt-2 max-w-lg text-sm leading-relaxed text-brand-fog">
+                Message our team on WhatsApp ({BRAND.whatsapp}) with the bundle and recipient number. MashUp packages are also available on request.
+              </p>
+            </div>
+            <a
+              href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I want to buy a data bundle.")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-gold"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.2L2 22l4.9-1.6A9.9 9.9 0 1 0 12.04 2Zm5.8 14.2c-.3.8-1.5 1.5-2.1 1.5-.6.1-1.3.1-2-.1a17 17 0 0 1-3.6-1.6 13.6 13.6 0 0 1-4-4.3c-.4-.7-.9-1.6-.9-2.5s.5-1.7.9-2c.3-.3.6-.4.9-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.4-.1.7a10.6 10.6 0 0 0 4.7 4.1c.3.1.5.1.7-.1l1.2-1.4c.2-.3.4-.3.7-.2l2.1 1c.3.2.5.3.6.4.1.3.1.9-.2 1.6Z" /></svg>
+              Chat on WhatsApp
+            </a>
+          </div>
+        </section>
       </main>
       <SiteFooter />
     </div>

@@ -1,3 +1,89 @@
+// YourData GH - canonical database schema (PostgreSQL, per Technical Specification section 7)
+// Money is stored exclusively as integer pesewas (GHS 1.00 = 100). Never use floats for money.
+// Enum-like values are plain strings validated in src/lib/state.ts to keep the schema
+// portable between PostgreSQL (production) and SQLite (local sandbox preview).
+
+generator client {
+  provider     = "prisma-client-js"
+  // rhel-openssl-3.0.x = AWS Lambda / Netlify Functions runtime (Amazon Linux)
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- people
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  // super_admin | admin | reseller | customer
+  role         String
+  status       String    @default("active")
+  createdAt    DateTime  @default(now())
+  customer     Customer?
+  reseller     Reseller?
+  auditLogs    AuditLog[]
+}
+
+model Customer {
+  id              String   @id @default(cuid())
+  userId          String?  @unique
+  user            User?    @relation(fields: [userId], references: [id])
+  normalizedPhone String   @unique // E.164-ish: +233XXXXXXXXX
+  email           String?
+  resellerId      String? // owning reseller, if acquired via referral
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  assignments     CustomerSupplierAssignment[]
+  orders          InternalOrder[]
+}
+
+model Reseller {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id])
+  status           String   @default("active")
+  code             String   @unique // referral code (checkout attribution)
+  username         String   @unique // public storefront slug: dataghmart.com/username
+  storeName        String?  // public storefront display name
+  storeTagline     String?  // public storefront tagline
+  storeWhatsApp    String?  // WhatsApp contact shown on the storefront
+  commissionBp     Int      @default(500) // basis points: 500 = 5%
+  pricingProfileId String?
+  createdAt        DateTime @default(now())
+  earnings         ResellerEarningsLedger[]
+}
+
+// ---------------------------------------------------------------- suppliers
+
+model Supplier {
+  id               String   @id @default(cuid())
+  internalCode     String   @unique // datamart_simple | datamart_full
+  displayName      String // DataGHmart | SwiftBundle GH
+  storeType        String // SIMPLE | FULL
+  enabled          Boolean  @default(true)
+  apiKeyRef        String // env var NAME only (e.g. DATAMART_SIMPLE_API_KEY); never the raw key
+  webhookSecretRef String // env var NAME only
+  weight           Int      @default(50) // new-customer allocation weight, percent
+  priority         Int      @default(0) // per-order ranking priority
+  healthStatus     String   @default("unknown") // healthy | degraded | down | unknown
+  lastHealthyAt    DateTime?
+  meta             String? // JSON blob: store-specific operational notes and thresholds
+  createdAt        DateTime @default(now())
+  catalogue        SupplierCatalogueProduct[]
+  assignments      CustomerSupplierAssignment[]
+  attempts         SupplierOrderAttempt[]
+  snapshots        WalletSnapshot[]
+  webhookEvents    WebhookEvent[]
+  decisions        RoutingDecision[]
+  homeOrders       InternalOrder[] @relation("HomeSupplier")
+  actualOrders     InternalOrder[] @relation("ActualSupplier")
+}
+
 // Canonical customer-facing catalogue (section 3.1) - one row per platform SKU.
 model Product {
   id               String   @id @default(cuid())
@@ -34,3 +120,292 @@ model MashupOffer {
 
 // Store-specific upstream offers (section 3.1 supplier_mappings).
 model SupplierCatalogueProduct {
+  id                String   @id @default(cuid())
+  supplierId        String
+  supplier          Supplier @relation(fields: [supplierId], references: [id])
+  upstreamProductId String
+  canonicalSku      String
+  product           Product  @relation(fields: [canonicalSku], references: [sku])
+  network           String // upstream value: YELLO | TELECEL | AT_PREMIUM
+  capacityGb        Float
+  supplierCostMinor Int
+  availability      String // available | unavailable
+  syncedAt          DateTime @default(now())
+
+  @@unique([supplierId, canonicalSku])
+  @@index([canonicalSku])
+}
+
+// ---------------------------------------------------------------- routing
+
+// One active home-supplier assignment per customer (section 7.2).
+model CustomerSupplierAssignment {
+  id                  String   @id @default(cuid())
+  customerId          String   @unique
+  customer            Customer @relation(fields: [customerId], references: [id])
+  supplierId          String
+  supplier            Supplier @relation(fields: [supplierId], references: [id])
+  // provisional | confirmed | migrated
+  assignmentStatus    String   @default("provisional")
+  assignedAt          DateTime @default(now())
+  sourceConfigVersion Int      @default(1)
+}
+
+model RoutingConfig {
+  id              String   @id @default(cuid())
+  mode            String   @default("weighted") // weighted | simple_first | full_first
+  simpleWeight    Int      @default(50)
+  fullWeight      Int      @default(50)
+  minMarginMinor  Int      @default(100) // minimum gross margin per order, pesewas
+  maxFailureRate  Int      @default(20) // recent rolling failure rate threshold, percent
+  fallbackEnabled Boolean  @default(true)
+  version         Int      @default(1)
+  updatedBy       String?
+  updatedAt       DateTime @updatedAt
+}
+
+// Audit trail of routing decisions for the admin "Routing logs" screen.
+model RoutingDecision {
+  id               String   @id @default(cuid())
+  orderId          String?
+  order            InternalOrder? @relation(fields: [orderId], references: [id])
+  phase            String // assignment | per_order | fallback | reconciliation
+  candidates       String? // JSON: evaluated candidates with scores
+  chosenSupplierId String?
+  chosenSupplier   Supplier? @relation(fields: [chosenSupplierId], references: [id])
+  reason           String
+  createdAt        DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- orders
+
+model InternalOrder {
+  id               String   @id @default(cuid())
+  publicReference  String   @unique // YD-GH-XXXXXX
+  customerId       String
+  customer         Customer @relation(fields: [customerId], references: [id])
+  resellerId       String?
+  sku              String
+  network          String // canonical MTN | TELECEL | AIRTELTIGO
+  capacityGb       Float
+  recipient        String // normalized recipient phone
+  sellingPriceMinor Int
+  currency         String   @default("GHS")
+  // payment side: created | awaiting_payment | payment_pending | payment_verified |
+  //               payment_failed | abandoned | refund_pending | refunded | chargeback
+  paymentStatus    String   @default("awaiting_payment")
+  // supplier side: none | dispatch_pending | supplier_processing | completed |
+  //                supplier_failed | manual_review | cancelled
+  supplierStatus   String   @default("none")
+  homeSupplierId   String?
+  homeSupplier     Supplier? @relation("HomeSupplier", fields: [homeSupplierId], references: [id])
+  actualSupplierId String?
+  actualSupplier   Supplier? @relation("ActualSupplier", fields: [actualSupplierId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  claim    FulfilmentClaim?
+  attempts SupplierOrderAttempt[]
+  intents  PaymentIntent[]
+  ledger   PlatformLedgerEntry[]
+  decisions RoutingDecision[]
+}
+
+// One fulfilment workflow per paid order, enforced by unique constraint (section 7.2).
+model FulfilmentClaim {
+  id              String    @id @default(cuid())
+  internalOrderId String    @unique
+  order           InternalOrder @relation(fields: [internalOrderId], references: [id])
+  status          String    @default("active") // active | resolved
+  createdAt       DateTime  @default(now())
+  resolvedAt      DateTime?
+}
+
+model SupplierOrderAttempt {
+  id                 String    @id @default(cuid())
+  internalOrderId    String
+  order              InternalOrder @relation(fields: [internalOrderId], references: [id])
+  supplierId         String
+  supplier           Supplier  @relation(fields: [supplierId], references: [id])
+  idempotencyKey     String    @unique // UUID persisted BEFORE the network call (section 5.2)
+  supplierReference  String?
+  requestPayloadHash String?
+  costMinor          Int? // supplier base cost for this attempt (ledger reconciliation)
+  responseHttpStatus Int?
+  responseCode       String?
+  attemptNumber      Int       @default(1)
+  // submitted | accepted | failed | ambiguous | duplicate_pending | reconciled
+  status             String    @default("submitted")
+  resolutionStatus   String?
+  submittedAt        DateTime  @default(now())
+  resolvedAt         DateTime?
+
+  @@index([internalOrderId])
+}
+
+// ---------------------------------------------------------------- quotes & payments
+
+// Price quote snapshot before payment (section 3.4).
+model Quote {
+  id                String   @id @default(cuid())
+  sku               String
+  product           Product  @relation(fields: [sku], references: [sku])
+  customerPhone     String
+  sellingPriceMinor Int
+  estimatedCostMinor Int
+  minMarginMinor    Int
+  cardFeeMinor      Int      @default(0)
+  currency          String   @default("GHS")
+  status            String   @default("active") // active | consumed | expired
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+}
+
+model PaymentIntent {
+  id                String    @id @default(cuid())
+  internalOrderId   String
+  order             InternalOrder @relation(fields: [internalOrderId], references: [id])
+  provider          String // paystack
+  providerReference String    @unique
+  amountMinor       Int
+  currency          String    @default("GHS")
+  // created | payment_pending | payment_verified | payment_failed | abandoned |
+  // refund_pending | refunded | chargeback
+  status            String    @default("created")
+  checkoutUrl       String?
+  verifiedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  events            PaymentEvent[]
+  refunds           Refund[]
+}
+
+model PaymentEvent {
+  id               String    @id @default(cuid())
+  paymentIntentId  String
+  intent           PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  providerEventId  String?
+  signatureValid   Boolean   @default(false)
+  eventType        String?
+  payloadRedacted  String?
+  receivedAt       DateTime  @default(now())
+  processedAt      DateTime?
+
+  @@index([paymentIntentId])
+}
+
+model Refund {
+  id                String    @id @default(cuid())
+  paymentIntentId   String
+  intent            PaymentIntent @relation(fields: [paymentIntentId], references: [id])
+  amountMinor       Int
+  reason            String
+  providerReference String?   @unique
+  status            String    @default("pending") // pending | completed | failed
+  createdAt         DateTime  @default(now())
+  completedAt       DateTime?
+}
+
+// ---------------------------------------------------------------- money & audit
+
+model WalletSnapshot {
+  id                     String   @id @default(cuid())
+  supplierId             String
+  supplier               Supplier @relation(fields: [supplierId], references: [id])
+  depositMinor           Int
+  earningsAvailableMinor Int
+  earningsPendingMinor   Int
+  capturedAt             DateTime @default(now())
+
+  @@index([supplierId, capturedAt])
+}
+
+model WebhookEvent {
+  id             String    @id @default(cuid())
+  provider       String // datamart_simple | datamart_full | paystack
+  supplierId     String?
+  supplier       Supplier? @relation(fields: [supplierId], references: [id])
+  eventId        String
+  eventType      String?
+  signatureValid Boolean   @default(false)
+  payloadRedacted String?
+  status         String    @default("received") // received | processed | duplicate | failed | rejected
+  receivedAt     DateTime  @default(now())
+  processedAt    DateTime?
+
+  @@unique([provider, eventId])
+}
+
+// Platform-owned ledger, independent of DataMart wallets (section 7.3).
+model PlatformLedgerEntry {
+  id          String   @id @default(cuid())
+  orderId     String?
+  order       InternalOrder? @relation(fields: [orderId], references: [id])
+  entryType   String // sale | supplier_cost | gateway_fee | commission | refund | adjustment
+  amountMinor Int
+  currency    String   @default("GHS")
+  reference   String?
+  createdAt   DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model ResellerEarningsLedger {
+  id          String   @id @default(cuid())
+  resellerId  String
+  reseller    Reseller @relation(fields: [resellerId], references: [id])
+  orderId     String?
+  creditMinor Int
+  debitMinor  Int      @default(0)
+  status      String   @default("pending") // pending | available | withdrawn
+  reference   String?
+  createdAt   DateTime @default(now())
+
+  @@index([resellerId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   String?
+  newValue   String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+/// Storefront ads & announcements published from Admin > Ads & Announcements.
+/// kind: ad (homepage highlight card + pinned session popup) | announcement (golden ticker bar).
+/// accent: gold | navy | success | info.
+model PromoPost {
+  id        String   @id @default(cuid())
+  kind      String   @default("announcement")
+  title     String
+  message   String
+  imageUrl  String?
+  ctaLabel  String?
+  ctaUrl    String?
+  accent    String   @default("gold")
+  active    Boolean  @default(true)
+  pinned    Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, kind, pinned])
+}
+
+/// Per-SKU storefront overrides managed from Admin > Store Products.
+/// A hidden bundle disappears from every storefront page; a price override
+/// (pesewas) replaces the upstream price everywhere until it is reset.
+model ProductOverride {
+  sku                String   @id // MTN-1GB
+  hidden             Boolean  @default(false)
+  priceOverrideMinor Int?
+  note               String?
+  updatedBy          String
+  updatedAt          DateTime @updatedAt
+}

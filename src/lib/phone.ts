@@ -43,5 +43,5 @@ export function detectNetwork(normalizedPhone: string): string | null {
 export function maskPhone(normalizedPhone: string): string {
   const head = normalizedPhone.slice(0, 6); // +23324
   const tail = normalizedPhone.slice(-3);
-  return `${head}\u2022\u2022\u2022\u2022${tail}`;
+  return `${head}••••${tail}`;
 }

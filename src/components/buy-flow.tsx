@@ -131,7 +131,7 @@ export function BuyFlow({
                         : "bg-white border border-brand-line text-brand-muted"
                   }`}
                 >
-                  {state === "done" ? "\u2713" : n}
+                  {state === "done" ? "✓" : n}
                 </span>
                 <span className={`hidden text-xs font-bold sm:inline ${state === "todo" ? "text-brand-muted" : "text-brand-navy"}`}>{label}</span>
                 {n < STEP_LABELS.length ? <span className={`h-0.5 flex-1 rounded ${n < step ? "bg-brand-success" : "bg-brand-line"}`} /> : null}
@@ -168,7 +168,7 @@ export function BuyFlow({
                 <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
               </button>
             ))}
-            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">\u2190 Change network</button>
+            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">← Change network</button>
           </div>
         ) : null}
 
@@ -193,7 +193,7 @@ export function BuyFlow({
             <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
               <p className="text-sm font-bold text-brand-navy">First time buying for this number?</p>
               <p className="mt-1 text-sm leading-relaxed text-brand-muted">
-                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient\u2019s purchase history.
+                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient's purchase history.
               </p>
               {oneGbBundle && selected?.capacityGb !== 1 ? (
                 <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
@@ -212,7 +212,7 @@ export function BuyFlow({
                   <div className="flex h-[42px] items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4">
                     <span className="truncate font-bold text-brand-navy">{lockedStoreName ?? "Reseller storefront"}</span>
                   </div>
-                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} \u2014 attributed automatically.</p>
+                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} — attributed automatically.</p>
                 </div>
               ) : (
                 <div>
@@ -222,9 +222,9 @@ export function BuyFlow({
               )}
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(2)} className="btn-outline">\u2190 Back</button>
+              <button onClick={() => setStep(2)} className="btn-outline">← Back</button>
               <button onClick={validateAndQuote} disabled={busy || phone.length < 9} className="btn-gold flex-1">
-                {busy ? "Validating\u2026" : "Continue to payment \u2192"}
+                {busy ? "Validating…" : "Continue to payment →"}
               </button>
             </div>
           </div>
@@ -243,13 +243,13 @@ export function BuyFlow({
               </div>
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(3)} className="btn-outline">\u2190 Back</button>
+              <button onClick={() => setStep(3)} className="btn-outline">← Back</button>
               <button onClick={pay} disabled={busy} className="btn-gold flex-1">
-                {busy ? "Opening secure checkout\u2026" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
+                {busy ? "Opening secure checkout…" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
-              Payment happens on a secure hosted checkout page \u2014 card or mobile money \u2014 and delivery starts automatically once payment is confirmed.
+              Payment happens on a secure hosted checkout page — card or mobile money — and delivery starts automatically once payment is confirmed.
             </p>
           </div>
         ) : null}
@@ -260,14 +260,14 @@ export function BuyFlow({
         <div className="card p-5">
           <p className="text-sm font-extrabold text-brand-navy">Your selection</p>
           <div className="mt-3 space-y-2 text-sm">
-            <Row label="Network" value={NETWORK_NAMES[network] ?? "\u2014"} />
-            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "\u2014"} />
-            <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "\u2014"} strong />
+            <Row label="Network" value={NETWORK_NAMES[network] ?? "—"} />
+            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "—"} />
+            <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "—"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
-            <p>\u2713 Price locked by quote snapshot</p>
-            <p>\u2713 Per-store availability checked at dispatch</p>
-            <p>\u2713 {`Delivery usually 10 min \u2013 24 h`}</p>
+            <p>✓ Price locked by quote snapshot</p>
+            <p>✓ Per-store availability checked at dispatch</p>
+            <p>✓ {`Delivery usually 10 min – 24 h`}</p>
           </div>
         </div>
       </aside>

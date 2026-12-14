@@ -9,7 +9,7 @@ import { getActivePromoPosts, accentClasses } from "@/lib/promo";
 import { formatGHC } from "@/lib/money";
 
 const STEPS = [
-  { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo \u2014 the same familiar Ghanaian networks." },
+  { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
   { n: 2, title: "Choose your bundle", text: "Pick from the sizes currently available in the live price flyer." },
   { n: 3, title: "Enter recipient number", text: "We check the Ghana number format and compare recognized line networks with the bundle you selected." },
   { n: 4, title: "Pay securely", text: "Your selected price is checked again before continuing to hosted checkout." },
@@ -129,7 +129,7 @@ export default async function HomePage() {
         {/* Promo strip */}
         <section className="mt-10 border-y border-brand-gold/30 bg-brand-goldLight/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <p className="text-sm font-bold text-brand-navy">{BRAND.communityLine} \u2014 reseller deals every week</p>
+            <p className="text-sm font-bold text-brand-navy">{BRAND.communityLine} — reseller deals every week</p>
             <Link href="/register" className="text-sm font-bold text-brand-goldHover underline underline-offset-4 hover:text-brand-navy">
               Create a free account
             </Link>
@@ -167,7 +167,7 @@ export default async function HomePage() {
                   <p className="mt-1 text-sm text-brand-muted">
                     from{" "}
                     <span className="font-bold text-brand-goldHover">
-                      {list.length ? formatGHC(min) : "\u2014"}
+                      {list.length ? formatGHC(min) : "—"}
                     </span>
                   </p>
                   <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm mt-5 w-full">View {n.label} bundles</Link>
@@ -180,7 +180,7 @@ export default async function HomePage() {
         {/* Bundles */}
         <section className="bg-white py-14">
           <div className="mx-auto max-w-6xl px-4">
-            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below refresh from our supplier stores \u2014 never a stale static list. Checkout rechecks the selected price before payment." center />
+            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below refresh from our supplier stores — never a stale static list. Checkout rechecks the selected price before payment." center />
             {bundles.length === 0 && !mashupPackages.length ? (
               <p className="mt-10 text-center text-sm text-brand-muted">
                 Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
@@ -251,7 +251,7 @@ export default async function HomePage() {
                 <h2 className="mt-2 text-3xl font-extrabold text-white">{BRAND.resellerHook}</h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-brand-fog">
                   Join thousands of resellers earning on every bundle. You get your own dashboard with customers,
-                  orders and platform-calculated earnings \u2014 we handle suppliers, delivery and payment reconciliation.
+                  orders and platform-calculated earnings — we handle suppliers, delivery and payment reconciliation.
                 </p>
               </div>
               <div className="flex flex-col gap-3 md:flex-row">

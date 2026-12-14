@@ -32,7 +32,7 @@ export function MashupCard({
           <div>
             <p className="font-extrabold text-brand-navy">MTN MashUp packages</p>
             <p className="mt-1 max-w-md text-sm leading-relaxed text-brand-muted">
-              Voice minutes, data and SMS combined in one bundle {packages.length ? `\u2014 ${packages.length} live offers from ${formatGHC(Math.min(...packages.map((p) => p.priceMinor)))}` : "\u2014 live prices load with this page"}. Ordered through {storeName} and completed by the DataGHmart team.
+              Voice minutes, data and SMS combined in one bundle {packages.length ? `— ${packages.length} live offers from ${formatGHC(Math.min(...packages.map((p) => p.priceMinor)))}` : "— live prices load with this page"}. Ordered through {storeName} and completed by the DataGHmart team.
             </p>
           </div>
         </div>
@@ -71,7 +71,7 @@ export function MashupCard({
                       <span className="shrink-0 text-sm font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-brand-muted">
-                      {offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} data \u00b7 {offer.onnetMinutes} MTN mins \u00b7 {offer.offnetMinutes} other-network mins \u00b7 {offer.sms} SMS \u00b7 {offer.validityDays} days
+                      {offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} data · {offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other-network mins · {offer.sms} SMS · {offer.validityDays} days
                     </p>
                   </div>
                 ))}

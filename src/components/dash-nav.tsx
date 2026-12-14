@@ -14,6 +14,33 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** SVG stroke paths per nav icon name (24x24 grid). */
+const ICON_PATHS: Record<string, string[]> = {
+  grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
+  megaphone: ["M3 11l18-5v12L3 13v-2z", "M11.6 16.8a3 3 0 11-5.8-1.6"],
+  box: ["M21 8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z", "M3.3 7l8.7 5 8.7-5", "M12 22V12"],
+  layers: ["M12 2L2 7l10 5 10-5-10-5z", "M2 17l10 5 10-5", "M2 12l10 5 10-5"],
+  store: ["M3 9l1.5-5h15L21 9", "M3 9h18v11a1 1 0 01-1 1H4a1 1 0 01-1-1V9z", "M9 21v-6h6v6"],
+  wallet: ["M21 12V7H5a2 2 0 010-4h14v4", "M3 5v14a2 2 0 002 2h16v-5", "M18 12a2 2 0 000 4h4v-4h-4z"],
+  route: ["M6 16a3 3 0 100 6 3 3 0 000-6z", "M9 19h8.5a3.5 3.5 0 000-7h-11a3.5 3.5 0 010-7H15", "M18 2a3 3 0 100 6 3 3 0 000-6z"],
+  bag: ["M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4H6z", "M3 6h18", "M16 10a4 4 0 01-8 0"],
+  cash: ["M2 6h20v12H2z", "M12 9a3 3 0 100 6 3 3 0 000-6z", "M6 12h.01", "M18 12h.01"],
+  file: ["M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8", "M10 9H8"],
+  users: ["M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2", "M9 11a4 4 0 100-8 4 4 0 000 8z", "M23 21v-2a4 4 0 00-3-3.87", "M16 3.13a4 4 0 010 7.75"],
+  coin: ["M12 2a10 10 0 100 20 10 10 0 000-20z", "M16 8h-6a2 2 0 100 4h4a2 2 0 010 4H8", "M12 6v2", "M12 16v2"],
+};
+
+function NavIcon({ name }: { name: string }) {
+  const paths = ICON_PATHS[name] ?? ICON_PATHS.grid;
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 /** Sidebar nav with gold active states; collapses to a horizontal scroll bar on mobile. */
 export function DashNav({ groups }: { groups: NavGroup[] }) {
   const pathname = usePathname();
@@ -34,7 +61,7 @@ export function DashNav({ groups }: { groups: NavGroup[] }) {
                     active ? "bg-brand-gold text-white shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <span className="text-base leading-none">{item.icon}</span>
+                  <span className="text-base leading-none"><NavIcon name={item.icon} /></span>
                   <span>{item.label}</span>
                 </Link>
               );
@@ -59,5 +86,83 @@ export function SignOutButton() {
     >
       Sign out
     </button>
+  );
+}
+
+function BrandMark() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">DG</span>
+      <span className="text-base font-extrabold tracking-tight text-white">
+        Data<span className="text-brand-goldLight">GH</span>mart
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Datamart-style dark chrome around dashboard content: brand sidebar with
+ * grouped nav on desktop, scrollable nav bar on mobile, page heading row with
+ * the signed-in account and sign-out action.
+ */
+export function DashboardChrome({
+  user,
+  groups,
+  title,
+  subtitle,
+  children,
+}: {
+  user: { email: string; role: string };
+  groups: NavGroup[];
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="admin-content min-h-screen lg:flex">
+      {/* sidebar - desktop */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/5 bg-brand-navy/80 px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <div>
+          <Link href="/" aria-label="Back to storefront" className="px-2">
+            <BrandMark />
+          </Link>
+          <p className="mt-1 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-fog/60">{title}</p>
+          <div className="mt-6">
+            <DashNav groups={groups} />
+          </div>
+        </div>
+        <div className="border-t border-white/5 px-2 pt-4">
+          <p className="truncate text-xs font-semibold text-slate-300">{user.email}</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-brand-fog/70">{user.role.replace(/_/g, " ")}</p>
+          <div className="mt-2.5">
+            <SignOutButton />
+          </div>
+        </div>
+      </aside>
+
+      {/* main column */}
+      <div className="min-w-0 flex-1">
+        {/* mobile top bar */}
+        <header className="border-b border-white/5 bg-brand-navy/80 px-4 py-3 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <Link href="/" aria-label="Back to storefront">
+              <BrandMark />
+            </Link>
+            <SignOutButton />
+          </div>
+          <div className="mt-3">
+            <DashNav groups={groups} />
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+          <div className="mb-6">
+            <h1 className="admin-head">{title}</h1>
+            {subtitle ? <p className="admin-sub mt-1">{subtitle}</p> : null}
+          </div>
+          {children}
+        </main>
+      </div>
+    </div>
   );
 }

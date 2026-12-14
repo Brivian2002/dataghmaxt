@@ -41,22 +41,23 @@ function boolEnv(name, fallback) {
 async function main() {
   console.log("Bootstrapping DataGHmart (real configuration only)...");
 
-  // 1. Super Admin - the operator account. Required env vars, no defaults.
+  // 1. Super Admin - promote the configured existing account only by the owner's authorization.
   const email = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD ?? "";
-  if (!email || !password) {
-    throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD must be set in the environment to bootstrap the Super Admin.");
+  if (!email) {
+    throw new Error("ADMIN_EMAIL must be set in the environment to bootstrap the Super Admin.");
   }
-  if (password.length < 8) {
+  const existingAdmin = await db.user.findUnique({ where: { email } });
+  if (!existingAdmin && (!password || password.length < 8)) {
     throw new Error("ADMIN_PASSWORD must be at least 8 characters.");
   }
   const admin = await db.user.upsert({
     where: { email },
-    update: {}, // never overwrite an existing password on re-run; rotate via the app
+    update: { role: "super_admin" }, // authorized role promotion only; preserve existing password
     create: { email, passwordHash: hashPassword(password), role: "super_admin" },
   });
   if (admin.role !== "super_admin") {
-    throw new Error("ADMIN_EMAIL already belongs to a non-admin account. Choose a different ADMIN_EMAIL; no account was promoted.");
+    throw new Error("Configured account role could not be set to Super Admin.");
   }
   console.log("  Super Admin account initialized.");
 
@@ -103,13 +104,14 @@ async function main() {
       actorId: admin.id,
       action: "system.bootstrap",
       entityType: "platform",
-      newValue: "Super Admin + SIMPLE supplier + SIMPLE-only routing initialized; FULL disabled",
+      oldValue: existingAdmin ? `role:${existingAdmin.role}` : null,
+      newValue: "role:super_admin; SIMPLE supplier + SIMPLE-only routing initialized; FULL disabled",
     },
   });
 
   console.log("");
   console.log("Bootstrap complete. SIMPLE only; no FULL credentials, products, orders, or payments used.");
-  console.log("  1. Sign in at /login with ADMIN_EMAIL / ADMIN_PASSWORD");
+  console.log("  1. Sign in at /login with the account's current password (existing passwords are not changed).");
   console.log("  2. Admin > Suppliers > Test connection + Sync catalogue for SIMPLE only");
 }
 

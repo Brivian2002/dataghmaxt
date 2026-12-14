@@ -124,21 +124,23 @@ export interface QuoteResult {
  */
 export async function createQuote(sku: string, customerPhone: string): Promise<QuoteResult> {
   const product = await db.product.findUnique({ where: { sku } });
-  if (!product || !product.isActive) throw new Error("Product not available");
+  if (!product) throw new Error("Product not available");
   const liveProduct = await getCurrentStoreProduct(sku);
+  if (!liveProduct || liveProduct.priceSource !== "customer-store") {
+    throw new Error("Current customer price is temporarily unavailable. Please try again shortly.");
+  }
 
   const mapping = await db.supplierCatalogueProduct.findFirst({
     where: { canonicalSku: sku, availability: "available", supplier: { enabled: true } },
     orderBy: { supplierCostMinor: "asc" },
   });
   const estimatedCostMinor = liveProduct?.costMinor ?? mapping?.supplierCostMinor ?? product.sellingPriceMinor;
-  const sellingPriceMinor = liveProduct?.priceMinor ?? product.sellingPriceMinor;
+  const sellingPriceMinor = liveProduct.priceMinor;
   const config = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   const minMarginMinor = config?.minMarginMinor ?? 100;
 
-  if (marginMinor(sellingPriceMinor, estimatedCostMinor) < minMarginMinor) {
-    throw new Error("Product temporarily unavailable at configured margin");
-  }
+  // This is the published customer-store price (including current promotions);
+  // preserve it exactly rather than applying the local markup calculation.
 
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
   const quote = await db.quote.create({
@@ -156,9 +158,9 @@ export async function createQuote(sku: string, customerPhone: string): Promise<Q
   return {
     quoteId: quote.id,
     sku,
-    displayName: liveProduct?.displayName ?? product.displayName,
-    network: liveProduct?.network ?? product.network,
-    capacityGb: liveProduct?.capacityGb ?? product.capacityGb,
+    displayName: liveProduct.displayName,
+    network: liveProduct.network,
+    capacityGb: liveProduct.capacityGb,
     sellingPriceMinor,
     estimatedCostMinor,
     estimatedMarginMinor: marginMinor(sellingPriceMinor, estimatedCostMinor),

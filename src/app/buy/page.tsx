@@ -4,6 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BuyFlow } from "@/components/buy-flow";
 
 export const metadata = { title: "Buy Data" };
+export const dynamic = "force-dynamic";
 
 export default async function BuyPage() {
   const products = await getStorefrontCatalogue();

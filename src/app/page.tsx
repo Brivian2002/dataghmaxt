@@ -1,19 +1,22 @@
 import Link from "next/link";
-import { getStorefrontCatalogue } from "@/lib/current-store";
+import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { BRAND } from "@/lib/brand";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
+import { StorefrontNotices } from "@/components/storefront-notices";
 
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
-  { n: 2, title: "Choose your bundle", text: "Pick a size from 1GB to 20GB with clear, fixed prices. No expiry on any bundle." },
-  { n: 3, title: "Enter recipient number", text: "We validate the Ghana phone number and check it matches the network you picked." },
-  { n: 4, title: "Pay by card, securely", text: "Hosted Visa checkout. We never see or store your card details." },
+  { n: 2, title: "Choose your bundle", text: "Pick from the sizes currently available in the live price flyer." },
+  { n: 3, title: "Enter recipient number", text: "We check the Ghana number format and compare recognized line networks with the bundle you selected." },
+  { n: 4, title: "Pay securely", text: "Your selected price is checked again before continuing to hosted checkout." },
 ];
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
-  const products = await getStorefrontCatalogue();
+  const [products, mashupPackages] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages()]);
   const bundles = products.map((p) => ({
     sku: p.sku,
     network: p.network,
@@ -24,35 +27,45 @@ export default async function HomePage() {
     isOnSale: p.isOnSale,
   }));
   const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
+  const promoCount = products.filter((p) => p.isOnSale).length;
 
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
+      <StorefrontNotices promoCount={promoCount} cheapestPrice={cheapest ? (cheapest / 100).toFixed(2) : null} />
 
       <main className="flex-1">
-        {/* Hero - golden gradient banner (DataMart-inspired) */}
-        <section className="gradient-gold">
-          <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-16 md:grid-cols-2 md:py-20">
+        {/* Branded banner replaces the oversized logo with live storefront information. */}
+        <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#14283d] via-[#173f57] to-[#087d70]">
+          <div aria-hidden="true" className="absolute -right-16 -top-24 h-80 w-80 rounded-full bg-brand-gold/20 blur-3xl" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-8 px-4 py-14 md:grid-cols-[1.15fr_0.85fr] md:py-20">
             <div>
-              <p className="chip bg-brand-navy text-white">🟡 {BRAND.heroBadge}</p>
-              <h1 className="mt-4 text-4xl font-extrabold leading-tight text-brand-navy sm:text-5xl">
+              <p className="chip border border-white/20 bg-white/10 text-white">{BRAND.heroBadge}</p>
+              <h1 className="mt-4 text-4xl font-extrabold leading-tight text-white sm:text-5xl">
                 {BRAND.heroTitle}
               </h1>
-              <p className="mt-4 max-w-lg text-base font-medium text-brand-navy/80">{BRAND.heroSubtitle}</p>
+              <p className="mt-4 max-w-lg text-base font-medium text-white/80">{BRAND.heroSubtitle}</p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link href="/buy" className="btn-navy px-7 py-3 text-base">Buy Data Now →</Link>
-                <Link href="/track" className="btn-on-dark">Track Order</Link>
+                <Link href="/buy" className="btn-gold px-7 py-3 text-base">Buy Data Now →</Link>
+                <a href="https://www.cheapdata.shop/shop/brivian-ltd/orders/search" className="btn-on-dark">Track order</a>
               </div>
-              <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-brand-navy/80">
-                <span>🔒 Secure Visa checkout</span>
-                <span>⚡ {BRAND.deliveryPromise}</span>
-                <span>♾️ Non-expiry bundles</span>
+              <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-white/80">
+                <span>Secure hosted checkout</span>
+                <span>{BRAND.deliveryPromise}</span>
+                <span>Non-expiry bundles</span>
               </div>
             </div>
-            <div className="relative hidden justify-center md:flex">
-              <div className="absolute inset-0 mx-auto h-64 w-64 rounded-full bg-white/20 blur-2xl" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.jpg" alt="DataGHmart" className="relative h-72 w-72 rounded-full bg-white object-cover shadow-card ring-8 ring-white/30" />
+            <div className="rounded-3xl border border-white/20 bg-white/10 p-6 text-white shadow-2xl backdrop-blur-md sm:p-8">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-goldLight">Live price flyer</p>
+              <p className="mt-3 text-3xl font-extrabold">{products.length ? `${products.length} bundles` : "Live offers"}</p>
+              <p className="mt-2 text-sm text-white/75">Current sizes and prices load from the CheapData customer shop each time this page is requested.</p>
+              <div className="mt-6 flex items-end justify-between gap-4 border-t border-white/15 pt-5">
+                <div>
+                  <p className="text-xs text-white/65">Offers from</p>
+                  <p className="mt-1 text-3xl font-extrabold text-brand-goldLight">{cheapest ? `GH₵ ${(cheapest / 100).toFixed(2)}` : "Check live prices"}</p>
+                </div>
+                <span className="rounded-full bg-emerald-300/15 px-3 py-1.5 text-xs font-bold text-emerald-100">Live catalogue</span>
+              </div>
             </div>
           </div>
         </section>
@@ -61,9 +74,19 @@ export default async function HomePage() {
         <section className="border-y border-brand-gold/30 bg-brand-goldLight/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
             <p className="text-sm font-bold text-brand-navy">🔔 {BRAND.communityLine} — reseller deals every week</p>
-            <Link href="/register" className="text-sm font-bold text-brand-goldHover underline underline-offset-4 hover:text-brand-navy">
+            <a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-brand-goldHover underline underline-offset-4 hover:text-brand-navy">
               Create a free account →
-            </Link>
+            </a>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-4 pt-8">
+          <div className="flex flex-col gap-4 rounded-2xl border border-brand-gold/30 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <p className="text-sm font-extrabold text-brand-navy">Verify an MTN line before you buy</p>
+              <p className="mt-1 text-sm leading-relaxed text-brand-muted">For a new or unfamiliar MTN number, verify the bundle and recipient details on the current customer shop. If you have never bought data for that number, we recommend starting with 1GB.</p>
+            </div>
+            <a href="https://www.cheapdata.shop/shop/brivian-ltd/products" target="_blank" rel="noopener noreferrer" className="btn-outline shrink-0">Open customer shop ↗</a>
           </div>
         </section>
 
@@ -101,14 +124,14 @@ export default async function HomePage() {
         {/* Bundles */}
         <section className="bg-white py-14">
           <div className="mx-auto max-w-6xl px-4">
-            <SectionHead eyebrow="Data bundles available" title="Best prices, updated live" sub="Every bundle is quoted from our supplier stores before payment - the price you see is the price you pay." center />
-            {bundles.length === 0 ? (
+            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below are populated from the current store feed—not a copied static price list. Checkout rechecks the selected live price before payment." center />
+            {bundles.length === 0 && !mashupPackages.length ? (
               <p className="mt-10 text-center text-sm text-brand-muted">
                 Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
               </p>
             ) : (
               <div className="mt-10">
-                <BundleTabs bundles={bundles} />
+                <BundleTabs bundles={bundles} mashupPackages={mashupPackages} />
               </div>
             )}
           </div>
@@ -141,8 +164,8 @@ export default async function HomePage() {
                 </p>
               </div>
               <div className="flex flex-col gap-3 md:flex-row">
-                <Link href="/register" className="btn-gold">Become a reseller</Link>
-                <Link href="/login" className="btn-on-dark">Reseller sign in</Link>
+                <a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="btn-gold">Become a reseller</a>
+                <a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="btn-on-dark">Reseller sign in</a>
               </div>
             </div>
           </div>

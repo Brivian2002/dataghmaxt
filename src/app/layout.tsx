@@ -8,6 +8,9 @@ export const metadata: Metadata = {
     template: `%s | ${BRAND.name}`,
   },
   description: BRAND.tagline,
+  other: {
+    "google-site-verification": "rFXCJfN2PKInkfgkJx2gD9GTfN27-evXzaTyxQG2zGk",
+  },
   icons: { icon: "/logo.jpg" },
 };
 

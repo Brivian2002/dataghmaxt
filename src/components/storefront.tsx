@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/brand";
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/buy", label: "Buy Data" },
-  { href: "/track", label: "Track Order" },
+  { href: "https://www.cheapdata.shop/shop/brivian-ltd/orders/search", label: "Track Order" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ];
@@ -26,6 +26,7 @@ export async function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
+          <a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-gold/10 sm:inline-flex">Sign in</a>
           <Link href="/buy" className="btn-gold btn-sm">Buy Data Now →</Link>
         </div>
       </div>
@@ -49,7 +50,10 @@ export function SiteFooter() {
             {NAV_LINKS.slice(1, 4).map((l) => (
               <li key={l.href}><Link href={l.href} className="hover:text-white">{l.label}</Link></li>
             ))}
-            <li><Link href="/register" className="hover:text-white">Create account</Link></li>
+            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="hover:text-white">Sign in</a></li>
+            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="hover:text-white">Create account</a></li>
+            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/orders/search" target="_blank" rel="noopener noreferrer" className="hover:text-white">Orders &amp; tracking</a></li>
+            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/mashup" target="_blank" rel="noopener noreferrer" className="hover:text-white">MashUp packages</a></li>
           </ul>
         </div>
         <div>

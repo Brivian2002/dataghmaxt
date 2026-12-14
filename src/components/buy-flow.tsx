@@ -49,6 +49,7 @@ export function BuyFlow({
 
   const bundles = useMemo(() => products.filter((p) => p.network === network), [products, network]);
   const selected = products.find((p) => p.sku === sku) ?? null;
+  const oneGbBundle = bundles.find((p) => p.capacityGb === 1);
 
   function pickNetwork(n: string) {
     setNetwork(n);
@@ -181,8 +182,25 @@ export function BuyFlow({
               onChange={(e) => setPhone(e.target.value)}
             />
             <p className="mt-2 text-xs text-brand-muted">
-              We normalise to +233 and verify the number is an {NETWORK_NAMES[network]} line before quoting.
+              We normalise to +233 and compare a recognized line network with your selected bundle before quoting.
             </p>
+            {network === "MTN" ? (
+              <div className="mt-3 rounded-xl border border-brand-line bg-brand-mist p-3">
+                <p className="text-xs text-brand-muted">For a new or unfamiliar MTN number, confirm the bundle and recipient details on the current customer shop before paying.</p>
+                <a href="https://www.cheapdata.shop/shop/brivian-ltd/products" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-xs font-bold text-brand-goldHover underline underline-offset-4">Open current customer shop ↗</a>
+              </div>
+            ) : null}
+            <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
+              <p className="text-sm font-bold text-brand-navy">First time buying for this number?</p>
+              <p className="mt-1 text-sm leading-relaxed text-brand-muted">
+                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient’s purchase history.
+              </p>
+              {oneGbBundle && selected?.capacityGb !== 1 ? (
+                <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
+                  Switch to 1GB ({formatGHSPlain(oneGbBundle.priceMinor)} GH₵)
+                </button>
+              ) : null}
+            </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <p className="label">Email (optional)</p>
@@ -219,7 +237,7 @@ export function BuyFlow({
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
               <Row label="Recipient" value={phone} />
               <Row label="Validity" value="No expiry" />
-              <Row label="Payment" value="Card or mobile money via DataGHmart" />
+              <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">
                 <Row label="Total" value={`GH₵ ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
               </div>
@@ -231,7 +249,7 @@ export function BuyFlow({
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
-              You will continue to the existing DataGHmart checkout for card or mobile-money payment. Your payment is handled by its current Paystack account.
+              Your purchase is initialized through the current customer shop. The secure card or mobile-money authorization step is hosted by its payment provider.
             </p>
           </div>
         ) : null}

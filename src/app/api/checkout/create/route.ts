@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
+import { getCurrentStoreProduct } from "@/lib/current-store";
 
 /**
  * POST /api/checkout/create
@@ -27,6 +28,14 @@ export const POST = withPublic(async (req: NextRequest) => {
     : null;
   if (!supplier || !mapping) return err("This bundle is temporarily unavailable", 409, "supplier_unavailable");
 
+  const currentProduct = await getCurrentStoreProduct(quote.sku);
+  if (!currentProduct || !currentProduct.upstreamProductId) {
+    return err("The current customer-store price is temporarily unavailable. Please try again shortly.", 503, "price_unavailable");
+  }
+  if (currentProduct.priceMinor !== quote.sellingPriceMinor) {
+    return err("The bundle price has changed. Please refresh the page and review the current price.", 409, "price_changed");
+  }
+
   const meta = supplier.meta ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string }) : {};
   if (meta.checkoutProvider !== "current_store") return err("Checkout is not configured", 503, "checkout_unavailable");
   const base = (meta.publicApiBase ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
@@ -37,7 +46,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        productId: mapping.upstreamProductId,
+        productId: currentProduct.upstreamProductId,
         phoneNumber: recipient,
         customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
         customerName: body.recipientName ?? "DataGHmart customer",

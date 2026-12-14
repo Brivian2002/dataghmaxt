@@ -3,28 +3,50 @@ import { PrismaClient } from "@prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 /**
- * Some hosts (Railway/Aiven-style panels) provide a DATABASE_URL without an
- * sslmode parameter and a separate DATABASE_SSL flag instead. When set and the
- * URL has no sslmode of its own, append it; otherwise leave the URL untouched.
- * Returns undefined when nothing needs overriding (Prisma then reads
- * DATABASE_URL from the schema, including the local SQLite setup).
+ * Preserve a host-provided sslmode, honor DATABASE_SSL when it is needed, and
+ * disable prepared statements for Supabase's transaction-mode pooler. The
+ * latter avoids duplicate prepared-statement errors across pooled connections.
+ * Returns undefined when no override is needed.
  */
-function sslAdjustedDatasourceUrl(): string | undefined {
-  const url = process.env.DATABASE_URL;
+function adjustedDatasourceUrl(): string | undefined {
+  const rawUrl = process.env.DATABASE_URL;
+  if (!rawUrl) return undefined;
+
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return undefined;
+  }
+
+  let changed = false;
   const ssl = process.env.DATABASE_SSL?.trim().toLowerCase();
-  if (!url || !ssl || url.includes("sslmode=")) return undefined;
-  const sep = url.includes("?") ? "&" : "?";
-  if (["false", "0", "no", "disable"].includes(ssl)) return `${url}${sep}sslmode=disable`;
-  return `${url}${sep}sslmode=require`; // true / require / prefer
+  if (ssl && !url.searchParams.has("sslmode")) {
+    url.searchParams.set(
+      "sslmode",
+      ["false", "0", "no", "disable"].includes(ssl) ? "disable" : "require",
+    );
+    changed = true;
+  }
+
+  if (
+    url.hostname.toLowerCase().endsWith(".pooler.supabase.com") &&
+    !url.searchParams.has("pgbouncer")
+  ) {
+    url.searchParams.set("pgbouncer", "true");
+    changed = true;
+  }
+
+  return changed ? url.toString() : undefined;
 }
 
-const sslUrl = sslAdjustedDatasourceUrl();
+const datasourceUrl = adjustedDatasourceUrl();
 
 export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-    ...(sslUrl ? { datasources: { db: { url: sslUrl } } } : {}),
+    ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
   });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;

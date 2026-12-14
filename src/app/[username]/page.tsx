@@ -3,10 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
-import { getStorefrontCatalogue } from "@/lib/current-store";
+import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { Logo } from "@/components/ui";
 import { SiteFooter } from "@/components/storefront";
 import { BuyFlow } from "@/components/buy-flow";
+import { MashupCard } from "@/components/mashup-card";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -46,6 +47,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   if (!store) notFound();
 
   const products = await getStorefrontCatalogue();
+  const mashupPackages = await fetchMashupPackages();
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const shareText = encodeURIComponent(`Buy affordable MTN, Telecel and AirtelTigo data bundles on ${storeName} - non-expiry, delivered fast:`);
@@ -62,7 +64,10 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           </div>
           <div className="flex items-center gap-2">
             <Link href="/track" className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Track order</Link>
-            <a href="#buy" className="btn-gold btn-sm">Buy Data Now →</a>
+            <a href="#buy" className="btn-gold btn-sm">
+              Buy Data Now
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </a>
           </div>
         </div>
       </header>
@@ -70,13 +75,16 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
         {/* Hero */}
         <section className="overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-10">
-          <p className="chip bg-brand-gold/20 text-brand-goldLight">Official reseller · Powered by DataGHmart</p>
+          <p className="chip bg-brand-gold/20 text-brand-goldLight">Official reseller \u00b7 Powered by DataGHmart</p>
           <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">{storeName}</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog sm:text-base">
             {store.storeTagline ?? "Ghana's cheapest non-expiry data bundles - MTN, Telecel and AirtelTigo, delivered straight to your number."}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <a href="#buy" className="btn-gold">Buy Data →</a>
+            <a href="#buy" className="btn-gold">
+              Buy a bundle
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            </a>
             {waNumber ? (
               <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="btn-on-dark">WhatsApp support</a>
             ) : null}
@@ -102,7 +110,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <h2 className="mt-1 text-2xl font-extrabold text-brand-navy sm:text-3xl">Buy a data bundle from {storeName}</h2>
           <div className="underline-bar" />
           <div className="mt-8">
-            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles…</p>}>
+            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles\u2026</p>}>
               <BuyFlow
                 products={products.map((p) => ({
                   sku: p.sku,
@@ -116,6 +124,16 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
                 lockedStoreName={storeName}
               />
             </Suspense>
+          </div>
+        </section>
+
+        {/* MTN MashUp - same live supplier feed as the main store */}
+        <section className="mt-10">
+          <p className="section-eyebrow">Also available here</p>
+          <h2 className="mt-1 text-2xl font-extrabold text-brand-navy sm:text-3xl">MTN MashUp live offers</h2>
+          <div className="underline-bar" />
+          <div className="mt-6">
+            <MashupCard packages={mashupPackages} storeName={storeName} storeWhatsapp={waNumber} />
           </div>
         </section>
 

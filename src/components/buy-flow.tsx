@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatGHSPlain } from "@/lib/money";
+import { formatGHC } from "@/lib/money";
 import { NetworkDot } from "@/components/ui";
 
 interface ProductLite {
@@ -164,7 +164,7 @@ export function BuyFlow({
                   <span className="text-xl font-extrabold text-brand-navy">{b.capacityGb}GB</span>
                   <NetworkDot network={b.network} />
                 </div>
-                <p className="mt-2 text-lg font-extrabold text-brand-goldHover">GH\u20B5 {formatGHSPlain(b.priceMinor)}</p>
+                <p className="mt-2 text-lg font-extrabold text-brand-goldHover">{formatGHC(b.priceMinor)}</p>
                 <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
               </button>
             ))}
@@ -197,7 +197,7 @@ export function BuyFlow({
               </p>
               {oneGbBundle && selected?.capacityGb !== 1 ? (
                 <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
-                  Switch to 1GB ({formatGHSPlain(oneGbBundle.priceMinor)} GH\u20B5)
+                  Switch to 1GB ({formatGHC(oneGbBundle.priceMinor)})
                 </button>
               ) : null}
             </div>
@@ -239,13 +239,13 @@ export function BuyFlow({
               <Row label="Validity" value="No expiry" />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">
-                <Row label="Total" value={`GH\u20B5 ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
+                <Row label="Total" value={formatGHC(quote.sellingPriceMinor)} strong />
               </div>
             </div>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setStep(3)} className="btn-outline">\u2190 Back</button>
               <button onClick={pay} disabled={busy} className="btn-gold flex-1">
-                {busy ? "Opening secure checkout\u2026" : `Pay GH\u20B5 ${formatGHSPlain(quote.sellingPriceMinor)} \u2192`}
+                {busy ? "Opening secure checkout\u2026" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
@@ -262,7 +262,7 @@ export function BuyFlow({
           <div className="mt-3 space-y-2 text-sm">
             <Row label="Network" value={NETWORK_NAMES[network] ?? "\u2014"} />
             <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "\u2014"} />
-            <Row label="Price" value={selected ? `GH\u20B5 ${formatGHSPlain(selected.priceMinor)}` : "\u2014"} strong />
+            <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "\u2014"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
             <p>\u2713 Price locked by quote snapshot</p>

@@ -10,6 +10,7 @@ export interface BundleItem {
   capacityGb: number;
   displayName: string;
   priceMinor: number;
+  originalPriceMinor?: number | null;
 }
 
 const NETWORKS = [
@@ -68,7 +69,10 @@ export function BundleTabs({ bundles }: { bundles: BundleItem[] }) {
               <span className="text-2xl font-extrabold text-brand-navy">{b.capacityGb}GB</span>
             </div>
             <p className="text-xs text-brand-muted">{b.network === "MTN" ? "MTN Bundle" : b.network === "TELECEL" ? "Telecel Bundle" : "AirtelTigo Bundle"}</p>
-            <p className="text-lg font-extrabold text-brand-goldHover">{price(b.priceMinor)}</p>
+            <p className="text-lg font-extrabold text-brand-goldHover">
+              {b.originalPriceMinor ? <span className="mr-2 text-xs font-semibold text-brand-muted line-through">{price(b.originalPriceMinor)}</span> : null}
+              {price(b.priceMinor)}
+            </p>
             <span className="chip bg-brand-success/15 text-emerald-700">No Expiry</span>
             <Link href={`/buy?sku=${b.sku}`} className="btn-gold btn-sm mt-1 w-full">Buy now</Link>
           </div>

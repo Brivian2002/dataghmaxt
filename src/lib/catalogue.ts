@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { getAdapterFor, type SupplierRow } from "@/lib/suppliers";
 import { marginMinor } from "@/lib/money";
 import { NETWORK_LABELS } from "@/lib/phone";
+import { getCurrentStoreProduct } from "@/lib/current-store";
 
 const DEFAULT_MARKUP_PERCENT = 10;
 
@@ -124,16 +125,18 @@ export interface QuoteResult {
 export async function createQuote(sku: string, customerPhone: string): Promise<QuoteResult> {
   const product = await db.product.findUnique({ where: { sku } });
   if (!product || !product.isActive) throw new Error("Product not available");
+  const liveProduct = await getCurrentStoreProduct(sku);
 
   const mapping = await db.supplierCatalogueProduct.findFirst({
     where: { canonicalSku: sku, availability: "available", supplier: { enabled: true } },
     orderBy: { supplierCostMinor: "asc" },
   });
-  const estimatedCostMinor = mapping?.supplierCostMinor ?? product.sellingPriceMinor;
+  const estimatedCostMinor = liveProduct?.costMinor ?? mapping?.supplierCostMinor ?? product.sellingPriceMinor;
+  const sellingPriceMinor = liveProduct?.priceMinor ?? product.sellingPriceMinor;
   const config = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   const minMarginMinor = config?.minMarginMinor ?? 100;
 
-  if (marginMinor(product.sellingPriceMinor, estimatedCostMinor) < minMarginMinor) {
+  if (marginMinor(sellingPriceMinor, estimatedCostMinor) < minMarginMinor) {
     throw new Error("Product temporarily unavailable at configured margin");
   }
 
@@ -142,7 +145,7 @@ export async function createQuote(sku: string, customerPhone: string): Promise<Q
     data: {
       sku,
       customerPhone,
-      sellingPriceMinor: product.sellingPriceMinor,
+      sellingPriceMinor,
       estimatedCostMinor,
       minMarginMinor,
       cardFeeMinor: 0, // platform absorbs fee by default (section 6.5)
@@ -153,12 +156,12 @@ export async function createQuote(sku: string, customerPhone: string): Promise<Q
   return {
     quoteId: quote.id,
     sku,
-    displayName: product.displayName,
-    network: product.network,
-    capacityGb: product.capacityGb,
-    sellingPriceMinor: product.sellingPriceMinor,
+    displayName: liveProduct?.displayName ?? product.displayName,
+    network: liveProduct?.network ?? product.network,
+    capacityGb: liveProduct?.capacityGb ?? product.capacityGb,
+    sellingPriceMinor,
     estimatedCostMinor,
-    estimatedMarginMinor: marginMinor(product.sellingPriceMinor, estimatedCostMinor),
+    estimatedMarginMinor: marginMinor(sellingPriceMinor, estimatedCostMinor),
     cardFeeMinor: 0,
     currency: "GHS",
     expiresAt: expiresAt.toISOString(),

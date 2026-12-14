@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { db } from "@/lib/db";
+import { getStorefrontCatalogue } from "@/lib/current-store";
 import { BRAND } from "@/lib/brand";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BundleTabs } from "@/components/bundle-tabs";
@@ -13,18 +13,17 @@ const STEPS = [
 ];
 
 export default async function HomePage() {
-  const products = await db.product.findMany({
-    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
-    orderBy: { sortOrder: "asc" },
-  });
+  const products = await getStorefrontCatalogue();
   const bundles = products.map((p) => ({
     sku: p.sku,
     network: p.network,
     capacityGb: p.capacityGb,
     displayName: p.displayName,
-    priceMinor: p.sellingPriceMinor,
+    priceMinor: p.priceMinor,
+    originalPriceMinor: p.originalPriceMinor,
+    isOnSale: p.isOnSale,
   }));
-  const cheapest = products.length ? Math.min(...products.map((p) => p.sellingPriceMinor)) : 0;
+  const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
 
   return (
     <div className="flex min-h-screen flex-col">

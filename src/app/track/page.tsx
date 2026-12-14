@@ -12,7 +12,7 @@ export default function TrackPage() {
         <h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Track your order</h1>
         <div className="underline-bar" />
         <p className="mt-4 max-w-xl text-sm text-brand-muted">
-          Enter the reference from your checkout confirmation (it looks like DGH-XXXXXX).
+          Enter your order reference, transaction ID or the recipient phone number from checkout. No account is required.
         </p>
         <TrackClient />
       </main>

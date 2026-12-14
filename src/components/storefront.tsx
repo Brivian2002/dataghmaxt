@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
-import { getSessionUser } from "@/lib/auth";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -13,7 +12,6 @@ const NAV_LINKS = [
 
 /** Structured storefront header - white bar, navy links, golden CTA. */
 export async function SiteHeader() {
-  const user = await getSessionUser();
   return (
     <header className="sticky top-0 z-40 border-b border-brand-line/70 bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
@@ -28,17 +26,6 @@ export async function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          {user ? (
-            user.role === "reseller" ? (
-              <Link href="/reseller" className="btn-outline btn-sm">Reseller dashboard</Link>
-            ) : user.role === "super_admin" || user.role === "admin" ? (
-              <Link href="/admin" className="btn-outline btn-sm">Admin</Link>
-            ) : (
-              <Link href="/buy" className="btn-outline btn-sm">My account</Link>
-            )
-          ) : (
-            <Link href="/login" className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Sign in</Link>
-          )}
           <Link href="/buy" className="btn-gold btn-sm">Buy Data Now →</Link>
         </div>
       </div>
@@ -76,15 +63,15 @@ export function SiteFooter() {
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Contact</p>
           <ul className="mt-4 space-y-2 text-sm text-brand-fog">
-            <li>{BRAND.supportEmail}</li>
             <li>{BRAND.supportPhone}</li>
+            <li>WhatsApp: {BRAND.whatsapp}</li>
             <li>{BRAND.location}</li>
             <li className="pt-1 text-xs">{BRAND.deliveryPromise}</li>
           </ul>
         </div>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-brand-fog">
-        © {new Date().getFullYear()} DataGHmart Ghana · Secured by hosted Visa card checkout · MTN, Telecel and AirtelTigo are trademarks of their respective owners.
+        © {new Date().getFullYear()} DataGHmart Ghana · Mobile money and card payment through the existing DataGHmart checkout · MTN, Telecel and AirtelTigo are trademarks of their respective owners.
       </div>
     </footer>
   );

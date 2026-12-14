@@ -18,7 +18,12 @@ export function TrackClient() {
     if (!reference.trim()) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(reference.trim().toUpperCase())}`, { cache: "no-store" });
+      const res = await fetch("/api/current-store/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: reference.trim() }),
+        cache: "no-store",
+      });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Order not found");
@@ -35,7 +40,7 @@ export function TrackClient() {
       <div className="card mt-6 flex max-w-xl flex-col gap-3 p-5 sm:flex-row">
         <input
           className="input flex-1"
-          placeholder="DGH-XXXXXX"
+          placeholder="Order reference, transaction ID or phone"
           value={reference}
           onChange={(e) => setReference(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && lookup()}

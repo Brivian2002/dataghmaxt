@@ -80,7 +80,12 @@ async function main() {
     const existing = await db.product.findUnique({ where: { sku: product.canonicalSku } });
     await db.product.upsert({
       where: { sku: product.canonicalSku },
-      update: { lastSyncedAt: syncedAt },
+      update: {
+        sellingPriceMinor: product.retailPriceMinor > 0 ? product.retailPriceMinor : initialRetailPriceMinor(product.costMinor, minMarginMinor),
+        isActive: product.availability === "available",
+        sortOrder,
+        lastSyncedAt: syncedAt,
+      },
       create: {
         sku: product.canonicalSku,
         network: product.canonicalSku.slice(0, product.canonicalSku.lastIndexOf("-")),

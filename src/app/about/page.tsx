@@ -6,10 +6,10 @@ import { BRAND } from "@/lib/brand";
 export const metadata = { title: "About Us" };
 
 const VALUES = [
-  { icon: "💰", title: "Best prices guaranteed", text: "Every bundle is quoted from our supplier stores before payment — the price you see is the price you pay, locked by a price-integrity snapshot." },
-  { icon: "🛡️", title: "Payments done right", text: "Hosted Visa-capable card checkout. We verify every payment server-side and keep a platform-owned ledger independent of supplier wallets." },
-  { icon: "🤝", title: "Reseller-first", text: "Our dual-supplier routing keeps prices low and stock available, so your customers never wait. Earnings are calculated transparently on the platform." },
-  { icon: "🌍", title: "Made for Ghana", text: "MTN, Telecel and AirtelTigo bundles with local phone validation and Ghana cedi pricing throughout." },
+  { icon: "⚡", title: "Fast delivery", text: "Data bundles are sent after payment confirmation. Delivery may take less than 30 minutes, but system or network issues can sometimes cause delays." },
+  { icon: "💳", title: "Convenient payment", text: "Pay with mobile money or card through the existing hosted DataGHmart checkout. Guest checkout is available, so an account is not required." },
+  { icon: "📍", title: "Made for Ghana", text: "Choose MTN, Telecel or AirtelTigo bundles and pay in Ghana cedis, with support based in Adenta, Greater Accra." },
+  { icon: "🔎", title: "Trackable orders", text: "Keep your order reference or transaction ID and use Track Order to check delivery progress. Our support team can also help by phone or WhatsApp." },
 ];
 
 export default function AboutPage() {
@@ -25,24 +25,16 @@ export default function AboutPage() {
         </section>
 
         <section className="mx-auto max-w-6xl px-4 py-12">
-          <SectionHead eyebrow="Who we are" title="A licensed data marketplace built for Ghanaians" />
+          <SectionHead eyebrow="Who we are" title="Simple, affordable data for Ghana" />
           <div className="mt-6 max-w-3xl space-y-4 text-sm leading-relaxed text-brand-muted">
-            <p>
-              {BRAND.name} is a Ghana-focused data-bundle marketplace. We run one customer experience powered by
-              independent, licensed supplier stores — every purchase is routed to the store that can fulfil it fastest
-              at the quoted price, and every cedi is reconciled on a platform-owned ledger.
-            </p>
-            <p>
-              For customers, that means cheap bundles, clear prices, non-expiry data and honest order tracking. For
-              resellers, it means a structured dashboard with your own customers, orders and platform-calculated
-              earnings — no manual balance guessing.
-            </p>
+            <p>{BRAND.name} helps customers buy MTN, Telecel and AirtelTigo data bundles quickly and affordably. The storefront shows current bundle availability and live promotional prices when they are offered.</p>
+            <p>Choose a bundle, enter the recipient number and continue through the existing DataGHmart payment checkout. You can check out as a guest, and you should keep the resulting reference or transaction ID for tracking and support.</p>
           </div>
         </section>
 
         <section className="bg-white py-12">
           <div className="mx-auto max-w-6xl px-4">
-            <SectionHead eyebrow="Why us" title="What we stand for" center />
+            <SectionHead eyebrow="What to expect" title="Clear service, from checkout to delivery" center />
             <div className="mt-10 grid gap-5 sm:grid-cols-2">
               {VALUES.map((v) => (
                 <div key={v.title} className="card p-6">
@@ -58,10 +50,10 @@ export default function AboutPage() {
         <section className="mx-auto max-w-6xl px-4 py-12">
           <div className="dark-panel flex flex-wrap items-center justify-between gap-4 p-8">
             <div>
-              <h2 className="text-2xl font-extrabold text-white">{BRAND.resellerHook}</h2>
-              <p className="mt-2 text-sm text-brand-fog">{BRAND.communityLine} — create your account and start earning today.</p>
+              <h2 className="text-2xl font-extrabold text-white">Need help with an order?</h2>
+              <p className="mt-2 text-sm text-brand-fog">Call {BRAND.supportPhone} or WhatsApp {BRAND.whatsapp}. Approved refunds for a successful payment that did not deliver normally take 24–72 hours.</p>
             </div>
-            <Link href="/register" className="btn-gold">Create free account</Link>
+            <Link href="/contact" className="btn-gold">Contact us</Link>
           </div>
         </section>
       </main>

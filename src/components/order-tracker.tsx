@@ -16,6 +16,7 @@ interface OrderView {
   supplierName: string | null;
   createdAt: string;
   updatedAt: string;
+  trackingSource?: "current_store";
 }
 
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
@@ -64,7 +65,14 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
     if (TERMINAL.includes(order.stage)) return;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/orders/${order.reference}`, { cache: "no-store" });
+        const res = order.trackingSource === "current_store"
+          ? await fetch("/api/current-store/track", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ query: order.reference }),
+              cache: "no-store",
+            })
+          : await fetch(`/api/orders/${order.reference}`, { cache: "no-store" });
         if (res.ok) {
           setOrder(await res.json());
           setRefreshNote(null);
@@ -149,7 +157,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
-          {order.paymentStatus === "awaiting_payment" ? (
+          {order.paymentStatus === "awaiting_payment" && order.trackingSource !== "current_store" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
               {resuming ? "Opening Paystack…" : "Resume payment"}
             </button>

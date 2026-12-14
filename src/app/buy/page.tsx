@@ -1,15 +1,12 @@
 import { Suspense } from "react";
-import { db } from "@/lib/db";
+import { getStorefrontCatalogue } from "@/lib/current-store";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { BuyFlow } from "@/components/buy-flow";
 
 export const metadata = { title: "Buy Data" };
 
 export default async function BuyPage() {
-  const products = await db.product.findMany({
-    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
-    orderBy: { sortOrder: "asc" },
-  });
+  const products = await getStorefrontCatalogue();
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
@@ -34,7 +31,8 @@ export default async function BuyPage() {
                 network: p.network,
                 capacityGb: p.capacityGb,
                 displayName: p.displayName,
-                priceMinor: p.sellingPriceMinor,
+                priceMinor: p.priceMinor,
+                originalPriceMinor: p.originalPriceMinor,
               }))}
             />
           </Suspense>

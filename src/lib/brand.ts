@@ -1,21 +1,21 @@
 /**
- * Brand constants - DataGHmart.
- * Design direction: DataMart-inspired golden storefront, structured layout.
- * Palette: golden #F8A800 / yellow #FFBF00 / white / light-grey / navy #182838.
+ * Public DataGHmart brand and support information.
+ * Keep private credentials and customer records out of this module.
  */
 export const BRAND = {
   name: "DataGHmart",
   shortName: "DGH",
-  tagline: "Affordable data. Reliable connections. Seamless purchases.",
-  heroBadge: "Ghana's licensed data bundle marketplace",
-  heroTitle: "Ghana's #1 Cheapest Data Bundles",
+  tagline: "Fast and Affordable data",
+  heroBadge: "Fast Ghana data bundles",
+  heroTitle: "Fast and Affordable data",
   heroSubtitle:
-    "Buy MTN, Telecel and AirtelTigo bundles in seconds. Fast delivery, secure Visa card checkout, non-expiry bundles.",
-  deliveryPromise: "Deliveries usually land in 10 minutes - 24 hours",
-  resellerHook: "Where Resellers Meet",
-  communityLine: "Join 40K+ community",
-  supportEmail: "support@dataghmart.com",
-  supportPhone: "+233 (0) 20 000 0000",
-  location: "Accra, Ghana",
+    "Buy MTN, Telecel and AirtelTigo bundles with live prices, guest checkout and quick delivery across Ghana.",
+  deliveryPromise: "Delivery may take less than 30 minutes, or longer during system or network issues.",
+  resellerHook: "Data for everyday Ghana",
+  communityLine: "Join the DataGHmart WhatsApp channel",
+  supportPhone: "0535343490",
+  whatsapp: "0275903629",
+  location: "Adenta, Greater Accra",
+  communityUrl: "https://whatsapp.com/channel/0029VbBi57OKgsNrDCV4zs1E",
   orderRefPrefix: "DGH-",
 } as const;

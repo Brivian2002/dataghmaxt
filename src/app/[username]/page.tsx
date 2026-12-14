@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
+import { getStorefrontCatalogue } from "@/lib/current-store";
 import { Logo } from "@/components/ui";
 import { SiteFooter } from "@/components/storefront";
 import { BuyFlow } from "@/components/buy-flow";
@@ -44,10 +45,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const products = await db.product.findMany({
-    where: { isActive: true, supplierProducts: { some: { availability: "available", supplier: { enabled: true } } } },
-    orderBy: { sortOrder: "asc" },
-  });
+  const products = await getStorefrontCatalogue();
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const shareText = encodeURIComponent(`Buy affordable MTN, Telecel and AirtelTigo data bundles on ${storeName} - non-expiry, delivered fast:`);
@@ -111,7 +109,8 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
                   network: p.network,
                   capacityGb: p.capacityGb,
                   displayName: p.displayName,
-                  priceMinor: p.sellingPriceMinor,
+                  priceMinor: p.priceMinor,
+                  originalPriceMinor: p.originalPriceMinor,
                 }))}
                 lockedResellerCode={store.code}
                 lockedStoreName={storeName}

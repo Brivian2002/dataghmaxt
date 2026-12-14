@@ -98,6 +98,57 @@ async function fetchSimpleProducts() {
   return products;
 }
 
+/**
+ * Live MTN MashUp offers from the customer-store mashup feed (same shape as
+ * src/lib/current-store.ts fetchMashupPackages). Synced so the storefront can
+ * fall back to these rows when the runtime feed is unreachable.
+ */
+async function fetchMashupOffers() {
+  const base = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
+  const storeSlug = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
+  const response = await fetchWithRetry(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/mashup`);
+  const body = await response.json().catch(() => ({}));
+  if (body?.status !== "success" || body?.data?.available !== true) throw new Error("mashup feed unavailable");
+  const rows = Array.isArray(body?.data?.products) ? body.data.products : [];
+  const offers = [];
+  for (const raw of rows) {
+    const priceMinor = Math.round(Number(raw.sellingPrice) * 100);
+    const dataMb = Number(raw.mb);
+    if (raw.isActive === false || !Number.isFinite(priceMinor) || priceMinor <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) continue;
+    const comboCost = Number(raw.comboCost);
+    offers.push({
+      offerKey: `mashup-${Number.isFinite(comboCost) && comboCost > 0 ? comboCost : Math.round(dataMb)}`,
+      title: `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`,
+      priceMinor,
+      dataMb: Math.round(dataMb),
+      onnetMinutes: Math.max(0, Math.round(Number(raw.onnetMins ?? 0))),
+      offnetMinutes: Math.max(0, Math.round(Number(raw.offnetMins ?? 0))),
+      sms: Math.max(0, Math.round(Number(raw.sms ?? 0))),
+      validityDays: Math.max(1, Math.round(Number(raw.validityDays ?? 30))),
+    });
+  }
+  if (offers.length === 0) throw new Error("mashup feed contained no valid offers");
+  return offers.sort((a, b) => a.dataMb - b.dataMb);
+}
+
+async function syncMashupOffers() {
+  const offers = await fetchMashupOffers();
+  const syncedAt = new Date();
+  for (const [sortOrder, offer] of offers.entries()) {
+    const row = { ...offer, sortOrder, lastSyncedAt: syncedAt };
+    await db.mashupOffer.upsert({
+      where: { offerKey: offer.offerKey },
+      update: row,
+      create: row,
+    });
+  }
+  await db.mashupOffer.updateMany({
+    where: { offerKey: { notIn: offers.map((o) => o.offerKey) }, isActive: true },
+    data: { isActive: false, lastSyncedAt: syncedAt },
+  });
+  console.log(`MashUp offers synced: ${offers.length} live packages.`);
+}
+
 async function main() {
   const supplier = await db.supplier.findUnique({ where: { internalCode: "datamart_simple" } });
   if (!supplier) throw new Error("SIMPLE supplier registry row is missing; run bootstrap first");
@@ -161,6 +212,13 @@ async function main() {
   });
   await db.supplier.update({ where: { id: supplier.id }, data: { healthStatus: "healthy", lastHealthyAt: syncedAt } });
   console.log(`SIMPLE catalogue synced: ${products.length} offers (${created} products created, ${updated} products preserved).`);
+
+  // Soft-failure block: a mashup sync miss never blocks the catalogue sync.
+  try {
+    await syncMashupOffers();
+  } catch (error) {
+    console.error("[sync-simple] WARN: MashUp sync skipped -", error instanceof Error ? error.message : error);
+  }
 }
 
 main().catch((error) => {

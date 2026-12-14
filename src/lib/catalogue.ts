@@ -125,8 +125,11 @@ export interface QuoteResult {
 export async function createQuote(sku: string, customerPhone: string): Promise<QuoteResult> {
   const product = await db.product.findUnique({ where: { sku } });
   if (!product) throw new Error("Product not available");
+  // Live customer-store price when reachable; otherwise the synced catalogue
+  // price captured from the same feed at build/sync time (priceSource
+  // "synced-catalogue"). Both keep the customer price aligned with the store.
   const liveProduct = await getCurrentStoreProduct(sku);
-  if (!liveProduct || liveProduct.priceSource !== "customer-store") {
+  if (!liveProduct) {
     throw new Error("Current customer price is temporarily unavailable. Please try again shortly.");
   }
 

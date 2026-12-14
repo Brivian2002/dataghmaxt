@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/brand";
 const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/buy", label: "Buy Data" },
-  { href: "https://www.cheapdata.shop/shop/brivian-ltd/orders/search", label: "Track Order" },
+  { href: "/track", label: "Track Order" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ];
@@ -26,8 +26,8 @@ export async function SiteHeader() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-gold/10 sm:inline-flex">Sign in</a>
-          <Link href="/buy" className="btn-gold btn-sm">Buy Data Now →</Link>
+          <Link href="/login" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-gold/10 sm:inline-flex">Sign in</Link>
+          <Link href="/buy" className="btn-gold btn-sm">Buy Data Now \u2192</Link>
         </div>
       </div>
     </header>
@@ -42,7 +42,7 @@ export function SiteFooter() {
         <div>
           <Logo onDark />
           <p className="mt-4 text-sm leading-relaxed text-brand-fog">{BRAND.tagline}</p>
-          <p className="mt-4 chip bg-brand-gold/20 text-brand-goldLight">🔔 {BRAND.communityLine}</p>
+          <p className="mt-4 chip bg-brand-gold/20 text-brand-goldLight">\uD83D\uDD14 {BRAND.communityLine}</p>
         </div>
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Quick links</p>
@@ -50,10 +50,10 @@ export function SiteFooter() {
             {NAV_LINKS.slice(1, 4).map((l) => (
               <li key={l.href}><Link href={l.href} className="hover:text-white">{l.label}</Link></li>
             ))}
-            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="hover:text-white">Sign in</a></li>
-            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="hover:text-white">Create account</a></li>
-            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/orders/search" target="_blank" rel="noopener noreferrer" className="hover:text-white">Orders &amp; tracking</a></li>
-            <li><a href="https://www.cheapdata.shop/shop/brivian-ltd/mashup" target="_blank" rel="noopener noreferrer" className="hover:text-white">MashUp packages</a></li>
+            <li><Link href="/login" className="hover:text-white">Sign in</Link></li>
+            <li><Link href="/register" className="hover:text-white">Create account</Link></li>
+            <li><Link href="/track" className="hover:text-white">Orders &amp; tracking</Link></li>
+            <li><Link href="/buy" className="hover:text-white">Buy bundles</Link></li>
           </ul>
         </div>
         <div>
@@ -75,7 +75,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-brand-fog">
-        © {new Date().getFullYear()} DataGHmart Ghana · Mobile money and card payment through the existing DataGHmart checkout · MTN, Telecel and AirtelTigo are trademarks of their respective owners.
+        \u00A9 {new Date().getFullYear()} DataGHmart Ghana \u00B7 Mobile money and card payments on secure hosted checkout \u00B7 MTN, Telecel and AirtelTigo are trademarks of their respective owners.
       </div>
     </footer>
   );

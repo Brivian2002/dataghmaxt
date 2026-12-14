@@ -7,7 +7,7 @@ import { SectionHead } from "@/components/ui";
 import { StorefrontNotices } from "@/components/storefront-notices";
 
 const STEPS = [
-  { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
+  { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo \u2014 the same familiar Ghanaian networks." },
   { n: 2, title: "Choose your bundle", text: "Pick from the sizes currently available in the live price flyer." },
   { n: 3, title: "Enter recipient number", text: "We check the Ghana number format and compare recognized line networks with the bundle you selected." },
   { n: 4, title: "Pay securely", text: "Your selected price is checked again before continuing to hosted checkout." },
@@ -46,8 +46,8 @@ export default async function HomePage() {
               </h1>
               <p className="mt-4 max-w-lg text-base font-medium text-white/80">{BRAND.heroSubtitle}</p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link href="/buy" className="btn-gold px-7 py-3 text-base">Buy Data Now →</Link>
-                <a href="https://www.cheapdata.shop/shop/brivian-ltd/orders/search" className="btn-on-dark">Track order</a>
+                <Link href="/buy" className="btn-gold px-7 py-3 text-base">Buy Data Now \u2192</Link>
+                <Link href="/track" className="btn-on-dark">Track order</Link>
               </div>
               <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-white/80">
                 <span>Secure hosted checkout</span>
@@ -58,11 +58,11 @@ export default async function HomePage() {
             <div className="rounded-3xl border border-white/20 bg-white/10 p-6 text-white shadow-2xl backdrop-blur-md sm:p-8">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-goldLight">Live price flyer</p>
               <p className="mt-3 text-3xl font-extrabold">{products.length ? `${products.length} bundles` : "Live offers"}</p>
-              <p className="mt-2 text-sm text-white/75">Current sizes and prices load from the CheapData customer shop each time this page is requested.</p>
+              <p className="mt-2 text-sm text-white/75">Bundle sizes and prices refresh from our supplier stores every time this page loads.</p>
               <div className="mt-6 flex items-end justify-between gap-4 border-t border-white/15 pt-5">
                 <div>
                   <p className="text-xs text-white/65">Offers from</p>
-                  <p className="mt-1 text-3xl font-extrabold text-brand-goldLight">{cheapest ? `GH₵ ${(cheapest / 100).toFixed(2)}` : "Check live prices"}</p>
+                  <p className="mt-1 text-3xl font-extrabold text-brand-goldLight">{cheapest ? `GH\u20B5 ${(cheapest / 100).toFixed(2)}` : "Check live prices"}</p>
                 </div>
                 <span className="rounded-full bg-emerald-300/15 px-3 py-1.5 text-xs font-bold text-emerald-100">Live catalogue</span>
               </div>
@@ -73,20 +73,20 @@ export default async function HomePage() {
         {/* Promo strip */}
         <section className="border-y border-brand-gold/30 bg-brand-goldLight/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <p className="text-sm font-bold text-brand-navy">🔔 {BRAND.communityLine} — reseller deals every week</p>
-            <a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-brand-goldHover underline underline-offset-4 hover:text-brand-navy">
-              Create a free account →
-            </a>
+            <p className="text-sm font-bold text-brand-navy">\uD83D\uDD14 {BRAND.communityLine} \u2014 reseller deals every week</p>
+            <Link href="/register" className="text-sm font-bold text-brand-goldHover underline underline-offset-4 hover:text-brand-navy">
+              Create a free account \u2192
+            </Link>
           </div>
         </section>
 
         <section className="mx-auto max-w-6xl px-4 pt-8">
           <div className="flex flex-col gap-4 rounded-2xl border border-brand-gold/30 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div>
-              <p className="text-sm font-extrabold text-brand-navy">Verify an MTN line before you buy</p>
-              <p className="mt-1 text-sm leading-relaxed text-brand-muted">For a new or unfamiliar MTN number, verify the bundle and recipient details on the current customer shop. If you have never bought data for that number, we recommend starting with 1GB.</p>
+              <p className="text-sm font-extrabold text-brand-navy">New to buying data for a number?</p>
+              <p className="mt-1 text-sm leading-relaxed text-brand-muted">For a new or unfamiliar number, start with a small 1GB bundle to confirm the recipient line and delivery before placing larger orders. Every order gets a live-tracking reference.</p>
             </div>
-            <a href="https://www.cheapdata.shop/shop/brivian-ltd/products" target="_blank" rel="noopener noreferrer" className="btn-outline shrink-0">Open customer shop ↗</a>
+            <Link href="/buy" className="btn-outline shrink-0">Start with 1GB \u2192</Link>
           </div>
         </section>
 
@@ -111,7 +111,7 @@ export default async function HomePage() {
                   <p className="mt-1 text-sm text-brand-muted">
                     from{" "}
                     <span className="font-bold text-brand-goldHover">
-                      {list.length ? `${(min / 100).toFixed(2)} GH₵` : "—"}
+                      {list.length ? `${(min / 100).toFixed(2)} GH\u20B5` : "\u2014"}
                     </span>
                   </p>
                   <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm mt-5 w-full">View {n.label} bundles</Link>
@@ -124,7 +124,7 @@ export default async function HomePage() {
         {/* Bundles */}
         <section className="bg-white py-14">
           <div className="mx-auto max-w-6xl px-4">
-            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below are populated from the current store feed—not a copied static price list. Checkout rechecks the selected live price before payment." center />
+            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below refresh from our supplier stores \u2014 never a stale static list. Checkout rechecks the selected price before payment." center />
             {bundles.length === 0 && !mashupPackages.length ? (
               <p className="mt-10 text-center text-sm text-brand-muted">
                 Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
@@ -160,12 +160,12 @@ export default async function HomePage() {
                 <h2 className="mt-2 text-3xl font-extrabold text-white">{BRAND.resellerHook}</h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-brand-fog">
                   Join thousands of resellers earning on every bundle. You get your own dashboard with customers,
-                  orders and platform-calculated earnings — we handle suppliers, delivery and payment reconciliation.
+                  orders and platform-calculated earnings \u2014 we handle suppliers, delivery and payment reconciliation.
                 </p>
               </div>
               <div className="flex flex-col gap-3 md:flex-row">
-                <a href="https://www.cheapdata.shop/shop/brivian-ltd/join" target="_blank" rel="noopener noreferrer" className="btn-gold">Become a reseller</a>
-                <a href="https://www.cheapdata.shop/shop/brivian-ltd/agent-login" target="_blank" rel="noopener noreferrer" className="btn-on-dark">Reseller sign in</a>
+                <Link href="/register" className="btn-gold">Become a reseller</Link>
+                <Link href="/login" className="btn-on-dark">Reseller sign in</Link>
               </div>
             </div>
           </div>

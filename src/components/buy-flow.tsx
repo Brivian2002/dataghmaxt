@@ -104,7 +104,8 @@ export function BuyFlow({
         setError(data.error ?? "Checkout could not be created");
         return;
       }
-      // The existing DataGHmart shop owns the hosted payment session.
+      // The hosted checkout owns the payment session; delivery is triggered by
+      // the supplier webhook after payment confirmation.
       window.location.href = data.checkoutUrl;
     } finally {
       setBusy(false);
@@ -130,7 +131,7 @@ export function BuyFlow({
                         : "bg-white border border-brand-line text-brand-muted"
                   }`}
                 >
-                  {state === "done" ? "✓" : n}
+                  {state === "done" ? "\u2713" : n}
                 </span>
                 <span className={`hidden text-xs font-bold sm:inline ${state === "todo" ? "text-brand-muted" : "text-brand-navy"}`}>{label}</span>
                 {n < STEP_LABELS.length ? <span className={`h-0.5 flex-1 rounded ${n < step ? "bg-brand-success" : "bg-brand-line"}`} /> : null}
@@ -163,11 +164,11 @@ export function BuyFlow({
                   <span className="text-xl font-extrabold text-brand-navy">{b.capacityGb}GB</span>
                   <NetworkDot network={b.network} />
                 </div>
-                <p className="mt-2 text-lg font-extrabold text-brand-goldHover">GH₵ {formatGHSPlain(b.priceMinor)}</p>
+                <p className="mt-2 text-lg font-extrabold text-brand-goldHover">GH\u20B5 {formatGHSPlain(b.priceMinor)}</p>
                 <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
               </button>
             ))}
-            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">← Change network</button>
+            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">\u2190 Change network</button>
           </div>
         ) : null}
 
@@ -186,18 +187,17 @@ export function BuyFlow({
             </p>
             {network === "MTN" ? (
               <div className="mt-3 rounded-xl border border-brand-line bg-brand-mist p-3">
-                <p className="text-xs text-brand-muted">For a new or unfamiliar MTN number, confirm the bundle and recipient details on the current customer shop before paying.</p>
-                <a href="https://www.cheapdata.shop/shop/brivian-ltd/products" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-xs font-bold text-brand-goldHover underline underline-offset-4">Open current customer shop ↗</a>
+                <p className="text-xs text-brand-muted">For a new or unfamiliar MTN number, we recommend starting with a 1GB bundle to confirm the line delivers before placing larger orders.</p>
               </div>
             ) : null}
             <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
               <p className="text-sm font-bold text-brand-navy">First time buying for this number?</p>
               <p className="mt-1 text-sm leading-relaxed text-brand-muted">
-                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient’s purchase history.
+                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient\u2019s purchase history.
               </p>
               {oneGbBundle && selected?.capacityGb !== 1 ? (
                 <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
-                  Switch to 1GB ({formatGHSPlain(oneGbBundle.priceMinor)} GH₵)
+                  Switch to 1GB ({formatGHSPlain(oneGbBundle.priceMinor)} GH\u20B5)
                 </button>
               ) : null}
             </div>
@@ -212,7 +212,7 @@ export function BuyFlow({
                   <div className="flex h-[42px] items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4">
                     <span className="truncate font-bold text-brand-navy">{lockedStoreName ?? "Reseller storefront"}</span>
                   </div>
-                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} — attributed automatically.</p>
+                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} \u2014 attributed automatically.</p>
                 </div>
               ) : (
                 <div>
@@ -222,9 +222,9 @@ export function BuyFlow({
               )}
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(2)} className="btn-outline">← Back</button>
+              <button onClick={() => setStep(2)} className="btn-outline">\u2190 Back</button>
               <button onClick={validateAndQuote} disabled={busy || phone.length < 9} className="btn-gold flex-1">
-                {busy ? "Validating…" : "Continue to payment →"}
+                {busy ? "Validating\u2026" : "Continue to payment \u2192"}
               </button>
             </div>
           </div>
@@ -239,17 +239,17 @@ export function BuyFlow({
               <Row label="Validity" value="No expiry" />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">
-                <Row label="Total" value={`GH₵ ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
+                <Row label="Total" value={`GH\u20B5 ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
               </div>
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(3)} className="btn-outline">← Back</button>
+              <button onClick={() => setStep(3)} className="btn-outline">\u2190 Back</button>
               <button onClick={pay} disabled={busy} className="btn-gold flex-1">
-                {busy ? "Opening secure checkout…" : `Pay GH₵ ${formatGHSPlain(quote.sellingPriceMinor)} →`}
+                {busy ? "Opening secure checkout\u2026" : `Pay GH\u20B5 ${formatGHSPlain(quote.sellingPriceMinor)} \u2192`}
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
-              Your purchase is initialized through the current customer shop. The secure card or mobile-money authorization step is hosted by its payment provider.
+              Payment happens on a secure hosted checkout page \u2014 card or mobile money \u2014 and delivery starts automatically once payment is confirmed.
             </p>
           </div>
         ) : null}
@@ -260,14 +260,14 @@ export function BuyFlow({
         <div className="card p-5">
           <p className="text-sm font-extrabold text-brand-navy">Your selection</p>
           <div className="mt-3 space-y-2 text-sm">
-            <Row label="Network" value={NETWORK_NAMES[network] ?? "—"} />
-            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "—"} />
-            <Row label="Price" value={selected ? `GH₵ ${formatGHSPlain(selected.priceMinor)}` : "—"} strong />
+            <Row label="Network" value={NETWORK_NAMES[network] ?? "\u2014"} />
+            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "\u2014"} />
+            <Row label="Price" value={selected ? `GH\u20B5 ${formatGHSPlain(selected.priceMinor)}` : "\u2014"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
-            <p>✓ Price locked by quote snapshot</p>
-            <p>✓ Per-store availability checked at dispatch</p>
-            <p>✓ {`Delivery usually 10 min – 24 h`}</p>
+            <p>\u2713 Price locked by quote snapshot</p>
+            <p>\u2713 Per-store availability checked at dispatch</p>
+            <p>\u2713 {`Delivery usually 10 min \u2013 24 h`}</p>
           </div>
         </div>
       </aside>

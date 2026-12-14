@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+
 const DEFAULT_PUBLIC_API_BASE = "https://api.datamartgh.shop/api/v1";
 const DEFAULT_STORE_SLUG = "brivian-ltd";
 /** Honest, stable UA for all server-side DataMart API calls (avoids empty-UA bot filtering). */
@@ -15,7 +17,7 @@ export interface CurrentStoreProduct {
   priceMinor: number;
   originalPriceMinor: number | null;
   isOnSale: boolean;
-  priceSource: "customer-store";
+  priceSource: "customer-store" | "synced-catalogue";
   availability: "available" | "unavailable";
 }
 
@@ -51,7 +53,7 @@ async function fetchJson(url: string): Promise<Record<string, unknown> | null> {
     const response = await fetch(url, {
       cache: "no-store",
       headers: { Accept: "application/json", "User-Agent": UPSTREAM_USER_AGENT },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) return null;
     return (await response.json()) as Record<string, unknown>;
@@ -123,13 +125,81 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
   return [...bySku.values()].sort((a, b) => a.network.localeCompare(b.network) || a.capacityGb - b.capacityGb);
 }
 
+/**
+ * Fallback catalogue from the synced database rows (refreshed by every build
+ * and by Admin > Suppliers > Sync catalogue). Served when the live
+ * customer-store feed cannot be reached from this runtime, so the storefront,
+ * /buy and the public catalogue API never render empty because one upstream
+ * fetch failed. Prices were captured from the same customer-store feed at
+ * sync time, so they still match the store's published prices.
+ */
+async function syncedCatalogueFallback(): Promise<StorefrontProduct[]> {
+  try {
+    const rows = await db.product.findMany({
+      where: { isActive: true },
+      orderBy: [{ network: "asc" }, { capacityGb: "asc" }],
+    });
+    return rows.map((p) => ({
+      sku: p.sku,
+      network: p.network,
+      capacityGb: p.capacityGb,
+      displayName: p.displayName,
+      priceMinor: p.sellingPriceMinor,
+      originalPriceMinor: null,
+      isOnSale: false,
+    }));
+  } catch (e) {
+    console.error("[current-store] synced catalogue fallback failed:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
+/**
+ * Fallback single-product lookup against the synced catalogue, including the
+ * supplier mapping needed for checkout (upstreamProductId + cost).
+ */
+async function syncedProductFallback(sku: string): Promise<CurrentStoreProduct | null> {
+  try {
+    const mapping = await db.supplierCatalogueProduct.findFirst({
+      where: { canonicalSku: sku, availability: "available", supplier: { enabled: true } },
+      orderBy: { supplierCostMinor: "asc" },
+    });
+    if (!mapping) return null;
+    const product = await db.product.findUnique({ where: { sku } });
+    const network = product?.network ?? mapping.network;
+    const capacityGb = product?.capacityGb ?? mapping.capacityGb;
+    return {
+      upstreamProductId: mapping.upstreamProductId,
+      sku,
+      network,
+      capacityGb,
+      displayName: product?.displayName ?? `${NETWORK_LABELS[network] ?? network} ${capacityGb}GB Data Bundle`,
+      costMinor: mapping.supplierCostMinor,
+      priceMinor: product?.sellingPriceMinor ?? mapping.supplierCostMinor,
+      originalPriceMinor: null,
+      isOnSale: false,
+      priceSource: "synced-catalogue",
+      availability: "available",
+    };
+  } catch (e) {
+    console.error("[current-store] synced product fallback failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 export async function getStorefrontCatalogue(): Promise<StorefrontProduct[]> {
   const live = await fetchCurrentStoreProducts();
-  if (!live) return [];
-  return live.filter((p) => p.availability === "available").map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product);
+  if (live && live.length > 0) {
+    return live.filter((p) => p.availability === "available").map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product);
+  }
+  // Live customer-store feed unreachable or empty from this runtime -
+  // serve the synced catalogue instead of an empty page.
+  return syncedCatalogueFallback();
 }
 
 export async function getCurrentStoreProduct(sku: string): Promise<CurrentStoreProduct | null> {
   const products = await fetchCurrentStoreProducts();
-  return products?.find((p) => p.sku === sku && p.availability === "available") ?? null;
+  const live = products?.find((p) => p.sku === sku && p.availability === "available");
+  if (live) return live;
+  return syncedProductFallback(sku);
 }

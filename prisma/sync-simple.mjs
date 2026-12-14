@@ -27,15 +27,32 @@ function initialRetailPriceMinor(costMinor, minMarginMinor) {
   return costMinor + Math.max(minMarginMinor, markupMinor);
 }
 
+async function fetchWithRetry(url, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.ok) return response;
+      lastError = new Error(`SIMPLE products request failed with HTTP ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts) {
+      console.warn(`  SIMPLE catalogue fetch attempt ${attempt} failed (${lastError instanceof Error ? lastError.message : lastError}) - retrying...`);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+  throw lastError;
+}
+
 async function fetchSimpleProducts() {
   const base = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
   const storeSlug = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
-  const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/products`, {
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(15000),
-  });
+  const response = await fetchWithRetry(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/products`);
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`SIMPLE products request failed with HTTP ${response.status}`);
   const list = Array.isArray(body?.data?.products) ? body.data.products : [];
   if (list.length === 0) throw new Error("SIMPLE products request returned an empty catalogue");
 

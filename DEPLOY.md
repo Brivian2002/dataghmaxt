@@ -63,8 +63,11 @@ Use a GitHub Personal Access Token as the password when prompted
    | `PAYSTACK_PUBLIC_KEY` | your Paystack public key |
    | `PAYSTACK_WEBHOOK_SECRET` | your Paystack webhook secret |
 
-4. **Deploy site.** The build runs `prisma generate` (postinstall) automatically.
-5. Create the schema once, from your machine with the same `DATABASE_URL` in `.env`:
+4. **Deploy site.** Each build runs the full deployment pipeline automatically:
+   `prisma db push` (schema sync, `prisma/deploy-sync.mjs`) → bootstrap (store
+   registry + routing + Super Admin) → live catalogue sync → `next build`.
+5. Manual alternative for hosts without build-time env injection, from your machine
+   with the same `DATABASE_URL` in `.env`:
 
    ```bash
    npm install && npx prisma db push && npm run db:bootstrap

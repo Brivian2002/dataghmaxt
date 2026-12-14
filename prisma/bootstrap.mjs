@@ -1,15 +1,18 @@
 /**
  * DataGHmart bootstrap - production initialization. NOT demo data.
- * Run: npm run db:bootstrap   (after prisma db push)
+ * Runs automatically before every build (package.json prebuild) and manually
+ * via: npm run db:bootstrap
  *
- * Creates ONLY what a real deployment needs to operate:
- *   1. The Super Admin account (ADMIN_EMAIL / ADMIN_PASSWORD from the environment)
- *   2. The DataMart SIMPLE store registry row (credential reference only)
- *   3. SIMPLE-only routing; any existing FULL supplier remains disabled
+ * Creates ONLY what a real deployment needs to operate, in dependency order:
+ *   1. The DataMart SIMPLE store registry row (credential reference only)
+ *   2. SIMPLE-only routing; any existing FULL supplier stays disabled
+ *   3. The Super Admin account (ADMIN_EMAIL / ADMIN_PASSWORD) - skipped with a
+ *      warning when the environment does not provide it, so a build never
+ *      fails merely because the owner has not set the login yet
  *
- * Everything else starts EMPTY by design: products appear via live catalogue
- * sync (Admin > Suppliers > Sync), wallet balances via live wallet sync,
- * orders via real customer purchases on Paystack. Safe to re-run (upserts).
+ * Everything else starts EMPTY by design: products arrive via live catalogue
+ * sync (build step + Admin > Suppliers > Sync), wallet balances via live
+ * wallet sync, orders via real customer purchases. Safe to re-run (upserts).
  */
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
@@ -41,27 +44,7 @@ function boolEnv(name, fallback) {
 async function main() {
   console.log("Bootstrapping DataGHmart (real configuration only)...");
 
-  // 1. Super Admin - promote the configured existing account only by the owner's authorization.
-  const email = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD ?? "";
-  if (!email) {
-    throw new Error("ADMIN_EMAIL must be set in the environment to bootstrap the Super Admin.");
-  }
-  const existingAdmin = await db.user.findUnique({ where: { email } });
-  if (!existingAdmin && (!password || password.length < 8)) {
-    throw new Error("ADMIN_PASSWORD must be at least 8 characters.");
-  }
-  const admin = await db.user.upsert({
-    where: { email },
-    update: { role: "super_admin" }, // authorized role promotion only; preserve existing password
-    create: { email, passwordHash: hashPassword(password), role: "super_admin" },
-  });
-  if (admin.role !== "super_admin") {
-    throw new Error("Configured account role could not be set to Super Admin.");
-  }
-  console.log("  Super Admin account initialized.");
-
-  // 2. DataMart store registry - credential REFERENCES only (never raw keys).
+  // 1. DataMart store registry - credential REFERENCES only (never raw keys).
   const simple = await db.supplier.upsert({
     where: { internalCode: "datamart_simple" },
     update: {
@@ -87,8 +70,8 @@ async function main() {
   });
   console.log(`  SIMPLE store configured (enabled=${simple.enabled}, weight=100); FULL remains disabled.`);
 
-  // 3. Force routing to SIMPLE only until the owner explicitly changes it.
-  const existingConfig = await db.routingConfig.findFirst();
+  // 2. Force routing to SIMPLE only until the owner explicitly changes it.
+  const existingConfig = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   if (!existingConfig) {
     await db.routingConfig.create({
       data: { mode: "simple_first", simpleWeight: 100, fullWeight: 0, fallbackEnabled: false, minMarginMinor: 100 },
@@ -101,20 +84,48 @@ async function main() {
   }
   console.log("  Routing config: SIMPLE only (100%), FULL 0%, fallback disabled.");
 
+  // 3. Super Admin - promote the configured existing account only by the owner's
+  //    authorization. Missing configuration is a warning, not a build failure.
+  let adminId = null;
+  const email = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD ?? "";
+  if (!email) {
+    console.warn("  WARNING: ADMIN_EMAIL is not set - Super Admin login not provisioned yet.");
+  } else {
+    const existingAdmin = await db.user.findUnique({ where: { email } });
+    if (!existingAdmin && (!password || password.length < 8)) {
+      console.warn("  WARNING: ADMIN_EMAIL is set but ADMIN_PASSWORD is missing/short (min 8 chars) - Super Admin account not created yet.");
+    } else {
+      const admin = await db.user.upsert({
+        where: { email },
+        update: { role: "super_admin" }, // authorized role promotion only; preserve existing password
+        create: { email, passwordHash: hashPassword(password), role: "super_admin" },
+      });
+      if (admin.role !== "super_admin") {
+        console.warn("  WARNING: configured account role could not be set to Super Admin.");
+      } else {
+        adminId = admin.id;
+        console.log("  Super Admin account initialized.");
+      }
+    }
+  }
+
   await db.auditLog.create({
     data: {
-      actorId: admin.id,
+      actorId: adminId,
       action: "system.bootstrap",
       entityType: "platform",
-      oldValue: existingAdmin ? `role:${existingAdmin.role}` : null,
-      newValue: "role:super_admin; SIMPLE supplier + SIMPLE-only routing initialized; FULL disabled",
+      oldValue: null,
+      newValue: "SIMPLE supplier + SIMPLE-only routing verified; FULL disabled; Super Admin provisioned=" + (adminId ? "yes" : "no"),
     },
   });
 
   console.log("");
   console.log("Bootstrap complete. SIMPLE only; no FULL credentials, products, orders, or payments used.");
-  console.log("  1. Sign in at /login with the account's current password (existing passwords are not changed).");
-  console.log("  2. Admin > Suppliers > Test connection + Sync catalogue for SIMPLE only");
+  if (!adminId) {
+    console.log("  Set ADMIN_EMAIL (+ ADMIN_PASSWORD for a brand-new account) and redeploy to provision the Super Admin login.");
+  }
+  console.log("  Sign in at /login, then Admin > Suppliers > Test connection + Sync catalogue for SIMPLE only.");
 }
 
 main()

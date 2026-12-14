@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev -p 3000 -H 0.0.0.0",
     "build": "next build",
-    "prebuild": "node prisma/bootstrap.mjs && node prisma/sync-simple.mjs",
+    "prebuild": "node prisma/deploy-sync.mjs && node prisma/bootstrap.mjs && node prisma/sync-simple.mjs",
     "start": "next start -p 3000 -H 0.0.0.0",
     "postinstall": "prisma generate",
     "swap:prisma:sqlite": "node scripts/swap-prisma.mjs",

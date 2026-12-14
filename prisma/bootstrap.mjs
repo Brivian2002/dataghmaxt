@@ -67,6 +67,7 @@ async function main() {
     update: {
       enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", true),
       weight: 100,
+      meta: JSON.stringify({ checkoutProvider: "current_store", publicApiBase: "https://api.datamartgh.shop/api/v1", storeSlug: "brivian-ltd" }),
     },
     create: {
       internalCode: "datamart_simple",
@@ -77,6 +78,7 @@ async function main() {
       webhookSecretRef: "DATAMART_SIMPLE_WEBHOOK_SECRET",
       weight: 100,
       priority: 0,
+      meta: JSON.stringify({ checkoutProvider: "current_store", publicApiBase: "https://api.datamartgh.shop/api/v1", storeSlug: "brivian-ltd" }),
     },
   });
   await db.supplier.updateMany({

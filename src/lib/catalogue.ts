@@ -44,7 +44,8 @@ export async function syncSupplierCatalogue(supplierId: string): Promise<{ synce
     // SupplierCatalogueProduct requires a canonical Product relation. Create the
     // customer-facing row first for new live offers; preserve existing retail
     // prices on subsequent syncs. The default follows the migrated store's 10%
-    // markup policy with a GHS 1.00 minimum gross margin.
+    // markup policy with the configured minimum gross margin. When the supplier
+    // is the existing DataGHmart shop, retailPriceMinor is its live selling price.
     const network = canonicalNetworkFromSku(p.canonicalSku);
     await db.product.upsert({
       where: { sku: p.canonicalSku },
@@ -54,7 +55,7 @@ export async function syncSupplierCatalogue(supplierId: string): Promise<{ synce
         network,
         capacityGb: p.capacityGb,
         displayName: `${NETWORK_LABELS[network] ?? network} ${p.capacityGb}GB Data Bundle`,
-        sellingPriceMinor: initialRetailPriceMinor(p.costMinor, minMarginMinor),
+        sellingPriceMinor: p.retailPriceMinor && p.retailPriceMinor > 0 ? p.retailPriceMinor : initialRetailPriceMinor(p.costMinor, minMarginMinor),
         isActive: p.availability === "available",
         sortOrder: index,
         lastSyncedAt: syncedAt,

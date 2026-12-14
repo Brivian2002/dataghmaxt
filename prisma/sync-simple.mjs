@@ -1,6 +1,7 @@
 /**
  * One-time production catalogue population for the DataMart SIMPLE store.
- * Run only with the production DATABASE_URL and SIMPLE API credentials.
+ * Run only with the production DATABASE_URL. The public catalogue is used so
+ * displayed prices match the existing checkout that owns payment.
  * This deliberately never reads or writes FULL credentials, orders, payments,
  * customer passwords, or raw credential values to the database.
  */
@@ -27,17 +28,15 @@ function initialRetailPriceMinor(costMinor, minMarginMinor) {
 }
 
 async function fetchSimpleProducts() {
-  const base = (process.env.DATAMART_API_BASE_URL ?? "").replace(/\/$/, "");
-  const key = process.env.DATAMART_SIMPLE_API_KEY ?? "";
-  if (!base || !key) throw new Error("DATAMART_API_BASE_URL and DATAMART_SIMPLE_API_KEY are required");
-
-  const response = await fetch(`${base}/api/store/v1/products`, {
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+  const base = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
+  const storeSlug = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
+  const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/products`, {
+    headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(15000),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`SIMPLE products request failed with HTTP ${response.status}`);
-  const list = Array.isArray(body?.data) ? body.data : [];
+  const list = Array.isArray(body?.data?.products) ? body.data.products : [];
   if (list.length === 0) throw new Error("SIMPLE products request returned an empty catalogue");
 
   const bySku = new Map();
@@ -45,16 +44,18 @@ async function fetchSimpleProducts() {
     const upstreamNetwork = String(raw.network ?? "").toUpperCase();
     const network = NETWORK_BY_UPSTREAM[upstreamNetwork] ?? upstreamNetwork;
     const capacityGb = Number(raw.capacity ?? raw.capacity_gb ?? 0);
-    const costMinor = Math.round(Number(raw.price ?? raw.cost ?? 0) * 100);
+    const costMinor = Math.round(Number(raw.basePrice ?? raw.price ?? raw.cost ?? 0) * 100);
+    const retailPriceMinor = Math.round(Number(raw.sellingPrice ?? raw.guestSellingPrice ?? 0) * 100);
     const canonicalSku = `${network}-${capacityGb}GB`;
     if (!network || !Number.isFinite(capacityGb) || capacityGb <= 0 || !Number.isFinite(costMinor) || costMinor < 0) continue;
     const product = {
-      upstreamProductId: String(raw.id ?? raw.product_id ?? canonicalSku),
+      upstreamProductId: String(raw._id ?? raw.id ?? raw.product_id ?? canonicalSku),
       canonicalSku,
       network: upstreamNetwork,
       capacityGb,
       costMinor,
-      availability: raw.available === false ? "unavailable" : "available",
+      retailPriceMinor,
+      availability: raw.isActive === false || raw.inStock === false ? "unavailable" : "available",
     };
     const current = bySku.get(canonicalSku);
     if (!current || product.costMinor < current.costMinor) bySku.set(canonicalSku, product);
@@ -85,7 +86,7 @@ async function main() {
         network: product.canonicalSku.slice(0, product.canonicalSku.lastIndexOf("-")),
         capacityGb: product.capacityGb,
         displayName: `${NETWORK_LABELS[product.canonicalSku.slice(0, product.canonicalSku.lastIndexOf("-"))] ?? product.network} ${product.capacityGb}GB Data Bundle`,
-        sellingPriceMinor: initialRetailPriceMinor(product.costMinor, minMarginMinor),
+        sellingPriceMinor: product.retailPriceMinor > 0 ? product.retailPriceMinor : initialRetailPriceMinor(product.costMinor, minMarginMinor),
         isActive: product.availability === "available",
         sortOrder,
         lastSyncedAt: syncedAt,

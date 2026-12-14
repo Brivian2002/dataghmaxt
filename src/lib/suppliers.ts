@@ -33,6 +33,7 @@ export interface SupplierProduct {
   network: string; // upstream value: YELLO | TELECEL | AT_PREMIUM
   capacityGb: number;
   costMinor: number;
+  retailPriceMinor?: number;
   availability: "available" | "unavailable";
 }
 
@@ -186,6 +187,31 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
     },
 
     async getCatalogue() {
+      const meta = supplier.meta ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string }) : {};
+      if (meta.checkoutProvider === "current_store") {
+        const publicBase = (meta.publicApiBase ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
+        const storeSlug = meta.storeSlug ?? "brivian-ltd";
+        const response = await fetch(`${publicBase}/agent-stores/stores/${encodeURIComponent(storeSlug)}/products`, {
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
+        });
+        const body = (await response.json().catch(() => ({}))) as { data?: { products?: Array<Record<string, unknown>> } };
+        if (!response.ok) throw new Error(`Current DataGHmart catalogue request failed with HTTP ${response.status}`);
+        const list = Array.isArray(body.data?.products) ? body.data.products : [];
+        return list.map((p) => {
+          const networkUp = String(p.network ?? "").toUpperCase();
+          const canonical = Object.entries(UPSTREAM_NETWORK).find(([, up]) => up === networkUp)?.[0] ?? networkUp;
+          return {
+            upstreamProductId: String(p._id ?? p.id ?? ""),
+            canonicalSku: `${canonical}-${Number(p.capacity ?? p.capacity_gb ?? 0)}GB`,
+            network: networkUp,
+            capacityGb: Number(p.capacity ?? p.capacity_gb ?? 0),
+            costMinor: Math.round(Number(p.basePrice ?? p.price ?? p.cost ?? 0) * 100),
+            retailPriceMinor: Math.round(Number(p.sellingPrice ?? p.guestSellingPrice ?? 0) * 100),
+            availability: p.isActive === false || p.inStock === false ? "unavailable" : "available",
+          } as SupplierProduct;
+        });
+      }
       const { body } = await call<RawOrderResponse>("/api/store/v1/products");
       const list = (Array.isArray(body.data) ? body.data : []) as Array<Record<string, unknown>>;
       return list.map((p) => {

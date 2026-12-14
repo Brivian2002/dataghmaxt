@@ -103,7 +103,7 @@ export function BuyFlow({
         setError(data.error ?? "Checkout could not be created");
         return;
       }
-      // redirect to Paystack hosted checkout (the platform's own merchant account)
+      // The existing DataGHmart shop owns the hosted payment session.
       window.location.href = data.checkoutUrl;
     } finally {
       setBusy(false);
@@ -219,7 +219,7 @@ export function BuyFlow({
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
               <Row label="Recipient" value={phone} />
               <Row label="Validity" value="No expiry" />
-              <Row label="Card fee" value="GH₵ 0.00 — absorbed by DataGHmart" />
+              <Row label="Payment" value="Card or mobile money via DataGHmart" />
               <div className="border-t border-brand-line pt-3">
                 <Row label="Total" value={`GH₵ ${formatGHSPlain(quote.sellingPriceMinor)}`} strong />
               </div>
@@ -231,7 +231,7 @@ export function BuyFlow({
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
-              You will be redirected to a hosted, Visa-capable card checkout. DataGHmart never sees your card details.
+              You will continue to the existing DataGHmart checkout for card or mobile-money payment. Your payment is handled by its current Paystack account.
             </p>
           </div>
         ) : null}

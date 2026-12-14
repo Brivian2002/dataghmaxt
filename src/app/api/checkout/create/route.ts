@@ -1,15 +1,13 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
-import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
-import { assignHomeSupplier } from "@/lib/routing";
-import { getPaymentAdapter } from "@/lib/payments";
-import { PAYMENT_STATUS, SUPPLIER_STATUS, newPublicReference } from "@/lib/state";
+import { normalizeGhanaPhone } from "@/lib/phone";
 
 /**
  * POST /api/checkout/create
- * Creates the internal order + payment intent and initializes hosted checkout.
- * New customers get their weighted home-supplier assignment persisted here (4.4).
+ * Hands the guest to the existing DataGHmart shop checkout. The payment is
+ * initialized by the current store's Paystack account; this app never uses its
+ * own Paystack credentials or creates a second payment intent.
  */
 export const POST = withPublic(async (req: NextRequest) => {
   const body = await readJson<{ quoteId?: string; phone?: string; email?: string; resellerCode?: string; recipientName?: string }>(req);
@@ -21,72 +19,40 @@ export const POST = withPublic(async (req: NextRequest) => {
     return err("Quote expired - please start again", 422, "quote_expired");
   }
 
-  // resolve customer (guests identified by normalized phone, section 4.1)
-  let customer = await db.customer.findUnique({ where: { normalizedPhone: phone } });
-  let isNewCustomer = false;
-  if (!customer) {
-    let resellerId: string | null = null;
-    if (body.resellerCode) {
-      const r = await db.reseller.findUnique({ where: { code: body.resellerCode.trim().toUpperCase() } });
-      if (r?.status === "active") resellerId = r.id;
-    }
-    customer = await db.customer.create({ data: { normalizedPhone: phone, email: body.email ?? null, resellerId } });
-    isNewCustomer = true;
-  }
+  const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
+  const mapping = supplier
+    ? await db.supplierCatalogueProduct.findFirst({
+        where: { supplierId: supplier.id, canonicalSku: quote.sku, availability: "available" },
+      })
+    : null;
+  if (!supplier || !mapping) return err("This bundle is temporarily unavailable", 409, "supplier_unavailable");
 
-  // home-supplier assignment for new customers (provisional until first order accepted)
-  let homeSupplierId: string | null = null;
-  if (isNewCustomer) {
-    const assignment = await assignHomeSupplier(customer.id);
-    homeSupplierId = assignment.supplierId;
-  } else {
-    homeSupplierId = (await db.customerSupplierAssignment.findUnique({ where: { customerId: customer.id } }))?.supplierId ?? null;
-  }
-
-  const publicReference = newPublicReference();
-  const order = await db.internalOrder.create({
-    data: {
-      publicReference,
-      customerId: customer.id,
-      resellerId: customer.resellerId,
-      sku: quote.sku,
-      network: quote.product.network,
-      capacityGb: quote.product.capacityGb,
-      recipient: phone,
-      sellingPriceMinor: quote.sellingPriceMinor,
-      paymentStatus: PAYMENT_STATUS.AWAITING_PAYMENT,
-      supplierStatus: SUPPLIER_STATUS.NONE,
-      homeSupplierId,
-    },
-  });
-
-  await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
-
-  const provider = "paystack"; // the platform's own Paystack merchant account (section 5)
-  const providerReference = `PS-${publicReference}`;
-  const intent = await db.paymentIntent.create({
-    data: {
-      internalOrderId: order.id,
-      provider,
-      providerReference,
-      amountMinor: quote.sellingPriceMinor,
-      currency: "GHS",
-    },
-  });
-
+  const meta = supplier.meta ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string }) : {};
+  if (meta.checkoutProvider !== "current_store") return err("Checkout is not configured", 503, "checkout_unavailable");
+  const base = (meta.publicApiBase ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
+  const storeSlug = meta.storeSlug ?? "brivian-ltd";
+  const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
   try {
-    const session = await getPaymentAdapter(provider).createCheckout({
-      orderReference: publicReference,
-      providerReference,
-      email: body.email ?? customer.email ?? `guest.${phone.slice(-4)}@dataghmart.com`,
-      amountMinor: quote.sellingPriceMinor,
-      currency: "GHS",
+    const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: mapping.upstreamProductId,
+        phoneNumber: recipient,
+        customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
+        customerName: body.recipientName ?? "DataGHmart customer",
+        quantity: 1,
+      }),
+      signal: AbortSignal.timeout(15000),
     });
-    await db.paymentIntent.update({ where: { id: intent.id }, data: { checkoutUrl: session.checkoutUrl, status: PAYMENT_STATUS.PAYMENT_PENDING } });
-    return ok({ reference: publicReference, checkoutUrl: session.checkoutUrl, provider, amountMinor: quote.sellingPriceMinor }, 201);
+    const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string; data?: { authorizationUrl?: string; transactionId?: string } };
+    if (!response.ok || result.status !== "success" || !result.data?.authorizationUrl) {
+      return err(result.message ?? "Could not reach the existing DataGHmart checkout", 502, "checkout_unavailable");
+    }
+    await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
+    return ok({ reference: result.data.transactionId ?? quote.id, checkoutUrl: result.data.authorizationUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor }, 201);
   } catch (e) {
-    console.error("[checkout/create] gateway init failed:", e instanceof Error ? e.message : e);
-    await db.paymentIntent.update({ where: { id: intent.id }, data: { status: PAYMENT_STATUS.CREATED } });
-    return err("Could not reach the payment gateway - please try again", 502, "gateway_unavailable");
+    console.error("[checkout/create] current store handoff failed:", e instanceof Error ? e.message : e);
+    return err("Could not reach the existing DataGHmart checkout - please try again", 502, "checkout_unavailable");
   }
 });

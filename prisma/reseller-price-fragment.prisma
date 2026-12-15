@@ -1,0 +1,16 @@
+/// Per-reseller storefront pricing (profit engine, Part 2): the reseller's
+/// storefront price for a SKU; the difference over the base catalogue price is
+/// their margin (base price + profit = storefront price). SKUs without a row
+/// sell at the base catalogue price. Reseller commission is calculated by the
+/// platform on the selling price on order completion (see markOrderCompleted).
+model ResellerPrice {
+  id                String   @id @default(cuid())
+  resellerId        String
+  sku               String // MTN-1GB
+  sellingPriceMinor Int // storefront price in pesewas (>= base price)
+  updatedBy         String?
+  updatedAt         DateTime @updatedAt
+
+  @@unique([resellerId, sku])
+  @@index([resellerId])
+}

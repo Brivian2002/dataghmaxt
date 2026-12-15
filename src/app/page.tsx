@@ -6,7 +6,7 @@ import { StoreChrome } from "@/components/store-chrome";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
 import { getActivePromoPosts, accentClasses } from "@/lib/promo";
-import { formatGHC } from "@/lib/money";
+import { formatGHCFrom } from "@/lib/money";
 
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
@@ -82,7 +82,7 @@ export default async function HomePage() {
                   </span>
                   <span>
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-brand-muted">Offers from</span>
-                    <span className="block text-lg font-extrabold leading-tight text-brand-navy">{formatGHC(cheapest)}</span>
+                    <span className="block text-lg font-extrabold leading-tight text-brand-navy">{formatGHCFrom(cheapest)}</span>
                   </span>
                 </div>
               ) : null}
@@ -110,7 +110,7 @@ export default async function HomePage() {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               </span>
               <div>
-                <p className="text-xl font-extrabold text-brand-navy">{cheapest ? formatGHC(cheapest) : "Check live prices"}</p>
+                <p className="text-xl font-extrabold text-brand-navy">{cheapest ? formatGHCFrom(cheapest) : "Check live prices"}</p>
                 <p className="text-xs font-semibold text-brand-muted">Cheapest live offer right now</p>
               </div>
             </div>
@@ -167,7 +167,7 @@ export default async function HomePage() {
                   <p className="mt-1 text-sm text-brand-muted">
                     from{" "}
                     <span className="font-bold text-brand-goldHover">
-                      {list.length ? formatGHC(min) : "—"}
+                      {list.length ? formatGHCFrom(min) : "—"}
                     </span>
                   </p>
                   <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm mt-5 w-full">View {n.label} bundles</Link>
@@ -250,12 +250,13 @@ export default async function HomePage() {
                 <p className="section-eyebrow text-brand-goldLight">For agents &amp; resellers</p>
                 <h2 className="mt-2 text-3xl font-extrabold text-white">{BRAND.resellerHook}</h2>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-brand-fog">
-                  Join thousands of resellers earning on every bundle. You get your own dashboard with customers,
-                  orders and platform-calculated earnings — we handle suppliers, delivery and payment reconciliation.
+                  Join thousands of resellers earning on every bundle. You get your own self-contained storefront on this
+                  site, a dashboard with customers, orders and platform-calculated earnings — we handle suppliers,
+                  delivery and payment reconciliation.
                 </p>
               </div>
               <div className="flex flex-col gap-3 md:flex-row">
-                <Link href="/register" className="btn-gold">Become a reseller</Link>
+                <Link href="/resellers" className="btn-gold">Become a reseller</Link>
                 <Link href="/login" className="btn-on-dark">Reseller sign in</Link>
               </div>
             </div>

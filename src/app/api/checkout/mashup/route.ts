@@ -5,7 +5,6 @@ import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { fetchMashupPackages } from "@/lib/current-store";
 import { newMashupReference } from "@/lib/mashup";
 import { env } from "@/lib/env";
-import { UPSTREAM_USER_AGENT } from "@/lib/datamart";
 
 /**
  * POST /api/checkout/mashup
@@ -32,11 +31,11 @@ export const POST = withPublic(async (req: NextRequest) => {
   const offer = packages.find((p) => p.dataMb === dataMb);
   if (!offer) return err("That MashUp package is no longer available. Please pick another one.", 409, "package_unavailable");
 
-  // comboCost identifies the package for POST /mashup/purchase. The live feed
-  // rows carry comboCost; synced fallback rows store the same combo in title
-  // position via the sync job. If comboCost is missing we cannot dispatch -
-  // fail honestly instead of guessing.
-  const comboCost = Number((offer as { comboCost?: number }).comboCost);
+  // comboCost identifies the package for POST /mashup/purchase. It comes from
+  // the live feed row or the synced MashupOffer row (propagated by both the
+  // runtime feed parser and the build sync). If it is missing we cannot
+  // dispatch - fail honestly instead of guessing.
+  const comboCost = Number(offer.comboCost);
   if (!Number.isFinite(comboCost) || comboCost <= 0) {
     return err("This MashUp package cannot be ordered online right now. Please try another package.", 503, "package_not_orderable");
   }
@@ -51,6 +50,13 @@ export const POST = withPublic(async (req: NextRequest) => {
   }
 
   const reference = newMashupReference();
+  // Storefront attribution: resolve the reseller code (locked code wins over URL).
+  let resellerId: string | null = null;
+  const resellerCode = body.resellerCode?.trim();
+  if (resellerCode) {
+    const reseller = await db.reseller.findUnique({ where: { code: resellerCode }, select: { id: true, status: true } });
+    if (reseller?.status === "active") resellerId = reseller.id;
+  }
   const order = await db.mashupOrder.create({
     data: {
       publicReference: reference,
@@ -64,6 +70,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       sms: offer.sms,
       validityDays: offer.validityDays,
       sellingPriceMinor: offer.priceMinor,
+      resellerId,
     },
   });
 
@@ -81,9 +88,8 @@ export const POST = withPublic(async (req: NextRequest) => {
         channels: ["card", "mobile_money"],
         metadata: { product: "mtn_mashup", dataMb: offer.dataMb, recipient: phone },
       }),
-      headers_2: undefined,
       signal: AbortSignal.timeout(15000),
-    } as RequestInit & { headers_2?: string });
+    });
     const result = (await res.json().catch(() => ({}))) as { status?: boolean; message?: string; data?: { authorization_url?: string } };
     if (!res.ok || !result.status || !result.data?.authorization_url) {
       await db.mashupOrder.update({ where: { id: order.id }, data: { paymentStatus: "payment_failed", upstreamNote: result.message ?? `paystack_${res.status}` } });
@@ -95,6 +101,3 @@ export const POST = withPublic(async (req: NextRequest) => {
     return err("Could not open secure checkout - please try again", 502, "checkout_unavailable");
   }
 });
-
-// Keep the honest UA available for future upstream calls from this route.
-void UPSTREAM_USER_AGENT;

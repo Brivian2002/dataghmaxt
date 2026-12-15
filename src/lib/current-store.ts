@@ -35,6 +35,8 @@ export interface StorefrontProduct {
 export interface MashupPackage {
   title: string;
   priceMinor: number;
+  /** Package identifier for the documented POST /mashup/purchase call. */
+  comboCost?: number;
   dataMb: number;
   onnetMinutes: number;
   offnetMinutes: number;
@@ -72,7 +74,8 @@ function dataObject(body: Record<string, unknown> | null): Record<string, unknow
  * build via prisma/sync-simple.mjs and on demand via Admin > Suppliers > Sync
  * catalogue). Served when the live mashup feed cannot be reached from this
  * runtime, so the homepage, /buy and reseller storefronts never render an
- * empty MashUp tab because one upstream fetch failed.
+ * empty MashUp tab because one upstream fetch failed. comboCost travels with
+ * the row so online checkout can dispatch through the documented API.
  */
 async function syncedMashupFallback(): Promise<MashupPackage[]> {
   try {
@@ -85,6 +88,7 @@ async function syncedMashupFallback(): Promise<MashupPackage[]> {
       // "MTN MashUp \u20b510") - always render plain GHC text instead.
       title: cleanCediText(r.title),
       priceMinor: r.priceMinor,
+      comboCost: r.comboCost > 0 ? r.comboCost : undefined,
       dataMb: r.dataMb,
       onnetMinutes: r.onnetMinutes,
       offnetMinutes: r.offnetMinutes,
@@ -112,6 +116,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
         `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`
       ),
       priceMinor: Math.round(price * 100),
+      comboCost: Number.isFinite(Number(row.comboCost)) && Number(row.comboCost) > 0 ? Number(row.comboCost) : undefined,
       dataMb,
       onnetMinutes: Number(row.onnetMins ?? 0),
       offnetMinutes: Number(row.offnetMins ?? 0),

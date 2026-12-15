@@ -118,6 +118,23 @@ model MashupOffer {
   lastSyncedAt  DateTime?
 }
 
+// Upstream store identity secured by every build sync (prisma/sync-simple.mjs)
+// and served publicly at GET /api/public/store-profile. Reserved place for
+// future updates - store branding on reseller pages, support widgets and
+// notification surfaces read this row instead of re-fetching the upstream feed.
+model StoreProfile {
+  id             String   @id @default(cuid())
+  storeSlug      String   @unique // brivian-ltd
+  storeName      String
+  description    String?
+  logoUrl        String?
+  whatsapp       String?
+  rating         Float?
+  expressEnabled Boolean  @default(false)
+  payload        String? // raw upstream store JSON, kept for future fields
+  lastSyncedAt   DateTime @default(now())
+}
+
 // Store-specific upstream offers (section 3.1 supplier_mappings).
 model SupplierCatalogueProduct {
   id                String   @id @default(cuid())

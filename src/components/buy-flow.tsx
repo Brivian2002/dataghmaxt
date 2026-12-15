@@ -130,7 +130,7 @@ export function BuyFlow({
                         : "bg-white border border-brand-line text-brand-muted"
                   }`}
                 >
-                  {state === "done" ? "\u2713" : n}
+                  {state === "done" ? <CheckGlyph /> : n}
                 </span>
                 <span className={`hidden text-xs font-bold sm:inline ${state === "todo" ? "text-brand-muted" : "text-brand-navy"}`}>{label}</span>
                 {n < STEP_LABELS.length ? <span className={`h-0.5 flex-1 rounded ${n < step ? "bg-brand-success" : "bg-brand-line"}`} /> : null}
@@ -226,7 +226,7 @@ export function BuyFlow({
                 disabled={busy || phone.length < 9 || name.trim().length < 2}
                 className="btn-gold flex-1"
               >
-                {busy ? "Checking\u2026" : "Continue to payment"}
+                {busy ? <CheckingLabel /> : "Continue to payment"}
               </button>
             </div>
           </div>
@@ -248,7 +248,7 @@ export function BuyFlow({
             <div className="mt-6 flex gap-3">
               <button onClick={() => setStep(3)} className="btn-outline">Back</button>
               <button onClick={pay} disabled={busy} className="btn-gold flex-1">
-                {busy ? "Opening secure checkout\u2026" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
+                {busy ? <OpeningLabel /> : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
@@ -268,13 +268,35 @@ export function BuyFlow({
             <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "—"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
-            <p>\u2713 Price locked by quote snapshot</p>
-            <p>\u2713 Per-store availability checked at dispatch</p>
-            <p>\u2713 {`Delivery usually 10 min – 24 h`}</p>
+            <SummaryNote text="Price locked by quote snapshot" />
+            <SummaryNote text="Per-store availability checked at dispatch" />
+            <SummaryNote text="Delivery usually 10 min – 24 h" />
           </div>
         </div>
       </aside>
     </div>
+  );
+}
+
+/** Renders a real check mark without relying on JSX text escape handling. */
+function CheckGlyph() {
+  return <span aria-hidden="true">{"\u2713"}</span>;
+}
+
+function CheckingLabel() {
+  return <span>{"Checking\u2026"}</span>;
+}
+
+function OpeningLabel() {
+  return <span>{"Opening secure checkout\u2026"}</span>;
+}
+
+function SummaryNote({ text }: { text: string }) {
+  return (
+    <p className="inline-flex items-center gap-1.5">
+      <span className="text-brand-success" aria-hidden="true">{"\u2713"}</span>
+      <span>{text}</span>
+    </p>
   );
 }
 

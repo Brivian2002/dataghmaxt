@@ -108,6 +108,7 @@ model MashupOffer {
   offerKey      String    @unique // stable combo key, e.g. "mashup-10"
   title         String // "0.50GB MTN MashUp"
   priceMinor    Int // selling price in pesewas
+  comboCost     Int       @default(0) // package identifier for POST /mashup/purchase (0 = unknown)
   dataMb        Int
   onnetMinutes  Int
   offnetMinutes Int

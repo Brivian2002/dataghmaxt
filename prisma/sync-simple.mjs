@@ -101,7 +101,9 @@ async function fetchSimpleProducts() {
 /**
  * Live MTN MashUp offers from the customer-store mashup feed (same shape as
  * src/lib/current-store.ts fetchMashupPackages). Synced so the storefront can
- * fall back to these rows when the runtime feed is unreachable.
+ * fall back to these rows when the runtime feed is unreachable. comboCost is
+ * persisted so online MashUp checkout can dispatch through the documented
+ * POST /mashup/purchase even from the synced fallback rows.
  */
 async function fetchMashupOffers() {
   const base = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
@@ -120,6 +122,7 @@ async function fetchMashupOffers() {
       offerKey: `mashup-${Number.isFinite(comboCost) && comboCost > 0 ? comboCost : Math.round(dataMb)}`,
       title: `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`,
       priceMinor,
+      comboCost: Number.isFinite(comboCost) && comboCost > 0 ? Math.round(comboCost) : 0,
       dataMb: Math.round(dataMb),
       onnetMinutes: Math.max(0, Math.round(Number(raw.onnetMins ?? 0))),
       offnetMinutes: Math.max(0, Math.round(Number(raw.offnetMins ?? 0))),

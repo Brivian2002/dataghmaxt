@@ -95,7 +95,7 @@ async function fetchSimpleProducts() {
   }
   const products = [...bySku.values()];
   if (products.length === 0) throw new Error("SIMPLE products response contained no valid offers");
-  return products;
+  return { products, store: body?.data?.store ?? null };
 }
 
 /**
@@ -149,11 +149,35 @@ async function syncMashupOffers() {
   console.log(`MashUp offers synced: ${offers.length} live packages.`);
 }
 
+/**
+ * Secures the upstream store identity (name, description, logo, WhatsApp) in
+ * the database on every build. Future updates - store branding on reseller
+ * pages, support widgets, notification surfaces - read this row via
+ * GET /api/public/store-profile instead of re-fetching the upstream feed.
+ */
+async function syncStoreProfile(storeSlug, store) {
+  if (!store || typeof store !== "object") throw new Error("products feed carried no store profile");
+  const row = {
+    storeSlug,
+    storeName: String(store.name ?? "DataGHmart").slice(0, 120),
+    description: store.description ? String(store.description).slice(0, 500) : null,
+    logoUrl: store.logo ? String(store.logo).slice(0, 500) : null,
+    whatsapp: store.whatsapp ? String(store.whatsapp).replace(/[^0-9+]/g, "").slice(0, 20) : null,
+    rating: Number.isFinite(Number(store.rating)) ? Number(store.rating) : null,
+    expressEnabled: store.expressEnabled === true,
+    payload: JSON.stringify(store),
+    lastSyncedAt: new Date(),
+  };
+  await db.storeProfile.upsert({ where: { storeSlug }, update: row, create: row });
+  console.log(`Store profile secured for future updates: ${row.storeName} (${storeSlug}).`);
+}
+
 async function main() {
   const supplier = await db.supplier.findUnique({ where: { internalCode: "datamart_simple" } });
   if (!supplier) throw new Error("SIMPLE supplier registry row is missing; run bootstrap first");
 
-  const products = await fetchSimpleProducts();
+  const storeSlug = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
+  const { products, store } = await fetchSimpleProducts();
   const routingConfig = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   const minMarginMinor = routingConfig?.minMarginMinor ?? DEFAULT_MIN_MARGIN_MINOR;
   const syncedAt = new Date();
@@ -218,6 +242,13 @@ async function main() {
     await syncMashupOffers();
   } catch (error) {
     console.error("[sync-simple] WARN: MashUp sync skipped -", error instanceof Error ? error.message : error);
+  }
+
+  // Soft-failure block: securing the store profile never blocks a deployment.
+  try {
+    await syncStoreProfile(storeSlug, store);
+  } catch (error) {
+    console.error("[sync-simple] WARN: store profile sync skipped -", error instanceof Error ? error.message : error);
   }
 }
 

@@ -26,6 +26,26 @@ export function formatGHCPlain(minor: number): string {
   return formatGHC(minor).replace(/^-GHC /, "-").replace(/^GHC /, "");
 }
 
+/**
+ * Marketing "from" band in whole cedis, rounded UP so a banner never quotes
+ * below the real minimum: GHC 4.40 -> "GHC 5", GHC 41 -> "GHC 41".
+ * Use ONLY for "Offers from GHC 5" style copy - never for the exact
+ * per-bundle catalogue prices, which stay on formatGHC.
+ */
+export function formatGHCFrom(minor: number): string {
+  const cedis = Math.ceil(Math.abs(Math.trunc(minor)) / 100);
+  return `GHC ${cedis.toLocaleString("en-US")}`;
+}
+
+/** Replace cedi symbols that leak through from upstream copy with plain GHC text. */
+export function cleanCediText(text: string): string {
+  return text
+    .replace(/GH\s*[₵]/gi, "GHC ")
+    .replace(/[₵]/g, "GHC ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /** Parse a user-entered cedi string ("12.50", "12", "12,50"-safe) into pesewas. */
 export function parseGHS(input: string): number | null {
   const cleaned = input.replace(/[^0-9.]/g, "");

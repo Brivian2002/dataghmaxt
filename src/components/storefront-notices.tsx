@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatGHC } from "@/lib/money";
+import { formatGHCFrom } from "@/lib/money";
 
 export function StorefrontNotices({
   promoCount,
@@ -40,7 +40,7 @@ export function StorefrontNotices({
             ? "Promotional prices are shown when the live shop supplies them; offers can change or end at any time."
             : "Prices can change as the live store is updated."} The final amount is checked again before payment.
         </p>
-        {cheapestMinor ? <p className="mt-4 rounded-xl bg-brand-mist px-4 py-3 text-sm font-semibold text-brand-navy">Current live offers start from <span className="text-brand-goldHover">{formatGHC(cheapestMinor)}</span>.</p> : null}
+        {cheapestMinor ? <p className="mt-4 rounded-xl bg-brand-mist px-4 py-3 text-sm font-semibold text-brand-navy">Current live offers start from <span className="text-brand-goldHover">{formatGHCFrom(cheapestMinor)}</span>.</p> : null}
         <button type="button" onClick={dismiss} className="btn-gold mt-6 w-full">Got it</button>
       </section>
     </div>

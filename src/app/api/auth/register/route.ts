@@ -7,9 +7,10 @@ import { normalizeGhanaPhone } from "@/lib/phone";
 
 /**
  * Register a customer OR reseller account (spec sections 6 & 7).
- * Resellers immediately get a public storefront at /<username> with a
- * locked agent code for attribution; the Super Admin can adjust
- * commission, status and pricing later.
+ * Resellers get a public storefront at /<username> with a locked agent code
+ * for attribution once the Super Admin approves the account (Part 2
+ * requirement: registration approval). Pending resellers can sign in but
+ * their storefront and dashboard stay gated until status becomes active.
  */
 
 // Single-segment routes that must never be shadowed by a storefront username.
@@ -87,6 +88,9 @@ export async function POST(req: NextRequest) {
                   storeName: (body.storeName ?? "").trim() || null,
                   storeTagline: null,
                   commissionBp: 500,
+                  // Registration approval (Part 2): new agents start pending;
+                  // the Super Admin activates them from Admin > Resellers.
+                  status: "pending",
                 },
               },
             }
@@ -96,7 +100,7 @@ export async function POST(req: NextRequest) {
     });
 
     await createSessionCookie(user.id, accountType);
-    return ok({ id: user.id, email: user.email, role: user.role }, 201);
+    return ok({ id: user.id, email: user.email, role: user.role, resellerStatus: accountType === "reseller" ? "pending" : null }, 201);
   } catch (e) {
     console.error("[register]", e instanceof Error ? e.message : e);
     return err("Registration failed", 500);

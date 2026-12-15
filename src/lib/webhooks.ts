@@ -189,6 +189,17 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
 
   const intent = await db.paymentIntent.findUnique({ where: { providerReference: reference } });
   if (!intent) {
+    // MashUp orders use the platform's own Paystack account with a DGH-M-
+    // prefixed reference and no PaymentIntent row - confirm and dispatch.
+    if (reference.startsWith("DGH-M")) {
+      const { confirmMashupPaymentFromWebhook } = await import("@/lib/mashup");
+      const mashupResult = await confirmMashupPaymentFromWebhook(reference, data);
+      await db.webhookEvent.update({
+        where: { id: stored.id },
+        data: { status: mashupResult.accepted ? "processed" : "failed", processedAt: new Date() },
+      });
+      return { accepted: mashupResult.accepted, detail: mashupResult.detail };
+    }
     await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "failed", processedAt: new Date() } });
     return { accepted: false, detail: "unknown payment reference" };
   }

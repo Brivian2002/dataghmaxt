@@ -129,3 +129,66 @@ export function newPublicReference(): string {
 export function newIdempotencyKey(): string {
   return globalThis.crypto.randomUUID();
 }
+
+// ---------------------------------------------------------------- 4-stage tracker (Part 1.3)
+
+/** Fixed customer-facing tracking stages (Part 1 requirement 3). */
+export const FOUR_STAGE_LABELS = [
+  "Payment Confirmed",
+  "Order Processing",
+  "Sending Data",
+  "Successfully Delivered",
+] as const;
+
+export type FourStageKey = "payment_confirmed" | "order_processing" | "sending_data" | "delivered";
+export type StageState = "done" | "active" | "todo" | "error" | "refunded";
+
+export interface FourStageTrackerView {
+  stages: Array<{ key: FourStageKey | "failed" | "refunded"; label: string; state: StageState }>;
+  /** Index of the active stage (0-3); -1 while awaiting payment. */
+  step: number;
+  terminal: boolean;
+  awaitingPayment: boolean;
+  failed: boolean;
+  refunded: boolean;
+}
+
+/**
+ * Map a real order state onto the 4-stage customer tracker. Every input is a
+ * real status from the database - no simulated progression. dispatchStatus
+ * uses the standard supplier vocabulary; MashUp orders normalize upstream
+ * statuses before calling (none | dispatch_pending | supplier_processing |
+ * completed | manual_review).
+ */
+export function fourStageTracker(paymentStatus: string, dispatchStatus: string): FourStageTrackerView {
+  const failed = dispatchStatus === "manual_review" || dispatchStatus === "supplier_failed";
+  const refunded = paymentStatus === "refunded" || paymentStatus === "refund_pending";
+  const paid = paymentStatus === "payment_verified";
+
+  let step = -1;
+  if (paid && !failed && !refunded) {
+    if (dispatchStatus === "completed") step = 3;
+    else if (dispatchStatus === "supplier_processing") step = 2;
+    else if (dispatchStatus === "dispatch_pending") step = 1;
+    else step = 0; // none - payment confirmed, dispatch not started
+  }
+
+  const keys: FourStageKey[] = ["payment_confirmed", "order_processing", "sending_data", "delivered"];
+  const stages = FOUR_STAGE_LABELS.map((label, i) => {
+    let state: StageState;
+    if (refunded) state = i === 0 ? "done" : "refunded";
+    else if (failed) state = i === 0 ? "done" : i >= 1 ? "error" : "todo";
+    else if (step < 0) state = "todo";
+    else state = i < step ? "done" : i === step ? (i === 3 ? "done" : "active") : "todo";
+    return { key: keys[i], label, state };
+  });
+
+  return {
+    stages,
+    step,
+    terminal: step === 3 || refunded || failed,
+    awaitingPayment: step < 0 && !refunded && !failed,
+    failed,
+    refunded,
+  };
+}

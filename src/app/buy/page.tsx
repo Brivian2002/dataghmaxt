@@ -6,7 +6,7 @@ import { StoreChrome } from "@/components/store-chrome";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { BuyFlow } from "@/components/buy-flow";
 import { BRAND } from "@/lib/brand";
-import { formatGHC } from "@/lib/money";
+import { formatGHCFrom } from "@/lib/money";
 
 export const metadata = { title: "Buy Data" };
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function BuyPage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-brand-fog">
               <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Live prices from {products.length} bundles</span>
-              {cheapest ? <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Offers from {formatGHC(cheapest)}</span> : null}
+              {cheapest ? <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Offers from {formatGHCFrom(cheapest)}</span> : null}
               <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Non-expiry data</span>
             </div>
           </div>

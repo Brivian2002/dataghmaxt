@@ -14,7 +14,7 @@ interface ProductLite {
   priceMinor: number;
 }
 
-const STEP_LABELS = ["Network", "Bundle", "Recipient", "Pay"];
+const STEP_LABELS = ["Network", "Bundle", "Details", "Pay"];
 
 const NETWORK_ORDER = ["MTN", "TELECEL", "AIRTELTIGO"];
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
@@ -41,8 +41,7 @@ export function BuyFlow({
   );
   const [sku, setSku] = useState(preSku);
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [resellerCode, setResellerCode] = useState(lockedResellerCode ?? viaUrl ?? "");
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
@@ -95,8 +94,8 @@ export function BuyFlow({
         body: JSON.stringify({
           quoteId: quote!.quoteId,
           phone,
-          email: email || undefined,
-          resellerCode: (lockedResellerCode ?? resellerCode) || undefined,
+          recipientName: name.trim() || undefined,
+          resellerCode: lockedResellerCode || viaUrl || undefined,
         }),
       });
       const data = await res.json();
@@ -131,7 +130,7 @@ export function BuyFlow({
                         : "bg-white border border-brand-line text-brand-muted"
                   }`}
                 >
-                  {state === "done" ? "✓" : n}
+                  {state === "done" ? "\u2713" : n}
                 </span>
                 <span className={`hidden text-xs font-bold sm:inline ${state === "todo" ? "text-brand-muted" : "text-brand-navy"}`}>{label}</span>
                 {n < STEP_LABELS.length ? <span className={`h-0.5 flex-1 rounded ${n < step ? "bg-brand-success" : "bg-brand-line"}`} /> : null}
@@ -168,63 +167,66 @@ export function BuyFlow({
                 <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
               </button>
             ))}
-            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">← Change network</button>
+            <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">Change network</button>
           </div>
         ) : null}
 
         {step === 3 ? (
           <div className="card max-w-lg p-6">
-            <p className="label">Recipient phone number</p>
-            <input
-              className="input"
-              placeholder="e.g. 024 123 4567"
-              inputMode="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
-            <p className="mt-2 text-xs text-brand-muted">
-              We normalise to +233 and compare a recognized line network with your selected bundle before quoting.
-            </p>
-            {network === "MTN" ? (
-              <div className="mt-3 rounded-xl border border-brand-line bg-brand-mist p-3">
-                <p className="text-xs text-brand-muted">For a new or unfamiliar MTN number, we recommend starting with a 1GB bundle to confirm the line delivers before placing larger orders.</p>
-              </div>
-            ) : null}
-            <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
-              <p className="text-sm font-bold text-brand-navy">First time buying for this number?</p>
-              <p className="mt-1 text-sm leading-relaxed text-brand-muted">
-                If you have not bought data for this recipient before, we recommend starting with 1GB to confirm the number and delivery. We do not check or display the recipient's purchase history.
-              </p>
+            <p className="section-eyebrow">Almost done - just two details</p>
+            <div className="mt-4">
+              <p className="label">Phone number to receive the data</p>
+              <input
+                className="input"
+                placeholder="e.g. 024 123 4567"
+                inputMode="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+              <p className="mt-1.5 text-xs text-brand-muted">The MTN, Telecel or AirtelTigo number that should get the bundle.</p>
+            </div>
+            <div className="mt-4">
+              <p className="label">Your name</p>
+              <input
+                className="input"
+                placeholder="e.g. Ama Mensah"
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <p className="mt-1.5 text-xs text-brand-muted">So we know who the order belongs to. No email or account needed.</p>
+            </div>
+
+            {/* First-timer guidance */}
+            <div className="mt-5 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
+              <p className="text-sm font-bold text-brand-navy">First time buying data here?</p>
+              <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-brand-muted">
+                <li>1. Check the number well - data cannot be reversed once delivered.</li>
+                <li>2. New or unfamiliar number? Start with the smallest 1GB bundle to confirm delivery first.</li>
+                <li>3. Pay by mobile money or card - delivery usually starts within minutes.</li>
+                <li>4. Save the tracking reference you get after payment and follow it on the Track Order page.</li>
+              </ul>
               {oneGbBundle && selected?.capacityGb !== 1 ? (
                 <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
                   Switch to 1GB ({formatGHC(oneGbBundle.priceMinor)})
                 </button>
               ) : null}
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="label">Email (optional)</p>
-                <input className="input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              {lockedResellerCode ? (
-                <div>
-                  <p className="label">Shopping via</p>
-                  <div className="flex h-[42px] items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4">
-                    <span className="truncate font-bold text-brand-navy">{lockedStoreName ?? "Reseller storefront"}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-brand-muted">Agent {lockedResellerCode} — attributed automatically.</p>
-                </div>
-              ) : (
-                <div>
-                  <p className="label">Reseller code (optional)</p>
-                  <input className="input" placeholder="e.g. BRIGHT10" value={resellerCode} onChange={(e) => setResellerCode(e.target.value)} />
-                </div>
-              )}
-            </div>
+
+            {lockedResellerCode ? (
+              <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-2 text-xs font-semibold text-brand-navy">
+                Shopping via {lockedStoreName ?? "reseller storefront"} - credited automatically.
+              </p>
+            ) : null}
+
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(2)} className="btn-outline">← Back</button>
-              <button onClick={validateAndQuote} disabled={busy || phone.length < 9} className="btn-gold flex-1">
-                {busy ? "Validating…" : "Continue to payment →"}
+              <button onClick={() => setStep(2)} className="btn-outline">Back</button>
+              <button
+                onClick={validateAndQuote}
+                disabled={busy || phone.length < 9 || name.trim().length < 2}
+                className="btn-gold flex-1"
+              >
+                {busy ? "Checking\u2026" : "Continue to payment"}
               </button>
             </div>
           </div>
@@ -236,6 +238,7 @@ export function BuyFlow({
             <div className="mt-4 space-y-3">
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
               <Row label="Recipient" value={phone} />
+              <Row label="Buyer" value={name.trim() || "-"} />
               <Row label="Validity" value="No expiry" />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">
@@ -243,9 +246,9 @@ export function BuyFlow({
               </div>
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(3)} className="btn-outline">← Back</button>
+              <button onClick={() => setStep(3)} className="btn-outline">Back</button>
               <button onClick={pay} disabled={busy} className="btn-gold flex-1">
-                {busy ? "Opening secure checkout…" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
+                {busy ? "Opening secure checkout\u2026" : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
@@ -265,9 +268,9 @@ export function BuyFlow({
             <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "—"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
-            <p>✓ Price locked by quote snapshot</p>
-            <p>✓ Per-store availability checked at dispatch</p>
-            <p>✓ {`Delivery usually 10 min – 24 h`}</p>
+            <p>\u2713 Price locked by quote snapshot</p>
+            <p>\u2713 Per-store availability checked at dispatch</p>
+            <p>\u2713 {`Delivery usually 10 min – 24 h`}</p>
           </div>
         </div>
       </aside>

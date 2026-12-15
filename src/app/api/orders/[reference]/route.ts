@@ -2,32 +2,85 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { err, ok, withPublic } from "@/lib/api";
 import { maskPhone } from "@/lib/phone";
-import { orderStage, stageProgress } from "@/lib/state";
+import { orderStage, stageProgress, fourStageTracker, type FourStageTrackerView } from "@/lib/state";
+import { mashupStage, mashupProgress, refreshMashupFromUpstream } from "@/lib/mashup";
 
-/** GET /api/orders/:reference - public order tracking with masked recipient. */
+/**
+ * GET /api/orders/:reference - public order tracking with masked recipient.
+ * Serves standard platform orders and MTN MashUp orders (DGH-M- references)
+ * with the shared 4-stage tracker view. Live upstream status is refreshed for
+ * in-flight MashUp dispatches so the timeline never invents a state.
+ */
 export const GET = withPublic<{ params: Promise<{ reference: string }> }>(async (_req: NextRequest, { params }) => {
   const { reference } = await params;
+  const ref = decodeURIComponent(reference);
+
   const order = await db.internalOrder.findUnique({
-    where: { publicReference: decodeURIComponent(reference) },
+    where: { publicReference: ref },
     include: { actualSupplier: { select: { displayName: true } } },
   });
-  if (!order) return err("Order not found", 404);
 
-  const stage = orderStage(order.paymentStatus, order.supplierStatus);
-  return ok({
-    reference: order.publicReference,
-    sku: order.sku,
-    network: order.network,
-    capacityGb: order.capacityGb,
-    amountMinor: order.sellingPriceMinor,
-    currency: order.currency,
-    recipient: maskPhone(order.recipient),
-    paymentStatus: order.paymentStatus,
-    supplierStatus: order.supplierStatus,
-    stage,
-    progress: stageProgress(stage),
-    supplierName: order.actualSupplier?.displayName ?? null,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-  });
+  if (order) {
+    const stage = orderStage(order.paymentStatus, order.supplierStatus);
+    const four: FourStageTrackerView = fourStageTracker(order.paymentStatus, order.supplierStatus);
+    return ok({
+      reference: order.publicReference,
+      sku: order.sku,
+      network: order.network,
+      capacityGb: order.capacityGb,
+      amountMinor: order.sellingPriceMinor,
+      currency: order.currency,
+      recipient: maskPhone(order.recipient),
+      paymentStatus: order.paymentStatus,
+      supplierStatus: order.supplierStatus,
+      stage,
+      progress: stageProgress(stage),
+      fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
+      supplierName: order.actualSupplier?.displayName ?? null,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      autoRefresh: !four.terminal,
+    });
+  }
+
+  const mashup = await db.mashupOrder.findUnique({ where: { publicReference: ref } });
+  if (mashup) {
+    if (mashup.upstreamRef) await refreshMashupFromUpstream(mashup.publicReference);
+    const fresh = await db.mashupOrder.findUnique({ where: { id: mashup.id } });
+    if (fresh) {
+      const stage = mashupStage(fresh.paymentStatus, fresh.upstreamStatus);
+      const progress = mashupProgress(stage);
+      const dispatch =
+        fresh.upstreamStatus === "completed"
+          ? "completed"
+          : fresh.upstreamStatus === "upstream_processing"
+            ? "supplier_processing"
+            : fresh.upstreamStatus === "manual_review" || fresh.upstreamStatus === "failed"
+              ? "manual_review"
+              : "dispatch_pending";
+      const four: FourStageTrackerView = fourStageTracker(fresh.paymentStatus, dispatch);
+      return ok({
+        reference: fresh.publicReference,
+        sku: `MTN-MASHUP-${fresh.dataMb}MB`,
+        network: "MTN",
+        capacityGb: Number((fresh.dataMb / 1024).toFixed(2)),
+        amountMinor: fresh.sellingPriceMinor,
+        currency: fresh.currency,
+        recipient: maskPhone(fresh.recipient),
+        paymentStatus: fresh.paymentStatus,
+        supplierStatus: fresh.upstreamStatus,
+        stage,
+        progress,
+        fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
+        supplierName: "DataGHmart",
+        bundleSummary: `${fresh.dataMb >= 1024 ? `${(fresh.dataMb / 1024).toFixed(2)} GB` : `${fresh.dataMb} MB`} data · ${fresh.onnetMinutes} MTN mins · ${fresh.offnetMinutes} other-network mins · ${fresh.sms} SMS · ${fresh.validityDays} days`,
+        upstreamNote: fresh.upstreamNote,
+        createdAt: fresh.createdAt,
+        updatedAt: fresh.updatedAt,
+        autoRefresh: !four.terminal,
+      });
+    }
+  }
+
+  return err("Order not found", 404);
 });

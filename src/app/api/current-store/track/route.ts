@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { maskPhone, normalizeGhanaPhone } from "@/lib/phone";
-import { orderStage, stageProgress } from "@/lib/state";
+import { orderStage, stageProgress, fourStageTracker, type FourStageTrackerView } from "@/lib/state";
+import { confirmMashupPayment, mashupStage, mashupProgress, refreshMashupFromUpstream } from "@/lib/mashup";
 
 const API_BASE = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
 const STORE_SLUG = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
@@ -37,6 +38,7 @@ function mapPlatformOrder(order: {
   updatedAt: Date;
 }) {
   const stage = orderStage(order.paymentStatus, order.supplierStatus);
+  const four: FourStageTrackerView = fourStageTracker(order.paymentStatus, order.supplierStatus);
   return {
     reference: order.publicReference,
     sku: order.sku,
@@ -49,10 +51,62 @@ function mapPlatformOrder(order: {
     supplierStatus: order.supplierStatus,
     stage,
     progress: stageProgress(stage),
+    fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
     supplierName: "DataGHmart",
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
     trackingSource: "dataghmart" as const,
+  };
+}
+
+/** Platform MTN MashUp order - same 4-stage tracker, mashup-specific fields. */
+function mapMashupOrder(order: {
+  publicReference: string;
+  dataMb: number;
+  onnetMinutes: number;
+  offnetMinutes: number;
+  sms: number;
+  validityDays: number;
+  sellingPriceMinor: number;
+  currency: string;
+  recipient: string;
+  recipientName: string | null;
+  paymentStatus: string;
+  upstreamStatus: string;
+  upstreamNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  const stage = mashupStage(order.paymentStatus, order.upstreamStatus);
+  const progress = mashupProgress(stage);
+  const dispatch =
+    order.upstreamStatus === "completed"
+      ? "completed"
+      : order.upstreamStatus === "upstream_processing"
+        ? "supplier_processing"
+        : order.upstreamStatus === "manual_review" || order.upstreamStatus === "failed"
+          ? "manual_review"
+          : "dispatch_pending";
+  const four: FourStageTrackerView = fourStageTracker(order.paymentStatus, dispatch);
+  return {
+    reference: order.publicReference,
+    sku: `MTN-MASHUP-${order.dataMb}MB`,
+    network: "MTN",
+    capacityGb: Number((order.dataMb / 1024).toFixed(2)),
+    amountMinor: order.sellingPriceMinor,
+    currency: order.currency,
+    recipient: maskedRecipient(order.recipient),
+    paymentStatus: order.paymentStatus,
+    supplierStatus: order.upstreamStatus,
+    stage,
+    progress,
+    fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
+    supplierName: "DataGHmart",
+    bundleSummary: `${order.dataMb >= 1024 ? `${(order.dataMb / 1024).toFixed(2)} GB` : `${order.dataMb} MB`} data · ${order.onnetMinutes} MTN mins · ${order.offnetMinutes} other-network mins · ${order.sms} SMS · ${order.validityDays} days`,
+    upstreamNote: order.upstreamNote,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    trackingSource: "mashup" as const,
   };
 }
 
@@ -71,6 +125,9 @@ function mapStoreOrder(order: Record<string, unknown>) {
   const tracking = String(order.tracking ?? order.deliveryStatus ?? "");
   const createdAt = String(order.createdAt ?? order.created_at ?? order.date ?? new Date().toISOString());
   const updatedAt = String(order.updatedAt ?? order.updated_at ?? order.lastUpdated ?? createdAt);
+  const mappedStatus = /refund/i.test(status) ? "refunded" : /paid|success|complete|delivered/i.test(status) ? "paid" : "awaiting_payment";
+  const mappedDispatch = /deliver|complete|success/i.test(`${status} ${tracking}`) ? "completed" : /refund|cancel|fail/i.test(status) ? "manual_review" : "supplier_processing";
+  const four: FourStageTrackerView = fourStageTracker(mappedStatus, mappedDispatch);
   return {
     reference,
     sku: `${network}-${capacityGb}GB`,
@@ -78,14 +135,49 @@ function mapStoreOrder(order: Record<string, unknown>) {
     capacityGb: Number.isFinite(capacityGb) ? capacityGb : 0,
     amountMinor: amountMinor(order),
     recipient: String(order.phoneNumber ?? order.recipient ?? order.recipientPhone ?? "Not provided"),
-    paymentStatus: /refund/i.test(status) ? "refunded" : /paid|success|complete|delivered/i.test(status) ? "paid" : "awaiting_payment",
+    paymentStatus: mappedStatus,
     supplierStatus: status,
     stage: stageFor(status, tracking),
+    progress: stageProgress(stageFor(status, tracking)),
+    fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
     supplierName: "DataGHmart",
     createdAt,
     updatedAt,
     trackingSource: "current_store" as const,
   };
+}
+
+/**
+ * Server-side verification of a pending MashUp payment. The tracking page
+ * triggers this so a customer returning from Paystack sees the real gateway
+ * status even before the webhook arrives. Idempotent + rate-limited by
+ * updatedAt (>= 12s since last update) to avoid hammering the gateway.
+ */
+async function maybeVerifyPendingMashup(reference: string): Promise<void> {
+  const order = await db.mashupOrder.findUnique({ where: { publicReference: reference } });
+  if (!order || order.paymentStatus !== "awaiting_payment") return;
+  if (Date.now() - order.updatedAt.getTime() < 12_000) return;
+  const secret = process.env.PAYSTACK_SECRET_KEY ?? "";
+  if (!secret) return;
+  try {
+    const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+      signal: AbortSignal.timeout(12000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; amount?: number; currency?: string } };
+    const d = body.data ?? {};
+    if (d.status === "success") {
+      await confirmMashupPayment(reference, {
+        amountMinor: typeof d.amount === "number" ? d.amount : null,
+        currency: typeof d.currency === "string" ? d.currency : null,
+        source: "track_page_verify",
+      });
+    } else if (d.status === "failed") {
+      await db.mashupOrder.update({ where: { id: order.id }, data: { paymentStatus: "payment_failed" } });
+    }
+  } catch {
+    // Gateway unreachable - the webhook path or the next refresh will confirm.
+  }
 }
 
 export async function POST(request: Request) {
@@ -110,9 +202,24 @@ export async function POST(request: Request) {
       where: { OR: orFilters },
       orderBy: { createdAt: "desc" },
     });
-    if (platformOrder) return NextResponse.json(mapPlatformOrder(platformOrder));
+    if (platformOrder) {
+      return NextResponse.json({ ...mapPlatformOrder(platformOrder), autoRefresh: true });
+    }
 
-    // 2) Orders placed on the underlying customer store - live lookup.
+    // 2) MTN MashUp orders (DGH-M-... or recipient phone). A pending payment
+    //    is verified server-side with the real Paystack API before mapping.
+    const mashupOrder = await db.mashupOrder.findFirst({
+      where: { OR: orFilters },
+      orderBy: { createdAt: "desc" },
+    });
+    if (mashupOrder) {
+      if (mashupOrder.paymentStatus === "awaiting_payment") await maybeVerifyPendingMashup(mashupOrder.publicReference);
+      if (mashupOrder.upstreamRef) await refreshMashupFromUpstream(mashupOrder.publicReference);
+      const fresh = await db.mashupOrder.findUnique({ where: { id: mashupOrder.id } });
+      if (fresh) return NextResponse.json({ ...mapMashupOrder(fresh), autoRefresh: true });
+    }
+
+    // 3) Orders placed on the underlying customer store - live lookup.
     const searchField = /^\+?\d{9,15}$/.test(query.replace(/[\s-]/g, "")) ? "phoneNumber" : /^(TXN|TRX|PAY|DGH)/i.test(query) ? "reference" : "transactionId";
     const payload = { storeSlug: STORE_SLUG, [searchField]: query, page: 1, limit: 20 };
     const response = await fetch(`${API_BASE}/momo-purchase/track`, {
@@ -130,7 +237,7 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
-    return NextResponse.json(mapStoreOrder(orders[0]));
+    return NextResponse.json({ ...mapStoreOrder(orders[0]), autoRefresh: true });
   } catch {
     return NextResponse.json({ error: "Live tracking is temporarily unavailable. Please try again shortly." }, { status: 502 });
   }

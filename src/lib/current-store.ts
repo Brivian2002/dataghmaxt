@@ -81,8 +81,8 @@ async function syncedMashupFallback(): Promise<MashupPackage[]> {
       orderBy: { dataMb: "asc" },
     });
     return rows.map((r) => ({
-      // Older synced rows may still carry upstream cedi symbols -
-      // always render plain GHC text instead.
+      // Older synced rows may still carry upstream cedi symbols (e.g.
+      // "MTN MashUp \u20b510") - always render plain GHC text instead.
       title: cleanCediText(r.title),
       priceMinor: r.priceMinor,
       dataMb: r.dataMb,

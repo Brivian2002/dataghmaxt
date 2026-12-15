@@ -158,7 +158,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </>
         ) : null}
         <button className="btn-gold w-full py-3" disabled={busy}>
-          {busy ? "Please wait\u2026" : mode === "login" ? "Sign in" : accountType === "reseller" ? "Create my store \u2192" : "Create account"}
+          {busy ? <span>{"Please wait\u2026"}</span> : mode === "login" ? "Sign in" : accountType === "reseller" ? <span>{"Create my store \u2192"}</span> : "Create account"}
         </button>
       </form>
 

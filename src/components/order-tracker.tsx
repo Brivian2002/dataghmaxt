@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatGHC } from "@/lib/money";
 
+interface FourStageApi {
+  current: number;
+  stages: Array<{ key: string; label: string; state: "done" | "active" | "todo" | "error" | "refunded" }>;
+  terminal: boolean;
+  awaitingPayment: boolean;
+}
+
 interface OrderView {
   reference: string;
   sku: string;
@@ -17,7 +24,10 @@ interface OrderView {
   supplierName: string | null;
   createdAt: string;
   updatedAt: string;
-  trackingSource?: "current_store";
+  trackingSource?: "current_store" | "mashup";
+  fourStage?: FourStageApi;
+  bundleSummary?: string;
+  autoRefresh?: boolean;
 }
 
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
@@ -63,7 +73,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   }
 
   useEffect(() => {
-    if (TERMINAL.includes(order.stage)) return;
+    if (TERMINAL.includes(order.stage) || order.fourStage?.terminal) return;
     const timer = setInterval(async () => {
       try {
         const res = order.trackingSource === "current_store"
@@ -110,6 +120,51 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
           </span>
         </div>
 
+        {/* 4-stage tracker (Part 1.3): Payment Confirmed -> Order Processing -> Sending Data -> Successfully Delivered */}
+        {order.fourStage ? (
+          <ol className="mt-8 space-y-0">
+            {order.fourStage.stages.map((s, i, arr) => {
+              const done = s.state === "done";
+              const current = s.state === "active";
+              const errored = s.state === "error";
+              const refundedStage = s.state === "refunded";
+              return (
+                <li key={s.key} className="relative flex gap-4 pb-8 last:pb-0">
+                  {i < arr.length - 1 ? (
+                    <span className={`absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 ${done || (errored && i === 0) ? "bg-brand-success" : "bg-brand-line"}`} />
+                  ) : null}
+                  <span
+                    className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${
+                      errored
+                        ? "bg-brand-danger text-white"
+                        : refundedStage
+                          ? "bg-brand-line text-brand-muted"
+                          : done
+                            ? "bg-brand-success text-white"
+                            : current
+                              ? "bg-gradient-to-br from-brand-yellow to-brand-gold text-white shadow-pop"
+                              : "bg-white border-2 border-brand-line text-brand-muted"
+                    }`}
+                  >
+                    {errored ? "!" : done ? "\u2713" : i + 1}
+                  </span>
+                  <div className="pt-1">
+                    <p className={`text-sm font-bold ${done || current ? "text-brand-navy" : "text-brand-muted"}`}>{s.label}</p>
+                    <p className="text-xs text-brand-muted">
+                      {i === 0
+                        ? "Confirmed server-side with the payment gateway"
+                        : i === 1
+                          ? "Order queued with our supplier store"
+                          : i === 2
+                            ? "Data bundle being sent to the recipient"
+                            : "Bundle received by the recipient"}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
         <ol className="mt-8 space-y-0">
           {steps.map((s, i) => {
             const done = !failed && !refunded && activeIdx >= i && (i !== 1 || activeIdx > 1 || order.paymentStatus !== "awaiting_payment");
@@ -131,7 +186,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
                           : "bg-white border-2 border-brand-line text-brand-muted"
                   }`}
                 >
-                  {errored ? "!" : done ? "✓" : i + 1}
+                  {errored ? "!" : done ? "\u2713" : i + 1}
                 </span>
                 <div className="pt-1">
                   <p className={`text-sm font-bold ${done || current ? "text-brand-navy" : "text-brand-muted"}`}>{s.label}</p>
@@ -141,6 +196,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             );
           })}
         </ol>
+        )}
 
         {failed ? (
           <div className="mt-4 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -158,13 +214,13 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
-          {order.paymentStatus === "awaiting_payment" && order.trackingSource !== "current_store" ? (
+          {order.paymentStatus === "awaiting_payment" && order.trackingSource !== "current_store" && order.trackingSource !== "mashup" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
               {resuming ? "Opening Paystack…" : "Resume payment"}
             </button>
           ) : null}
         </div>
-        {!TERMINAL.includes(order.stage) ? (
+        {!TERMINAL.includes(order.stage) && !order.fourStage?.terminal ? (
           <p className="mt-4 text-xs text-brand-muted">{refreshNote ?? "This page refreshes itself every few seconds."}</p>
         ) : null}
       </div>
@@ -173,7 +229,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         <div className="card p-5">
           <p className="text-sm font-extrabold text-brand-navy">Bundle details</p>
           <div className="mt-3 space-y-2 text-sm">
-            <Row label="Bundle" value={`${NETWORK_NAMES[order.network] ?? order.network} ${order.capacityGb}GB`} />
+            <Row label="Bundle" value={order.bundleSummary ?? `${NETWORK_NAMES[order.network] ?? order.network} ${order.capacityGb}GB`} />
             <Row label="Amount" value={formatGHC(order.amountMinor)} strong />
             <Row label="Recipient" value={order.recipient} />
             <Row label="Placed" value={new Date(order.createdAt).toLocaleString("en-GB")} />

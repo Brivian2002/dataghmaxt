@@ -1,0 +1,36 @@
+/// MTN MashUp orders purchased through the platform's own Paystack hosted
+/// checkout and dispatched via the DataMart Developer API
+/// (POST /api/developer/mashup/purchase with comboCost + unique ref).
+/// paymentStatus mirrors InternalOrder's payment lifecycle; upstreamStatus
+/// tracks the documented upstream order lifecycle (pending | waiting |
+/// processing | completed | failed | refunded | cancelled).
+model MashupOrder {
+  id                String   @id @default(cuid())
+  publicReference   String   @unique // DGH-M-XXXXXX (also the Paystack reference)
+  customerPhone     String? // normalized buyer contact (+233...), same as recipient for guests
+  recipient         String // normalized recipient phone (+233...) - MTN numbers only
+  recipientName     String?
+  comboCost         Int // package identifier from the mashup catalogue (developer API input)
+  dataMb            Int
+  onnetMinutes      Int      @default(0)
+  offnetMinutes     Int      @default(0)
+  sms               Int      @default(0)
+  validityDays      Int      @default(30)
+  sellingPriceMinor Int // customer price in pesewas captured at checkout time
+  currency          String   @default("GHS")
+  // created | awaiting_payment | payment_pending | payment_verified |
+  // payment_failed | abandoned | refund_pending | refunded
+  paymentStatus     String   @default("awaiting_payment")
+  // none | dispatch_pending | upstream_processing | completed |
+  // manual_review | failed
+  upstreamStatus    String   @default("none")
+  upstreamRef       String? // orderId/reference returned by mashup/purchase
+  upstreamNote      String? // last real upstream message (audit + support)
+  resellerId        String? // storefront attribution when bought via a reseller store
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([recipient])
+  @@index([paymentStatus, upstreamStatus])
+  @@index([createdAt])
+}

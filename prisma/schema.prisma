@@ -46,7 +46,7 @@ model Reseller {
   id               String   @id @default(cuid())
   userId           String   @unique
   user             User     @relation(fields: [userId], references: [id])
-  status           String   @default("active")
+  status           String   @default("active") // active | pending | suspended
   code             String   @unique // referral code (checkout attribution)
   username         String   @unique // public storefront slug: dataghmart.com/username
   storeName        String?  // public storefront display name
@@ -56,6 +56,7 @@ model Reseller {
   pricingProfileId String?
   createdAt        DateTime @default(now())
   earnings         ResellerEarningsLedger[]
+  prices           ResellerPrice[]
 }
 
 // ---------------------------------------------------------------- suppliers
@@ -463,4 +464,22 @@ model MashupOrder {
   @@index([recipient])
   @@index([paymentStatus, upstreamStatus])
   @@index([createdAt])
+}
+
+/// Per-reseller storefront pricing (profit engine, Part 2): the reseller's
+/// storefront price for a SKU; the difference over the base catalogue price is
+/// their margin (base price + profit = storefront price). SKUs without a row
+/// sell at the base catalogue price. Reseller commission is calculated by the
+/// platform on the selling price on order completion (see markOrderCompleted).
+model ResellerPrice {
+  id                String   @id @default(cuid())
+  resellerId        String
+  reseller          Reseller @relation(fields: [resellerId], references: [id])
+  sku               String // MTN-1GB
+  sellingPriceMinor Int // storefront price in pesewas (>= base price)
+  updatedBy         String?
+  updatedAt         DateTime @updatedAt
+
+  @@unique([resellerId, sku])
+  @@index([resellerId])
 }

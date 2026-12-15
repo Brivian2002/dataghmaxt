@@ -93,39 +93,6 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Live flyer strip */}
-        <section className="mx-auto max-w-6xl px-4 pt-10">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="card flex items-center gap-4 p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-goldHover">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" /></svg>
-              </span>
-              <div>
-                <p className="text-xl font-extrabold text-brand-navy">{products.length || "Live"} bundles</p>
-                <p className="text-xs font-semibold text-brand-muted">Across MTN, Telecel and AirtelTigo</p>
-              </div>
-            </div>
-            <div className="card flex items-center gap-4 p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-goldHover">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              </span>
-              <div>
-                <p className="text-xl font-extrabold text-brand-navy">{cheapest ? formatGHCFrom(cheapest) : "Check live prices"}</p>
-                <p className="text-xs font-semibold text-brand-muted">Cheapest live offer right now</p>
-              </div>
-            </div>
-            <div className="card flex items-center gap-4 p-5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gold/15 text-brand-goldHover">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4v5h5M20 20v-5h-5" /><path d="M4 9a8 8 0 0114-3.5L20 9M20 15a8 8 0 01-14 3.5L4 15" /></svg>
-              </span>
-              <div>
-                <p className="text-xl font-extrabold text-brand-navy">Every page load</p>
-                <p className="text-xs font-semibold text-brand-muted">Prices refresh from our supplier stores</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* Promo strip */}
         <section className="mt-10 border-y border-brand-gold/30 bg-brand-goldLight/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -180,7 +147,7 @@ export default async function HomePage() {
         {/* Bundles */}
         <section className="bg-white py-14">
           <div className="mx-auto max-w-6xl px-4">
-            <SectionHead eyebrow="Data bundles available" title="Live gig-price flyer" sub="Bundle sizes and prices below refresh from our supplier stores — never a stale static list. Checkout rechecks the selected price before payment." center />
+            <SectionHead eyebrow="Data bundles available" title="Data Bundles" sub="Pick a network tab and choose the bundle that suits you. Checkout rechecks the selected price before payment." center />
             {bundles.length === 0 && !mashupPackages.length ? (
               <p className="mt-10 text-center text-sm text-brand-muted">
                 Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { cleanCediText } from "@/lib/money";
 
 const DEFAULT_PUBLIC_API_BASE = "https://api.datamartgh.shop/api/v1";
 const DEFAULT_STORE_SLUG = "brivian-ltd";
@@ -80,7 +81,9 @@ async function syncedMashupFallback(): Promise<MashupPackage[]> {
       orderBy: { dataMb: "asc" },
     });
     return rows.map((r) => ({
-      title: r.title,
+      // Older synced rows may still carry upstream cedi symbols -
+      // always render plain GHC text instead.
+      title: cleanCediText(r.title),
       priceMinor: r.priceMinor,
       dataMb: r.dataMb,
       onnetMinutes: r.onnetMinutes,
@@ -105,7 +108,9 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
     const dataMb = Number(row.mb);
     if (row.isActive === false || !Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) return [];
     return [{
-      title: `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`,
+      title: cleanCediText(
+        `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`
+      ),
       priceMinor: Math.round(price * 100),
       dataMb,
       onnetMinutes: Number(row.onnetMins ?? 0),
@@ -115,6 +120,62 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
     }];
   });
   return parsed.length ? parsed : syncedMashupFallback();
+}
+
+/** Normalized upstream store identity, secured for future updates (section 8). */
+export interface StoreProfile {
+  storeSlug: string;
+  storeName: string;
+  description: string | null;
+  logoUrl: string | null;
+  whatsapp: string | null;
+  rating: number | null;
+  expressEnabled: boolean;
+  lastSyncedAt: string;
+  source: "synced-profile" | "live-feed";
+}
+
+/**
+ * Store identity for future features (branding, support widgets,
+ * notifications). Reads the row secured by every build sync first; if it is
+ * missing, one live request to the products feed fills the gap.
+ */
+export async function fetchStoreProfile(): Promise<StoreProfile | null> {
+  const { slug } = settings();
+  try {
+    const row = await db.storeProfile.findUnique({ where: { storeSlug: slug } });
+    if (row) {
+      return {
+        storeSlug: row.storeSlug,
+        storeName: row.storeName,
+        description: row.description,
+        logoUrl: row.logoUrl,
+        whatsapp: row.whatsapp,
+        rating: row.rating,
+        expressEnabled: row.expressEnabled,
+        lastSyncedAt: row.lastSyncedAt.toISOString(),
+        source: "synced-profile",
+      };
+    }
+  } catch (e) {
+    console.error("[current-store] store profile lookup failed:", e instanceof Error ? e.message : e);
+  }
+
+  const { base } = settings();
+  const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/products`);
+  const store = dataObject(body)?.store as Record<string, unknown> | undefined;
+  if (!store) return null;
+  return {
+    storeSlug: slug,
+    storeName: String(store.name ?? "DataGHmart"),
+    description: store.description ? String(store.description) : null,
+    logoUrl: store.logo ? String(store.logo) : null,
+    whatsapp: store.whatsapp ? String(store.whatsapp).replace(/[^0-9+]/g, "") : null,
+    rating: Number.isFinite(Number(store.rating)) ? Number(store.rating) : null,
+    expressEnabled: store.expressEnabled === true,
+    lastSyncedAt: new Date().toISOString(),
+    source: "live-feed",
+  };
 }
 
 export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[] | null> {

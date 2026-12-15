@@ -63,17 +63,18 @@ export default async function BuyPage() {
                   priceMinor: p.priceMinor,
                   originalPriceMinor: p.originalPriceMinor,
                 }))}
+                mashupPackages={mashupPackages}
               />
             </Suspense>
           </div>
         </section>
 
-        {/* Full flyer */}
+        {/* Full price list */}
         <section className="bg-white py-12">
           <div className="mx-auto max-w-6xl px-4">
-            <h2 className="section-title text-center">Full live price flyer</h2>
+            <h2 className="section-title text-center">Full price list</h2>
             <p className="mx-auto mt-3 max-w-xl text-center text-sm text-brand-muted">
-              Compare every bundle across networks - prices refresh from our supplier stores on every load.
+              Compare every bundle across networks, including MTN MashUp combos.
             </p>
             <div className="mt-8">
               {bundles.length === 0 && !mashupPackages.length ? (
@@ -85,24 +86,24 @@ export default async function BuyPage() {
           </div>
         </section>
 
-        {/* WhatsApp order path */}
+        {/* Need a hand? */}
         <section className="mx-auto max-w-6xl px-4 py-10">
           <div className="dark-panel flex flex-wrap items-center justify-between gap-4 p-7">
             <div>
-              <p className="section-eyebrow text-brand-goldLight">Prefer to order on WhatsApp?</p>
-              <h2 className="mt-1.5 text-2xl font-extrabold text-white">We can place the order for you</h2>
+              <p className="section-eyebrow text-brand-goldLight">Need a hand?</p>
+              <h2 className="mt-1.5 text-2xl font-extrabold text-white">Our team is one message away</h2>
               <p className="mt-2 max-w-lg text-sm leading-relaxed text-brand-fog">
-                Message our team on WhatsApp ({BRAND.whatsapp}) with the bundle and recipient number. MashUp packages are also available on request.
+                Questions about a bundle, a MashUp combo or a delivery? Reach support on WhatsApp ({BRAND.whatsapp}) — every purchase and its live tracking happen right here on the site.
               </p>
             </div>
             <a
-              href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I want to buy a data bundle.")}`}
+              href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I have a question about a bundle.")}`}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-gold"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.2L2 22l4.9-1.6A9.9 9.9 0 1 0 12.04 2Zm5.8 14.2c-.3.8-1.5 1.5-2.1 1.5-.6.1-1.3.1-2-.1a17 17 0 0 1-3.6-1.6 13.6 13.6 0 0 1-4-4.3c-.4-.7-.9-1.6-.9-2.5s.5-1.7.9-2c.3-.3.6-.4.9-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.4-.1.7a10.6 10.6 0 0 0 4.7 4.1c.3.1.5.1.7-.1l1.2-1.4c.2-.3.4-.3.7-.2l2.1 1c.3.2.5.3.6.4.1.3.1.9-.2 1.6Z" /></svg>
-              Chat on WhatsApp
+              Contact support
             </a>
           </div>
         </section>

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { NetworkDot } from "@/components/ui";
-import { BRAND } from "@/lib/brand";
 import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { MashupPackage } from "@/lib/current-store";
 
@@ -113,12 +112,12 @@ export function BundleTabs({ bundles, mashupPackages = [] }: { bundles: BundleIt
             <span className="chip bg-brand-goldLight text-brand-navy">MTN MashUp</span>
             <h2 id="mashup-title" className="mt-4 text-2xl font-extrabold text-brand-navy">MTN MashUp packages</h2>
             <p className="mt-3 text-sm leading-relaxed text-brand-muted">
-              Live MashUp prices below. Order a package on WhatsApp and our team completes it for you, or buy a standard data bundle instantly on the Buy page.
+              Live MashUp prices below. Pick a package to buy it online with secure hosted checkout - MTN numbers only.
             </p>
             {mashupPackages.length ? (
               <div className="nice-scroll mt-5 grid max-h-[42vh] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
                 {mashupPackages.map((offer) => (
-                  <div key={`${offer.title}-${offer.priceMinor}`} className="rounded-2xl border border-brand-line bg-brand-mist p-4">
+                  <div key={`${offer.title}-${offer.priceMinor}`} className="flex flex-col rounded-2xl border border-brand-line bg-brand-mist p-4">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-extrabold text-brand-navy">{offer.title}</p>
                       <span className="shrink-0 text-sm font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</span>
@@ -126,22 +125,21 @@ export function BundleTabs({ bundles, mashupPackages = [] }: { bundles: BundleIt
                     <p className="mt-2 text-xs leading-relaxed text-brand-muted">
                       {offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} data · {offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other-network mins · {offer.sms} SMS · {offer.validityDays} days
                     </p>
+                    <Link
+                      href={`/buy?mashup=${offer.dataMb}`}
+                      className="btn-gold btn-sm mt-3 w-full"
+                      onClick={() => setShowMashup(false)}
+                    >
+                      Buy this package
+                    </Link>
                   </div>
                 ))}
               </div>
             ) : (
               <p className="mt-5 rounded-xl bg-brand-mist p-4 text-sm text-brand-muted">MashUp prices are temporarily unavailable. Standard bundles on the Buy page are still available.</p>
             )}
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <a
-                className="btn-gold flex-1"
-                href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I want to order an MTN MashUp package.")}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Order on WhatsApp
-              </a>
-              <Link className="btn-outline flex-1" href="/buy" onClick={() => setShowMashup(false)}>Buy a standard bundle</Link>
+            <div className="mt-6">
+              <Link className="btn-outline w-full" href="/buy" onClick={() => setShowMashup(false)}>Buy a standard bundle instead</Link>
             </div>
           </section>
         </div>

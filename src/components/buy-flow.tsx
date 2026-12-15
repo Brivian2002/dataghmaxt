@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatGHC } from "@/lib/money";
 import { NetworkDot } from "@/components/ui";
+import type { MashupPackage } from "@/lib/current-store";
 
 interface ProductLite {
   sku: string;
@@ -21,10 +22,13 @@ const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", 
 
 export function BuyFlow({
   products,
+  mashupPackages = [],
   lockedResellerCode,
   lockedStoreName,
 }: {
   products: ProductLite[];
+  /** Live MTN MashUp offers from the DataMart feed (synced fallback included). */
+  mashupPackages?: MashupPackage[];
   /** Storefront attribution: set on /<username> storefronts, hidden from the customer. */
   lockedResellerCode?: string;
   lockedStoreName?: string;
@@ -33,13 +37,17 @@ export function BuyFlow({
   const params = useSearchParams();
   const preSku = params.get("sku") ?? "";
   const preNetwork = params.get("network") ?? "";
+  const preMashupMb = Number(params.get("mashup") ?? "");
   const viaUrl = params.get("via") ?? "";
 
-  const [step, setStep] = useState(preSku ? 3 : preNetwork ? 2 : 1);
+  const preMashup = Number.isFinite(preMashupMb) && preMashupMb > 0 ? mashupPackages.find((p) => p.dataMb === preMashupMb) ?? null : null;
+
+  const [step, setStep] = useState(preMashup ? 3 : preSku ? 3 : preNetwork ? 2 : 1);
   const [network, setNetwork] = useState(
-    preSku ? products.find((p) => p.sku === preSku)?.network ?? "MTN" : preNetwork || "MTN"
+    preMashup ? "MTN" : preSku ? products.find((p) => p.sku === preSku)?.network ?? "MTN" : preNetwork || "MTN"
   );
   const [sku, setSku] = useState(preSku);
+  const [mashup, setMashup] = useState<MashupPackage | null>(preMashup);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,12 +61,22 @@ export function BuyFlow({
   function pickNetwork(n: string) {
     setNetwork(n);
     setSku("");
+    setMashup(null);
     setQuote(null);
     setStep(2);
   }
 
+  function pickMashup(offer: MashupPackage) {
+    setMashup(offer);
+    setSku("");
+    setQuote(null);
+    setNetwork("MTN");
+    setStep(3);
+  }
+
   function pickBundle(s: string) {
     setSku(s);
+    setMashup(null);
     setQuote(null);
     setStep(3);
   }
@@ -67,6 +85,11 @@ export function BuyFlow({
     setError(null);
     setBusy(true);
     try {
+      // MashUp flow: no platform quote - the summary uses the live offer price.
+      if (mashup) {
+        setStep(4);
+        return;
+      }
       const res = await fetch("/api/checkout/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -88,6 +111,27 @@ export function BuyFlow({
     setError(null);
     setBusy(true);
     try {
+      if (mashup) {
+        // MTN MashUp: platform Paystack hosted checkout, dispatch via the
+        // developer API after payment confirmation. No WhatsApp ordering.
+        const resM = await fetch("/api/checkout/mashup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dataMb: mashup.dataMb,
+            phone,
+            recipientName: name.trim() || undefined,
+            resellerCode: lockedResellerCode || viaUrl || undefined,
+          }),
+        });
+        const dataM = await resM.json();
+        if (!resM.ok) {
+          setError(dataM.error ?? "MashUp checkout could not be created");
+          return;
+        }
+        window.location.href = dataM.checkoutUrl;
+        return;
+      }
       const res = await fetch("/api/checkout/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -167,12 +211,44 @@ export function BuyFlow({
                 <span className="chip mt-2 bg-brand-success/15 text-emerald-700">No Expiry</span>
               </button>
             ))}
+            {network === "MTN" && mashupPackages.length ? (
+              <>
+                <div className="col-span-full mt-2 flex items-center gap-2">
+                  <span className="chip bg-brand-gold/15 text-brand-goldHover">MTN MashUp</span>
+                  <span className="text-xs font-semibold text-brand-muted">Data + MTN minutes + SMS combos</span>
+                </div>
+                {mashupPackages.map((offer) => (
+                  <button key={`mashup-${offer.dataMb}`} onClick={() => pickMashup(offer)} className="card border-brand-gold/40 p-5 text-left transition-transform hover:-translate-y-0.5 hover:border-brand-gold">
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-extrabold text-brand-navy">{offer.title}</span>
+                      <span className="chip bg-brand-gold/15 text-brand-goldHover">MashUp</span>
+                    </div>
+                    <p className="mt-2 text-lg font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-brand-muted">
+                      {offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} · {offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other mins · {offer.sms} SMS
+                    </p>
+                  </button>
+                ))}
+              </>
+            ) : null}
             <button onClick={() => setStep(1)} className="btn-outline col-span-full sm:col-span-1">Change network</button>
           </div>
         ) : null}
 
         {step === 3 ? (
           <div className="card max-w-lg p-6">
+            {mashup ? (
+              <div className="mb-5 rounded-2xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-extrabold text-brand-navy">{mashup.title}</p>
+                  <span className="chip bg-brand-gold/15 text-brand-goldHover">MTN MashUp</span>
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-brand-muted">
+                  {mashup.dataMb >= 1024 ? `${(mashup.dataMb / 1024).toFixed(2)} GB` : `${mashup.dataMb} MB`} data · {mashup.onnetMinutes} MTN mins · {mashup.offnetMinutes} other-network mins · {mashup.sms} SMS · valid {mashup.validityDays} days
+                </p>
+                <p className="mt-1.5 text-xs text-brand-muted">MTN numbers only - MashUp combos do not work on Telecel or AirtelTigo lines.</p>
+              </div>
+            ) : null}
             <p className="section-eyebrow">Almost done - just two details</p>
             <div className="mt-4">
               <p className="label">Phone number to receive the data</p>
@@ -183,7 +259,7 @@ export function BuyFlow({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
-              <p className="mt-1.5 text-xs text-brand-muted">The MTN, Telecel or AirtelTigo number that should get the bundle.</p>
+              <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p>
             </div>
             <div className="mt-4">
               <p className="label">Your name</p>
@@ -206,7 +282,7 @@ export function BuyFlow({
                 <li>3. Pay by mobile money or card - delivery usually starts within minutes.</li>
                 <li>4. Save the tracking reference you get after payment and follow it on the Track Order page.</li>
               </ul>
-              {oneGbBundle && selected?.capacityGb !== 1 ? (
+              {oneGbBundle && selected?.capacityGb !== 1 && !mashup ? (
                 <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
                   Switch to 1GB ({formatGHC(oneGbBundle.priceMinor)})
                 </button>
@@ -229,6 +305,32 @@ export function BuyFlow({
                 {busy ? <CheckingLabel /> : "Continue to payment"}
               </button>
             </div>
+          </div>
+        ) : null}
+
+        {step === 4 && mashup ? (
+          <div className="card max-w-lg p-6">
+            <p className="section-eyebrow">Order summary</p>
+            <div className="mt-4 space-y-3">
+              <Row label="Package" value={mashup.title} />
+              <Row label="Contents" value={`${mashup.dataMb >= 1024 ? `${(mashup.dataMb / 1024).toFixed(2)} GB` : `${mashup.dataMb} MB`} · ${mashup.onnetMinutes} MTN mins · ${mashup.offnetMinutes} other mins · ${mashup.sms} SMS`} />
+              <Row label="Recipient" value={phone} />
+              <Row label="Buyer" value={name.trim() || "-"} />
+              <Row label="Validity" value={`${mashup.validityDays} days`} />
+              <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
+              <div className="border-t border-brand-line pt-3">
+                <Row label="Total" value={formatGHC(mashup.priceMinor)} strong />
+              </div>
+            </div>
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => setStep(3)} className="btn-outline">Back</button>
+              <button onClick={pay} disabled={busy} className="btn-gold flex-1">
+                {busy ? <OpeningLabel /> : `Pay ${formatGHC(mashup.priceMinor)}`}
+              </button>
+            </div>
+            <p className="mt-4 text-xs text-brand-muted">
+              Payment happens on a secure hosted checkout page — card or mobile money — and the combo is dispatched through our supplier the moment payment is confirmed. Track it live with the reference you get.
+            </p>
           </div>
         ) : null}
 
@@ -264,8 +366,8 @@ export function BuyFlow({
           <p className="text-sm font-extrabold text-brand-navy">Your selection</p>
           <div className="mt-3 space-y-2 text-sm">
             <Row label="Network" value={NETWORK_NAMES[network] ?? "—"} />
-            <Row label="Bundle" value={selected ? `${selected.capacityGb}GB` : "—"} />
-            <Row label="Price" value={selected ? formatGHC(selected.priceMinor) : "—"} strong />
+            <Row label="Bundle" value={mashup ? mashup.title : selected ? `${selected.capacityGb}GB` : "—"} />
+            <Row label="Price" value={mashup ? formatGHC(mashup.priceMinor) : selected ? formatGHC(selected.priceMinor) : "—"} strong />
           </div>
           <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-xs text-brand-muted">
             <SummaryNote text="Price locked by quote snapshot" />

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { getCurrentStoreProduct } from "@/lib/current-store";
+import { env } from "@/lib/env";
 
 /**
  * POST /api/checkout/create
@@ -38,8 +39,10 @@ export const POST = withPublic(async (req: NextRequest) => {
 
   const meta = supplier.meta ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string }) : {};
   if (meta.checkoutProvider !== "current_store") return err("Checkout is not configured", 503, "checkout_unavailable");
-  const base = (meta.publicApiBase ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
-  const storeSlug = meta.storeSlug ?? "brivian-ltd";
+  // Store-configured overrides win; otherwise the two shared pull env variables
+  // (DATAMART_PUBLIC_API_BASE_URL / DATAMART_PUBLIC_STORE_SLUG) drive the handoff.
+  const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
+  const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
   const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
   try {
     const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {

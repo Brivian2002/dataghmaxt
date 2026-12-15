@@ -9,6 +9,7 @@ const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/buy", label: "Buy Data" },
   { href: "/track", label: "Track Order" },
+  { href: "/resellers", label: "Resellers" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ];
@@ -65,7 +66,7 @@ export function SiteFooter() {
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Quick links</p>
           <ul className="mt-4 space-y-2 text-sm text-brand-fog">
-            {NAV_LINKS.slice(1, 4).map((l) => (
+            {NAV_LINKS.slice(1, 5).map((l) => (
               <li key={l.href}><Link href={l.href} className="hover:text-white">{l.label}</Link></li>
             ))}
             <li><Link href="/login" className="hover:text-white">Sign in</Link></li>

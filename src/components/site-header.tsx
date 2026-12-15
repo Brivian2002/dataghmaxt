@@ -9,6 +9,7 @@ const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/buy", label: "Buy Data" },
   { href: "/track", label: "Track Order" },
+  { href: "/resellers", label: "Resellers" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ];
@@ -92,7 +93,7 @@ export function SiteHeaderClient() {
               </Link>
             ))}
             <Link href="/login" className="rounded-lg px-3 py-3 text-sm font-semibold text-brand-navy hover:bg-brand-gold/10">Sign in</Link>
-            <Link href="/register" className="mt-1 rounded-lg px-3 py-3 text-sm font-semibold text-brand-navy hover:bg-brand-gold/10">Become a reseller</Link>
+            <Link href="/register?type=reseller" className="mt-1 rounded-lg px-3 py-3 text-sm font-semibold text-brand-navy hover:bg-brand-gold/10">Become a reseller</Link>
           </nav>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/ui";
@@ -23,6 +23,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [storeName, setStoreName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Deep-link support: /register?type=reseller (used by the Resellers page)
+  // preselects the reseller signup tab before the customer types anything.
+  useEffect(() => {
+    if (mode === "register" && new URLSearchParams(window.location.search).get("type") === "reseller") {
+      setAccountType("reseller");
+    }
+  }, [mode]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -150,7 +158,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </>
         ) : null}
         <button className="btn-gold w-full py-3" disabled={busy}>
-          {busy ? "Please wait…" : mode === "login" ? "Sign in" : accountType === "reseller" ? "Create my store →" : "Create account"}
+          {busy ? "Please wait\u2026" : mode === "login" ? "Sign in" : accountType === "reseller" ? "Create my store \u2192" : "Create account"}
         </button>
       </form>
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BRAND } from "@/lib/brand";
-import { formatGHC } from "@/lib/money";
+import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { MashupPackage } from "@/lib/current-store";
 
 /**
@@ -32,7 +32,7 @@ export function MashupCard({
           <div>
             <p className="font-extrabold text-brand-navy">MTN MashUp packages</p>
             <p className="mt-1 max-w-md text-sm leading-relaxed text-brand-muted">
-              Voice minutes, data and SMS combined in one bundle {packages.length ? `— ${packages.length} live offers from ${formatGHC(Math.min(...packages.map((p) => p.priceMinor)))}` : "— live prices load with this page"}. Ordered through {storeName} and completed by the DataGHmart team.
+              Voice minutes, data and SMS combined in one bundle {packages.length ? `— ${packages.length} live offers from ${formatGHCFrom(Math.min(...packages.map((p) => p.priceMinor)))}` : "— live prices load with this page"}. Ordered through {storeName} and completed by the DataGHmart team.
             </p>
           </div>
         </div>

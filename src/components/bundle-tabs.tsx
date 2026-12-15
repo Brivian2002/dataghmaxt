@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { NetworkDot } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
-import { formatGHC } from "@/lib/money";
+import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { MashupPackage } from "@/lib/current-store";
 
 export interface BundleItem {
@@ -70,7 +70,7 @@ export function BundleTabs({ bundles, mashupPackages = [] }: { bundles: BundleIt
       <p className="mt-4 text-center text-sm text-brand-muted">
         {visible.length ? (
           <>
-            {visible.length} bundles available · from <span className="font-bold text-brand-goldHover">{formatGHC(cheapest)}</span>
+            {visible.length} bundles available · from <span className="font-bold text-brand-goldHover">{formatGHCFrom(cheapest)}</span>
           </>
         ) : (
           "Network bundles are temporarily unavailable. Please try again shortly."

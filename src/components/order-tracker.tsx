@@ -24,6 +24,7 @@ interface OrderView {
   supplierName: string | null;
   createdAt: string;
   updatedAt: string;
+  estimatedArrivalAt?: string | null;
   trackingSource?: "current_store" | "mashup";
   fourStage?: FourStageApi;
   bundleSummary?: string;
@@ -98,6 +99,9 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   const activeIdx = timelineSteps(order.stage);
   const failed = ["manual_review", "supplier_failed"].includes(order.supplierStatus);
   const refunded = ["refunded", "refund_pending"].includes(order.paymentStatus);
+  const etaLabel = order.estimatedArrivalAt
+    ? new Date(order.estimatedArrivalAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })
+    : null;
   const steps = [
     { label: "Order created", hint: "Bundle reserved at quoted price" },
     { label: "Payment", hint: "Awaiting secure card payment" },
@@ -236,7 +240,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             {order.supplierName ? <Row label="Fulfilled by" value={order.supplierName} /> : null}
           </div>
           <div className="mt-4 rounded-xl bg-brand-cloud px-4 py-3 text-xs text-brand-muted">
-            Deliveries usually land in 10 minutes – 24 hours. Keep this reference for support.
+            {etaLabel ? <>Estimated arrival: <strong className="text-brand-navy">{etaLabel}</strong>. This estimate updates with the live order status.</> : "Delivered. Keep this reference for support."}
           </div>
         </div>
       </aside>

@@ -36,7 +36,7 @@ export function StorefrontNotices({
         <span className="chip bg-brand-goldLight text-brand-navy">Price update</span>
         <h2 id="price-update-title" className="mt-4 text-2xl font-extrabold text-brand-navy">A quick note before you buy</h2>
         <p className="mt-3 text-sm leading-relaxed text-brand-muted">
-          Bundle prices and availability are loaded from the current CheapData customer shop. {promoCount > 0
+          Bundle prices and availability are loaded from Dataghmaxt&apos;s live catalogue. {promoCount > 0
             ? "Promotional prices are shown when the live shop supplies them; offers can change or end at any time."
             : "Prices can change as the live store is updated."} The final amount is checked again before payment.
         </p>

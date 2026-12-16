@@ -53,18 +53,19 @@ function asRows(body: unknown): StoreTxnRow[] {
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
-    const reference = [r.transactionId, r.transaction_id, r.reference, r.orderReference, r.order_reference, r._id, r.id]
+    const reference = [r.transactionId, r.transaction_id, r.reference, r.orderReference, r.order_reference, r.orderId, r.order_id, r._id, r.id]
       .map((v) => (v == null ? "" : String(v)))
       .find((v) => v.length > 0);
     if (!reference) continue;
-    const amountRaw = Number(r.amount ?? r.totalAmount ?? r.total_amount ?? r.price ?? NaN);
+    const amountKey = Object.keys(r).find((key) => /amount|price|total/i.test(key)) ?? "amount";
+    const amountRaw = Number(r[amountKey] ?? r.amount ?? r.totalAmount ?? r.total_amount ?? r.price ?? NaN);
     // Amounts arrive in cedis on store feeds; pesewas when the field name says so.
     const amountMinor = Number.isFinite(amountRaw) && amountRaw > 0 ? Math.round(amountRaw * (/minor|pesewa/i.test(Object.keys(r).join()) ? 1 : 100)) : null;
     rows.push({
       reference,
       amountMinor,
-      status: String(r.status ?? r.transactionStatus ?? r.orderStatus ?? "").toLowerCase(),
-      createdAt: r.createdAt ? String(r.createdAt) : null,
+      status: String(r.status ?? r.transactionStatus ?? r.paymentStatus ?? r.orderStatus ?? r.state ?? "").toLowerCase(),
+      createdAt: r.createdAt || r.created_at || r.date ? String(r.createdAt ?? r.created_at ?? r.date) : null,
       raw: r,
     });
   }
@@ -84,13 +85,59 @@ export async function fetchStoreTransactions(page = 1, limit = 50): Promise<{ ro
         if (!res.ok) continue; // try the next credential/base pair
         const body = (await res.json().catch(() => null)) as unknown;
         const rows = asRows(body);
-        if (rows.length) return { rows, source: base };
+        return { rows, source: base };
       } catch {
         // network failure - try next candidate
       }
     }
   }
   return null;
+}
+
+async function findStoreTransaction(references: string[], maxPages = 5): Promise<StoreTxnRow | null> {
+  const wanted = new Set(references.map((value) => value.trim().toLowerCase()).filter(Boolean));
+  for (let page = 1; page <= maxPages; page += 1) {
+    const result = await fetchStoreTransactions(page, 100);
+    if (!result) return null;
+    const match = result.rows.find((row) => wanted.has(row.reference.trim().toLowerCase()));
+    if (match) return match;
+    if (result.rows.length < 100) return null;
+  }
+  return null;
+}
+
+async function confirmStorePayment(intent: {
+  id: string;
+  internalOrderId: string;
+  amountMinor: number;
+  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string };
+}): Promise<{ verified: boolean; credited: boolean }> {
+  const updated = await db.paymentIntent.updateMany({
+    where: { id: intent.id, status: { not: "payment_verified" } },
+    data: { status: "payment_verified", verifiedAt: new Date() },
+  });
+  if (updated.count === 0) return { verified: false, credited: false };
+
+  await db.internalOrder.update({
+    where: { id: intent.internalOrderId },
+    data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, supplierStatus: SUPPLIER_STATUS.COMPLETED },
+  });
+
+  const saleReference = `store-sale:${intent.order.publicReference}`;
+  const existingSale = await db.platformLedgerEntry.findFirst({ where: { entryType: "sale", reference: saleReference } });
+  if (!existingSale) await db.platformLedgerEntry.create({ data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: "GHS", reference: saleReference } });
+
+  if (!intent.order.resellerId) return { verified: true, credited: false };
+  const product = await db.product.findUnique({ where: { sku: intent.order.sku }, select: { sellingPriceMinor: true } });
+  const { creditResellerForSale } = await import("@/lib/profit");
+  const credit = await creditResellerForSale({
+    resellerId: intent.order.resellerId,
+    reference: intent.order.publicReference,
+    sellingPriceMinor: intent.order.sellingPriceMinor,
+    basePriceMinor: product?.sellingPriceMinor ?? null,
+    orderId: intent.order.id,
+  });
+  return { verified: true, credited: credit.credited };
 }
 
 export interface StoreSyncResult {
@@ -125,11 +172,9 @@ export async function syncStoreTransactions(maxIntents = 100): Promise<StoreSync
     return result;
   }
   result.ok = true;
-  const byRef = new Map(page1.rows.map((r) => [r.reference, r]));
-
   for (const intent of intents) {
     result.checked += 1;
-    const txn = byRef.get(intent.providerReference);
+    const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
     if (!txn) continue;
     const success = ["success", "completed", "paid", "delivered"].includes(txn.status);
     if (!success) continue;
@@ -142,22 +187,9 @@ export async function syncStoreTransactions(maxIntents = 100): Promise<StoreSync
       });
       continue;
     }
-    await db.paymentIntent.update({ where: { id: intent.id }, data: { status: "payment_verified", verifiedAt: new Date() } });
-    await db.internalOrder.update({
-      where: { id: intent.internalOrderId },
-      data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, supplierStatus: SUPPLIER_STATUS.COMPLETED },
-    });
-    result.verified += 1;
-    if (intent.order?.resellerId) {
-      const { creditResellerForSale } = await import("@/lib/profit");
-      const credit = await creditResellerForSale({
-        resellerId: intent.order.resellerId,
-        reference: intent.order.publicReference,
-        sellingPriceMinor: intent.order.sellingPriceMinor,
-        orderId: intent.order.id,
-      });
-      if (credit.credited) result.credited += 1;
-    }
+    const confirmation = await confirmStorePayment(intent);
+    if (confirmation.verified) result.verified += 1;
+    if (confirmation.credited) result.credited += 1;
     await writeAudit({
       action: "store_txn.verified",
       entityType: "internal_order",
@@ -202,24 +234,11 @@ export async function verifySinglePayment(providerReference: string): Promise<St
 
   const page1 = await fetchStoreTransactions(1, 100);
   if (page1) {
-    const txn = page1.rows.find((r) => r.reference === intent.providerReference);
+    const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
     if (txn && ["success", "completed", "paid", "delivered"].includes(txn.status)) {
       if (txn.amountMinor == null || txn.amountMinor === intent.amountMinor) {
-        await db.paymentIntent.update({ where: { id: intent.id }, data: { status: "payment_verified", verifiedAt: new Date() } });
-        await db.internalOrder.update({
-          where: { id: intent.internalOrderId },
-          data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, supplierStatus: SUPPLIER_STATUS.COMPLETED },
-        });
-        if (intent.order?.resellerId) {
-          const { creditResellerForSale } = await import("@/lib/profit");
-          await creditResellerForSale({
-            resellerId: intent.order.resellerId,
-            reference: intent.order.publicReference,
-            sellingPriceMinor: intent.order.sellingPriceMinor,
-            orderId: intent.order.id,
-          });
-        }
-        return { ok: true, checked: 1, verified: 1, credited: intent.order?.resellerId ? 1 : 0, detail: "Verified against the store transaction list" };
+        const confirmation = await confirmStorePayment(intent);
+        return { ok: true, checked: 1, verified: confirmation.verified ? 1 : 0, credited: confirmation.credited ? 1 : 0, detail: "Verified against the authenticated store transaction list" };
       }
       return { ok: false, checked: 1, verified: 0, credited: 0, detail: `Amount mismatch (expected ${intent.amountMinor}, store shows ${txn.amountMinor}) - held for review` };
     }

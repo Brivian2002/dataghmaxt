@@ -29,12 +29,18 @@ export async function creditResellerForSale(input: {
   resellerId: string;
   reference: string;
   sellingPriceMinor: number;
+  basePriceMinor?: number | null;
   orderId?: string | null;
 }): Promise<CreditResult> {
   const reseller = await db.reseller.findUnique({ where: { id: input.resellerId } });
   if (!reseller) return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "reseller not found" };
 
-  const credit = Math.round((input.sellingPriceMinor * reseller.commissionBp) / 10000);
+  // A reseller's visible markup is the clearest source of truth for storefront
+  // sales. If the sale was made at the platform/base price, retain the configured
+  // commission so default-priced referrals still earn money.
+  const margin = input.basePriceMinor != null ? Math.max(0, input.sellingPriceMinor - input.basePriceMinor) : 0;
+  const commission = Math.round((input.sellingPriceMinor * reseller.commissionBp) / 10000);
+  const credit = margin > 0 ? margin : commission;
   const empty: CreditResult = { credited: false, resellerCreditMinor: credit, parentCreditMinor: 0, parentResellerId: reseller.parentResellerId ?? null, detail: "nothing to credit" };
   if (credit <= 0) return empty;
 

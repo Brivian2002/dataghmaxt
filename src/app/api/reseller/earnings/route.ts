@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { err, ok, withAuth } from "@/lib/api";
 import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
+import { resellerAvailableBalanceMinor } from "@/lib/profit";
 
 /** GET /api/reseller/earnings - platform-calculated commission ledger (section 9.4). */
 export const GET = withAuth(async (_req, { user }) => {
@@ -14,15 +15,16 @@ export const GET = withAuth(async (_req, { user }) => {
     include: { reseller: { select: { commissionBp: true } } },
   });
 
-  const totals = await db.resellerEarningsLedger.aggregate({
-    where: { resellerId: reseller.id },
-    _sum: { creditMinor: true },
-  });
+  const [totals, availableMinor] = await Promise.all([
+    db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true, debitMinor: true } }),
+    resellerAvailableBalanceMinor(reseller.id),
+  ]);
 
   return ok({
     commissionBp: reseller.commissionBp,
     totalMinor: totals._sum.creditMinor ?? 0,
-    availableMinor: entries.filter((e) => e.status === "available").reduce((a, e) => a + e.creditMinor, 0),
+    withdrawnMinor: totals._sum.debitMinor ?? 0,
+    availableMinor,
     pendingMinor: entries.filter((e) => e.status === "pending").reduce((a, e) => a + e.creditMinor, 0),
     entries: entries.map((e) => ({
       id: e.id,

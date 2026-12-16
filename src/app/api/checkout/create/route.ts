@@ -89,11 +89,15 @@ export const POST = withPublic(async (req: NextRequest) => {
         customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
         customerName: body.recipientName ?? "DataGHmart customer",
         quantity: 1,
+        callback_url: `${env.baseUrl}/orders/${encodeURIComponent(publicReference)}`,
+        return_url: `${env.baseUrl}/orders/${encodeURIComponent(publicReference)}`,
       }),
       signal: AbortSignal.timeout(15000),
     });
-    const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string; data?: { authorizationUrl?: string; transactionId?: string } };
-    if (!response.ok || result.status !== "success" || !result.data?.authorizationUrl) {
+    const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string; data?: { authorizationUrl?: string; authorization_url?: string; checkoutUrl?: string; transactionId?: string; reference?: string } };
+    const checkoutUrl = result.data?.authorizationUrl ?? result.data?.authorization_url ?? result.data?.checkoutUrl;
+    const storeReference = result.data?.transactionId ?? result.data?.reference ?? publicReference;
+    if (!response.ok || result.status !== "success" || !checkoutUrl) {
       return err(result.message ?? "Could not reach the existing DataGHmart checkout", 502, "checkout_unavailable");
     }
 
@@ -116,16 +120,16 @@ export const POST = withPublic(async (req: NextRequest) => {
       data: {
         internalOrderId: order.id,
         provider: "datamart_store",
-        providerReference: result.data.transactionId ?? publicReference,
+        providerReference: storeReference,
         amountMinor: quote.sellingPriceMinor,
         currency: "GHS",
         status: "payment_pending",
-        checkoutUrl: result.data.authorizationUrl,
+        checkoutUrl,
       },
     });
     await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
     return ok(
-      { reference: publicReference, storeReference: result.data.transactionId ?? null, checkoutUrl: result.data.authorizationUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor },
+      { reference: publicReference, storeReference, checkoutUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor },
       201
     );
   } catch (e) {

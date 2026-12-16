@@ -55,6 +55,7 @@ function mapPlatformOrder(order: {
     supplierName: "DataGHmart",
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
+    estimatedArrivalAt: stage === "completed" ? null : new Date(order.createdAt.getTime() + 24 * 60 * 60 * 1000),
     trackingSource: "dataghmart" as const,
   };
 }
@@ -125,6 +126,7 @@ function mapStoreOrder(order: Record<string, unknown>) {
   const tracking = String(order.tracking ?? order.deliveryStatus ?? "");
   const createdAt = String(order.createdAt ?? order.created_at ?? order.date ?? new Date().toISOString());
   const updatedAt = String(order.updatedAt ?? order.updated_at ?? order.lastUpdated ?? createdAt);
+  const providerEta = order.estimatedDeliveryAt ?? order.estimated_delivery_at ?? order.eta ?? order.deliveryEta;
   const mappedStatus = /refund/i.test(status) ? "refunded" : /paid|success|complete|delivered/i.test(status) ? "paid" : "awaiting_payment";
   const mappedDispatch = /deliver|complete|success/i.test(`${status} ${tracking}`) ? "completed" : /refund|cancel|fail/i.test(status) ? "manual_review" : "supplier_processing";
   const four: FourStageTrackerView = fourStageTracker(mappedStatus, mappedDispatch);
@@ -143,6 +145,7 @@ function mapStoreOrder(order: Record<string, unknown>) {
     supplierName: "DataGHmart",
     createdAt,
     updatedAt,
+    estimatedArrivalAt: providerEta ? String(providerEta) : mappedDispatch === "completed" ? null : new Date(new Date(createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString(),
     trackingSource: "current_store" as const,
   };
 }

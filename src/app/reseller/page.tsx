@@ -5,6 +5,7 @@ import { StatCard, PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHC } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { StoreLinkCard } from "@/components/store-link-card";
+import { resellerAvailableBalanceMinor } from "@/lib/profit";
 
 export const dynamic = "force-dynamic";
 
@@ -21,14 +22,15 @@ export default async function ResellerOverview() {
   const reseller = await db.reseller.findUnique({ where: { userId: user!.id } });
   if (!reseller) return null;
 
-  const [customers, orders, earningsAgg] = await Promise.all([
+  const [customers, orders, earningsAgg, availableMinor] = await Promise.all([
     db.customer.count({ where: { resellerId: reseller.id } }),
     db.internalOrder.findMany({
       where: { resellerId: reseller.id },
       orderBy: { createdAt: "desc" },
       include: { customer: { select: { normalizedPhone: true } } },
     }),
-    db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true } }),
+    db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true, debitMinor: true } }),
+    resellerAvailableBalanceMinor(reseller.id),
   ]);
   const completed = orders.filter((o) => o.supplierStatus === "completed");
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -40,7 +42,7 @@ export default async function ResellerOverview() {
         <StatCard label="My customers" value={String(customers)} hint="Linked by agent code" icon={ICONS.users} />
         <StatCard label="Orders" value={String(orders.length)} hint={`${completed.length} completed`} icon={ICONS.bag} />
         <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} />
-        <StatCard label="Total earnings" value={formatGHC(earningsAgg._sum.creditMinor ?? 0)} hint="Platform-calculated commission" icon={ICONS.coin} />
+            <StatCard label="Total earnings" value={formatGHC(earningsAgg._sum.creditMinor ?? 0)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
       </div>
 
       {/* Balance card */}
@@ -52,7 +54,7 @@ export default async function ResellerOverview() {
             </span>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-navy/70">Available balance</p>
-              <p className="text-3xl font-extrabold">{formatGHC(earningsAgg._sum.creditMinor ?? 0)}</p>
+              <p className="text-3xl font-extrabold">{formatGHC(availableMinor)}</p>
             </div>
           </div>
           <div className="flex gap-3">
@@ -66,6 +68,7 @@ export default async function ResellerOverview() {
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs font-bold text-brand-navy/80">
           <span>Commission rate: {(reseller.commissionBp / 100).toFixed(1)}%</span>
           <span>{completed.length} completed orders</span>
+          <span>Withdrawn: {formatGHC(earningsAgg._sum.debitMinor ?? 0)}</span>
           <span>{orders.length - completed.length} in progress</span>
         </div>
       </section>

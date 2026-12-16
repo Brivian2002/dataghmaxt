@@ -92,6 +92,10 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   };
   for (const row of rows) row.priceMinor = priceFor(row.network, row.capacityGb);
 
+  if (body.confirm && rows.some((row) => row.priceMinor == null)) {
+    return err("Live DataMart pricing is unavailable for one or more rows. Preview again when all rows show a price before dispatching.", 409, "bulk_pricing_unavailable");
+  }
+
   if (!body.confirm) {
     // Best-effort bulk number pre-check (non-charging; 100 numbers max).
     let verifyNote: string | null = null;

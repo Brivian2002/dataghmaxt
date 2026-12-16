@@ -5,9 +5,10 @@ import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 
 export default async function AdminOverview() {
-  const [customers, orders, saleSum, ledgerSum, suppliers, recentOrders] = await Promise.all([
+  const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders] = await Promise.all([
     db.customer.count(),
     db.internalOrder.count(),
+    db.internalOrder.count({ where: { paymentStatus: "payment_verified" } }),
     db.platformLedgerEntry.aggregate({ where: { entryType: "sale" }, _sum: { amountMinor: true } }),
     db.platformLedgerEntry.aggregate({ _sum: { amountMinor: true } }),
     db.supplier.findMany({ orderBy: { createdAt: "asc" } }),
@@ -35,16 +36,16 @@ export default async function AdminOverview() {
     <div className="space-y-8">
       <section className="dark-panel flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="section-eyebrow text-brand-goldLight">Existing DataMart control panel</p>
-          <h2 className="mt-2 text-xl font-extrabold text-white">Manage the original store and its API settings</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-fog">Open the current DataMart dashboard for the store settings and API-key management you already use. Credentials remain in Vercel’s server-side environment.</p>
+          <p className="section-eyebrow text-brand-goldLight">Dataghmaxt control panel</p>
+          <h2 className="mt-2 text-xl font-extrabold text-white">Manage stores, resellers, payments, and API-backed fulfilment</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-fog">Use the internal controls to review reseller accounts, reconcile payments, manage catalogue and routing, and process withdrawals. Credentials remain in Vercel’s server-side environment.</p>
         </div>
-        <a href="https://www.datamartgh.shop/store/developer" target="_blank" rel="noopener noreferrer" className="btn-gold shrink-0">Open existing dashboard →</a>
+        <Link href="/admin/resellers" className="btn-gold shrink-0">View reseller accounts →</Link>
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} hint="All identified recipients" />
-        <StatCard label="Confirmed orders" value={String(orders)} hint="All created orders" />
+        <StatCard label="Confirmed orders" value={String(confirmedOrders)} hint={`${orders} total created`} />
         <StatCard label="Gross sales" value={formatGHS(saleSum._sum.amountMinor ?? 0)} accent />
         <StatCard label="Platform profit" value={formatGHS(ledgerSum._sum.amountMinor ?? 0)} hint="Sales − costs − fees − commissions" />
         <StatCard label="Pending dispatch" value={String(pending)} />

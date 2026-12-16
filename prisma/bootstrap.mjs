@@ -14,9 +14,11 @@
  * sync (build step + Admin > Suppliers > Sync), wallet balances via live
  * wallet sync, orders via real customer purchases. Safe to re-run (upserts).
  */
-import { PrismaClient } from "@prisma/client";
+import prismaClient from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
 import { resolveDatabaseUrl } from "./db-url.mjs";
+
+const { PrismaClient } = prismaClient;
 
 // Accept an explicit DATABASE_URL or the Vercel Prisma Postgres integration
 // variables (DATABASE_URL_POOLED / POSTGRES_URL / PRISMA_DATABASE_URL).

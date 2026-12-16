@@ -13,6 +13,7 @@ import { writeAudit } from "@/lib/audit";
  *  - reject         : release the held funds back to the agent.
  *  - autopay        : dispatch the payout through the documented DataMart
  *                     withdrawal API (HMAC-signed) from the platform wallet.
+ *  - refresh        : reconcile an async DataMart payout before marking it paid.
  */
 export const GET = withAuth(async () => {
   const [requests, summary] = await Promise.all([
@@ -32,7 +33,7 @@ export const GET = withAuth(async () => {
 }, ["super_admin", "admin"]);
 
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
-  const body = await readJson<{ id?: string; action?: "approve" | "mark_paid" | "reject" | "autopay"; note?: string; payoutReference?: string }>(req);
+  const body = await readJson<{ id?: string; action?: "approve" | "mark_paid" | "reject" | "autopay" | "refresh"; note?: string; payoutReference?: string }>(req);
   const id = body.id ?? "";
   const request = await db.withdrawalRequest.findUnique({ where: { id }, include: { reseller: true } });
   if (!request) return err("Withdrawal request not found", 404);
@@ -109,6 +110,26 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     });
     await writeAudit({ actorId: user.id, action: "withdrawal.autopay", entityType: "withdrawal_request", entityId: id, newValue: { payoutReference: data?.reference ?? null } });
     return ok({ request: updated, detail: `DataMart payout ${data?.status ?? "processing"} (${data?.reference ?? "no reference"})` });
+  }
+
+  if (body.action === "refresh") {
+    if (request.status !== "approved" || !request.payoutReference) return err("Only an approved DataMart payout with a provider reference can be refreshed", 409, "not_refreshable");
+    const { withdrawalStatus } = await import("@/lib/datamart");
+    const result = await withdrawalStatus(request.payoutReference);
+    if (!result.ok) return err(result.message ?? "Could not refresh DataMart payout status", 502, "status_refresh_failed");
+    const raw = (result.data ?? {}) as Record<string, unknown>;
+    const nested = raw.withdrawal && typeof raw.withdrawal === "object" ? raw.withdrawal as Record<string, unknown> : raw;
+    const status = String(nested.status ?? raw.status ?? "processing").toLowerCase();
+    if (["failed", "rejected", "cancelled", "canceled"].includes(status)) {
+      await db.resellerEarningsLedger.deleteMany({ where: { resellerId: request.resellerId, reference: `withdrawal:${request.id}` } });
+      const updated = await db.withdrawalRequest.update({ where: { id }, data: { status: "rejected", adminNote: `DataMart payout ${status}; debit reversed`, reviewedAt: new Date(), reviewedBy: user.id } });
+      return ok({ request: updated, detail: `DataMart reports ${status}; funds returned to the reseller balance` });
+    }
+    if (["completed", "paid", "success", "successful"].includes(status)) {
+      const updated = await db.withdrawalRequest.update({ where: { id }, data: { status: "paid", adminNote: body.note?.trim() || "Paid via DataMart withdrawal API", reviewedAt: new Date(), reviewedBy: user.id } });
+      return ok({ request: updated, detail: "DataMart confirms the payout is paid" });
+    }
+    return ok({ request, detail: `DataMart payout remains ${status}` });
   }
 
   return err("Unknown action", 422, "bad_action");

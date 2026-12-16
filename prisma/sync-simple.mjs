@@ -5,8 +5,10 @@
  * This deliberately never reads or writes FULL credentials, orders, payments,
  * customer passwords, or raw credential values to the database.
  */
-import { PrismaClient } from "@prisma/client";
+import prismaClient from "@prisma/client";
 import { resolveDatabaseUrl } from "./db-url.mjs";
+
+const { PrismaClient } = prismaClient;
 
 // A file: URL (local SQLite dev workflow) passes through unchanged.
 const rawDbUrl = (process.env.DATABASE_URL ?? "").trim();

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { StatCard, Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
+import { resellerAvailableBalanceMinor } from "@/lib/profit";
 
 export const metadata = { title: "Earnings" };
 
@@ -16,8 +17,9 @@ export default async function ResellerEarningsPage() {
     orderBy: { createdAt: "desc" },
     take: 100,
   });
-  const total = entries.reduce((a, e) => a + e.creditMinor, 0);
-  const available = entries.filter((e) => e.status === "available").reduce((a, e) => a + e.creditMinor, 0);
+  const totals = await db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true, debitMinor: true } });
+  const total = totals._sum.creditMinor ?? 0;
+  const available = await resellerAvailableBalanceMinor(reseller.id);
   const pending = entries.filter((e) => e.status === "pending").reduce((a, e) => a + e.creditMinor, 0);
 
   return (
@@ -55,8 +57,7 @@ export default async function ResellerEarningsPage() {
       </div>
 
       <p className="text-xs text-slate-400">
-        Commission rate: {(reseller.commissionBp / 100).toFixed(1)}% of the retail price on every completed order.
-        Withdrawals are a future, separately-designed facility — earnings remain platform-managed for now (section 15.1).
+        Storefront profit is calculated from the difference between your published price and the base catalogue price; base-priced referrals use the configured {(reseller.commissionBp / 100).toFixed(1)}% commission.
       </p>
     </div>
   );

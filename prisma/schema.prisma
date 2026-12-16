@@ -68,6 +68,7 @@ model Reseller {
   earnings         ResellerEarningsLedger[]
   prices           ResellerPrice[]
   withdrawals      WithdrawalRequest[]
+  adminPayouts      AdminPayout[]
 }
 
 // ---------------------------------------------------------------- suppliers
@@ -231,6 +232,10 @@ model InternalOrder {
   homeSupplier     Supplier? @relation("HomeSupplier", fields: [homeSupplierId], references: [id])
   actualSupplierId String?
   actualSupplier   Supplier? @relation("ActualSupplier", fields: [actualSupplierId], references: [id])
+  adminDeletedAt   DateTime?
+  adminDeletedBy   String?
+  adminDeleteReason String?
+  @@index([adminDeletedAt, createdAt])
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -518,6 +523,31 @@ model WithdrawalRequest {
 
   @@index([resellerId])
   @@index([status, createdAt])
+}
+
+/// Admin-initiated payouts are kept separate from reseller-submitted requests.
+/// kind: platform | reseller; method: manual | datamart.
+model AdminPayout {
+  id               String    @id @default(cuid())
+  kind             String
+  method           String
+  resellerId       String?
+  reseller         Reseller? @relation(fields: [resellerId], references: [id])
+  amountMinor      Int
+  momoNetwork      String
+  recipientPhone   String
+  recipientName    String?
+  status           String    @default("pending") // pending | processing | paid | failed | rejected | review
+  adminNote        String?
+  payoutReference  String?
+  createdByUserId  String
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([kind, status, createdAt])
+  @@index([resellerId, createdAt])
 }
 
 /// WAEC/BECE result checker card purchased through the documented

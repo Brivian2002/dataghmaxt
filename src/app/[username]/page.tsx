@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { loadResellerPrices, applyResellerPrice } from "@/lib/storefront-pricing";
-import { SiteFooter } from "@/components/storefront";
+import { ResellerSiteFooter } from "@/components/storefront";
 import { BuyFlow } from "@/components/buy-flow";
 
 /**
@@ -192,7 +192,14 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
         </section>
       </main>
 
-      <SiteFooter />
+      <ResellerSiteFooter
+        storeName={storeName}
+        username={store.username}
+        logoUrl={store.storeLogoUrl}
+        tagline={store.storeTagline}
+        whatsapp={store.storeWhatsApp}
+        supportPhone={store.storeSupportPhone}
+      />
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { verifySinglePayment } from "@/lib/store-transactions";
  */
 export const POST = withAuth(async (req: NextRequest) => {
   const body = await readJson<{ providerReference?: string }>(req);
-  const ref = (body.providerReference ?? "").trim();
+  const ref = typeof body.providerReference === "string" ? body.providerReference.trim() : "";
   if (!ref) return err("A provider reference is required", 422, "reference_required");
   const result = await verifySinglePayment(ref);
   return ok(result, result.ok ? 200 : 422);

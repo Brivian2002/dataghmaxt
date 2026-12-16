@@ -98,3 +98,61 @@ export function SiteFooter() {
     </footer>
   );
 }
+
+/** White-label footer for public reseller stores; never substitutes platform contacts. */
+export function ResellerSiteFooter({
+  storeName,
+  username,
+  logoUrl,
+  tagline,
+  whatsapp,
+  supportPhone,
+}: {
+  storeName: string;
+  username: string;
+  logoUrl: string | null;
+  tagline: string | null;
+  whatsapp: string | null;
+  supportPhone: string | null;
+}) {
+  const whatsappDigits = (whatsapp ?? "").replace(/\D/g, "");
+  const phone = (supportPhone ?? "").trim();
+  const initials = storeName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("") || "S";
+
+  return (
+    <footer className="mt-16 bg-brand-navy text-white">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3">
+        <div>
+          <Link href={`/${username}`} className="flex items-center gap-3" aria-label={`${storeName} home`}>
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- reseller-controlled logo URL
+              <img src={logoUrl} alt={`${storeName} logo`} className="h-10 w-10 rounded-xl bg-white object-cover" />
+            ) : (
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-gold font-black text-brand-navy">{initials}</span>
+            )}
+            <span className="font-extrabold">{storeName}</span>
+          </Link>
+          {tagline ? <p className="mt-3 max-w-sm text-sm leading-relaxed text-brand-fog">{tagline}</p> : null}
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-goldLight">Store links</p>
+          <ul className="mt-3 space-y-2 text-sm text-brand-fog">
+            <li><Link href={`/${username}#buy`} className="hover:text-white">Shop bundles</Link></li>
+            <li><Link href="/track" className="hover:text-white">Track an order</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-goldLight">Contact {storeName}</p>
+          <div className="mt-3 flex flex-wrap gap-3 text-sm text-brand-fog">
+            {whatsappDigits ? <a href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noopener noreferrer" className="hover:text-white">WhatsApp</a> : null}
+            {phone ? <a href={`tel:${phone}`} className="hover:text-white">{phone}</a> : null}
+            {!whatsappDigits && !phone ? <span>Contact details have not been added yet.</span> : null}
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-white/10 px-4 py-4 text-center text-xs text-brand-fog">
+        {storeName} is an independent reseller store powered by DataGHmart.
+      </div>
+    </footer>
+  );
+}

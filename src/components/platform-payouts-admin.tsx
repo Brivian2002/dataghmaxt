@@ -1,0 +1,267 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatGHC } from "@/lib/money";
+import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
+
+type Reseller = { id: string; storeName: string | null; username: string; code: string };
+type Payout = {
+  id: string;
+  kind: string;
+  method: string;
+  amountMinor: number;
+  momoNetwork: string;
+  recipientPhone: string;
+  recipientName: string | null;
+  status: string;
+  adminNote: string | null;
+  payoutReference: string | null;
+  createdAt: string;
+  reseller: { storeName: string | null; username: string; code: string } | null;
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  pending: "bg-amber-500/15 text-amber-200",
+  processing: "bg-sky-500/15 text-sky-200",
+  review: "bg-orange-500/15 text-orange-200",
+  paid: "bg-emerald-500/15 text-emerald-200",
+  failed: "bg-red-500/15 text-red-200",
+  rejected: "bg-white/10 text-slate-300",
+};
+
+export function PlatformPayoutsAdmin() {
+  const router = useRouter();
+  const [rows, setRows] = useState<Payout[]>([]);
+  const [resellers, setResellers] = useState<Reseller[]>([]);
+  const [kind, setKind] = useState<"platform" | "reseller">("platform");
+  const [method, setMethod] = useState<"manual" | "datamart">("manual");
+  const [resellerId, setResellerId] = useState("");
+  const [amountGhs, setAmountGhs] = useState("");
+  const [momoPhone, setMomoPhone] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [noteText, setNoteText] = useState("");
+  const [balanceOverride, setBalanceOverride] = useState(false);
+  const [confirmDataMart, setConfirmDataMart] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const normalizedPhone = useMemo(() => normalizeGhanaPhone(momoPhone), [momoPhone]);
+  const detectedNetwork = normalizedPhone ? detectNetwork(normalizedPhone) : null;
+
+  async function load() {
+    try {
+      const response = await fetch("/api/admin/platform-payouts", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load payouts");
+      setRows(data.payouts ?? []);
+      setResellers(data.resellers ?? []);
+    } catch (error) {
+      setMessage({ ok: false, text: error instanceof Error ? error.message : "Could not load payouts" });
+    }
+  }
+
+  useEffect(() => { void load(); }, []);
+
+  async function submit() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (method === "datamart" && !window.confirm(`Send GHS ${amountGhs} from the DataMart developer wallet to ${momoPhone}? The provider may charge fees and enforce its own wallet limits.`)) return;
+      const response = await fetch("/api/admin/platform-payouts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind,
+          method,
+          resellerId: kind === "reseller" ? resellerId : undefined,
+          amountGhs,
+          momoPhone,
+          recipientName: recipientName || undefined,
+          note: noteText || undefined,
+          balanceOverride,
+          confirmDataMart,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not create payout");
+      setMessage({ ok: Boolean(data.dispatch?.ok), text: data.dispatch?.message ?? "Payout recorded." });
+      setAmountGhs("");
+      setMomoPhone("");
+      setRecipientName("");
+      setNoteText("");
+      setBalanceOverride(false);
+      setConfirmDataMart(false);
+      await load();
+      router.refresh();
+    } catch (error) {
+      setMessage({ ok: false, text: error instanceof Error ? error.message : "Could not create payout" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function act(id: string, action: "mark_paid" | "reject" | "refresh") {
+    const payout = rows.find((row) => row.id === id);
+    if (!payout) return;
+    let payoutReference = payout.payoutReference ?? "";
+    let note = "";
+    let confirmNoTransfer = false;
+    let confirmProviderPaid = false;
+    if (action === "mark_paid") {
+      if (!window.confirm(`Confirm that GHS ${formatGHC(payout.amountMinor)} has actually been paid to ${payout.recipientPhone}?`)) return;
+      if (payout.method === "datamart") {
+        if (payout.status === "review") {
+          const reference = window.prompt("Reconcile with DataMart and enter the confirmed payout reference (required):", payoutReference);
+          if (!reference?.trim()) {
+            setMessage({ ok: false, text: "A confirmed DataMart payout reference is required to resolve this ambiguous transfer as paid." });
+            return;
+          }
+          payoutReference = reference.trim();
+          confirmProviderPaid = true;
+          note = "Manually reconciled against DataMart provider evidence by admin.";
+        } else {
+          payoutReference = window.prompt("Enter the confirmed DataMart payout reference (if available):", payoutReference) ?? "";
+          note = "Manually reconciled by admin after confirming the payout.";
+        }
+      }
+    } else if (action === "reject") {
+      const prompt = payout.method === "datamart" && payout.status === "review"
+        ? "Have you independently confirmed with DataMart that no transfer was made? Confirming releases the reseller's reserved balance. Do not continue if the outcome is unknown."
+        : "Close this payout record as rejected? No transfer will be recorded as paid.";
+      if (!window.confirm(prompt)) return;
+      confirmNoTransfer = payout.method === "datamart" && payout.status === "review";
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/admin/platform-payouts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, action, payoutReference: payoutReference || undefined, note: note || undefined, confirmNoTransfer, confirmProviderPaid }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not update payout");
+      setMessage({ ok: true, text: action === "refresh" ? (data.detail ?? "DataMart status refreshed.") : `Payout marked ${data.status}.` });
+      await load();
+    } catch (error) {
+      setMessage({ ok: false, text: error instanceof Error ? error.message : "Could not update payout" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <section className="admin-card p-5 sm:p-6">
+          <h2 className="text-base font-extrabold text-white">Create an admin payout</h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-300">Manual records accept any positive GHS amount. DataMart payouts are real transfers from the developer wallet and remain subject to provider fees, wallet balance and limits.</p>
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="label-dark">Beneficiary type</span>
+              <select className="input-dark" value={kind} onChange={(event) => { setKind(event.target.value as "platform" | "reseller"); setBalanceOverride(false); }}>
+                <option value="platform">Platform / company</option>
+                <option value="reseller">Selected reseller</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="label-dark">Transfer handling</span>
+              <select className="input-dark" value={method} onChange={(event) => { setMethod(event.target.value as "manual" | "datamart"); setConfirmDataMart(false); }}>
+                <option value="manual">Manual transfer record</option>
+                <option value="datamart">Send via DataMart API</option>
+              </select>
+            </label>
+            {kind === "reseller" ? (
+              <label className="block sm:col-span-2">
+                <span className="label-dark">Reseller beneficiary</span>
+                <select className="input-dark" value={resellerId} onChange={(event) => setResellerId(event.target.value)}>
+                  <option value="">Select a reseller</option>
+                  {resellers.map((reseller) => <option key={reseller.id} value={reseller.id}>{reseller.storeName ?? `@${reseller.username}`} · {reseller.code}</option>)}
+                </select>
+              </label>
+            ) : null}
+            <label className="block">
+              <span className="label-dark">Amount (GHS)</span>
+              <input className="input-dark" type="number" inputMode="decimal" min={method === "datamart" ? "10.00" : "0.01"} step="0.01" value={amountGhs} onChange={(event) => setAmountGhs(event.target.value)} placeholder={method === "datamart" ? "Minimum GHS 10.00" : "Any positive amount"} />
+            </label>
+            <label className="block">
+              <span className="label-dark">MoMo number</span>
+              <input className="input-dark" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={momoPhone} onChange={(event) => setMomoPhone(event.target.value)} placeholder="024 123 4567 or +233 24 123 4567" />
+              <span className="mt-1 block text-xs text-slate-400">{detectedNetwork ? `Detected network: ${detectedNetwork}` : "Local, +233, or 00233 formats accepted; spaces and punctuation are okay."}</span>
+            </label>
+            <label className="block">
+              <span className="label-dark">Recipient name (optional)</span>
+              <input className="input-dark" value={recipientName} onChange={(event) => setRecipientName(event.target.value)} maxLength={120} placeholder="Name on the MoMo account" />
+            </label>
+            <label className="block">
+              <span className="label-dark">Admin note (optional)</span>
+              <input className="input-dark" value={noteText} onChange={(event) => setNoteText(event.target.value)} maxLength={700} placeholder="Reason or reference" />
+            </label>
+          </div>
+
+          {kind === "reseller" ? (
+            <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-100">
+              <input type="checkbox" checked={balanceOverride} onChange={(event) => setBalanceOverride(event.target.checked)} className="mt-0.5 accent-amber-400" />
+              <span><strong>Allow payout to exceed current earned balance.</strong> Any completed payout is debited to this reseller ledger and may make its balance negative.</span>
+            </label>
+          ) : null}
+          {method === "datamart" ? (
+            <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-red-400/25 bg-red-400/5 p-3 text-xs text-red-100">
+              <input type="checkbox" checked={confirmDataMart} onChange={(event) => setConfirmDataMart(event.target.checked)} className="mt-0.5 accent-red-400" />
+              <span><strong>Confirm real payout.</strong> Submitting calls the DataMart withdrawal API and attempts to transfer money from the developer wallet. Provider limits, balance and fees apply.</span>
+            </label>
+          ) : null}
+          <button onClick={submit} disabled={busy || !amountGhs || !momoPhone || (kind === "reseller" && !resellerId) || (method === "datamart" && !confirmDataMart)} className="btn-gold mt-4 w-full sm:w-auto">
+            {busy ? "Submitting…" : method === "datamart" ? "Send real DataMart payout" : "Record manual payout request"}
+          </button>
+          {message ? <p role="status" className={`mt-3 text-sm font-semibold ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</p> : null}
+        </section>
+
+        <section className="admin-card overflow-x-auto p-0">
+          <div className="border-b border-white/10 px-5 py-4">
+            <h2 className="font-extrabold text-white">Payout history</h2>
+            <p className="mt-1 text-xs text-slate-400">This ledger is separate from reseller-submitted withdrawal requests.</p>
+          </div>
+          <table className="w-full min-w-[780px] text-left">
+            <thead className="border-b border-white/10 bg-white/5">
+              <tr><th className="th">Date / beneficiary</th><th className="th">Amount</th><th className="th">Recipient</th><th className="th">Method / status</th><th className="th">Action</th></tr>
+            </thead>
+            <tbody className="divide-y divide-white/10">
+              {rows.map((row) => {
+                const canResolve = row.status === "pending" || row.status === "review";
+                return (
+                  <tr key={row.id} className="align-top hover:bg-white/5">
+                    <td className="td text-xs">
+                      <p>{new Date(row.createdAt).toLocaleString("en-GB")}</p>
+                      <p className="mt-1 font-semibold text-white">{row.kind === "reseller" ? row.reseller?.storeName ?? `@${row.reseller?.username ?? "reseller"}` : "Platform / company"}</p>
+                    </td>
+                    <td className="td whitespace-nowrap font-bold text-brand-goldHover">{formatGHC(row.amountMinor)}</td>
+                    <td className="td text-xs">{row.momoNetwork} · {row.recipientPhone}{row.recipientName ? <span className="block text-slate-400">{row.recipientName}</span> : null}</td>
+                    <td className="td text-xs">
+                      <span className="block capitalize">{row.method === "datamart" ? "DataMart API" : "Manual"}</span>
+                      <span className={`chip mt-1 ${STATUS_STYLE[row.status] ?? "bg-white/10 text-slate-300"}`}>{row.status}</span>
+                      {row.payoutReference ? <span className="mt-1 block break-all text-slate-400">Ref: {row.payoutReference}</span> : null}
+                      {row.adminNote ? <span className="mt-1 block max-w-48 text-slate-400">{row.adminNote}</span> : null}
+                    </td>
+                    <td className="td">
+                      <div className="flex flex-col items-start gap-2">
+                        {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "mark_paid")} className="btn-gold btn-sm">{row.method === "datamart" && row.status === "review" ? "Reconcile + confirm paid" : "Confirm paid"}</button> : null}
+                        {["processing", "review"].includes(row.status) && row.method === "datamart" && row.payoutReference ? <button disabled={busy} onClick={() => void act(row.id, "refresh")} className="btn-outline-dark btn-sm">Refresh status</button> : null}
+                        {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "reject")} className="btn-ghost-dark btn-sm">{row.method === "datamart" && row.status === "review" ? "Confirm no transfer" : "Reject / close"}</button> : null}
+                        {!canResolve && !(row.method === "datamart" && row.payoutReference && ["processing", "review"].includes(row.status)) ? <span className="text-xs text-slate-500">—</span> : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {rows.length === 0 ? <tr><td className="td text-slate-400" colSpan={5}>No admin payouts recorded.</td></tr> : null}
+            </tbody>
+          </table>
+        </section>
+      </div>
+      <p className="text-xs leading-relaxed text-slate-400">Manual entries only record and track transfers; they do not move funds. A DataMart payout is a real external action. Ambiguous provider responses are held for review and should be reconciled before retrying.</p>
+    </div>
+  );
+}

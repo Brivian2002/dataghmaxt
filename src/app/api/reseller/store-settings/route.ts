@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { err, ok, readJson, withAuth } from "@/lib/api";
-import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
+import { resellerForbidden } from "@/lib/reseller";
 import { writeAudit } from "@/lib/audit";
+import { normalizeGhanaPhone } from "@/lib/phone";
 
 /**
  * GET|PATCH /api/reseller/store-settings
@@ -18,6 +19,11 @@ const RESERVED_USERNAMES = new Set([
 ]);
 const USERNAME_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 
+async function editableReseller(userId: string) {
+  const reseller = await db.reseller.findUnique({ where: { userId } });
+  return reseller && ["active", "pending"].includes(reseller.status) ? reseller : null;
+}
+
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "S";
@@ -25,8 +31,8 @@ function initialsOf(name: string): string {
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();
 }
 
-export const GET = withAuth(async (_req: NextRequest, { user }) => {
-  const reseller = await requireResellerProfile(user);
+export const GET = withAuth(async (_req, { user }) => {
+  const reseller = await editableReseller(user.id);
   if (!reseller) return resellerForbidden();
   const name = reseller.storeName ?? `@${reseller.username}`;
   return ok({
@@ -37,7 +43,7 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
 }, ["reseller"]);
 
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
-  const reseller = await requireResellerProfile(user);
+  const reseller = await editableReseller(user.id);
   if (!reseller) return resellerForbidden();
 
   const body = await readJson<{
@@ -78,12 +84,16 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     data.storeAbout = about ? about.slice(0, 600) : null;
   }
   if (body.storeWhatsApp !== undefined) {
-    const wa = body.storeWhatsApp.replace(/[^0-9+]/g, "");
-    data.storeWhatsApp = wa || null;
+    const raw = body.storeWhatsApp.trim();
+    const normalized = raw ? normalizeGhanaPhone(raw) : null;
+    if (raw && !normalized) return err("Enter a valid Ghana mobile number (e.g. 024 123 4567 or +233 24 123 4567)", 422, "invalid_whatsapp");
+    data.storeWhatsApp = normalized;
   }
   if (body.storeSupportPhone !== undefined) {
-    const phone = body.storeSupportPhone.replace(/[^0-9+]/g, "");
-    data.storeSupportPhone = phone || null;
+    const raw = body.storeSupportPhone.trim();
+    const normalized = raw ? normalizeGhanaPhone(raw) : null;
+    if (raw && !normalized) return err("Enter a valid Ghana mobile number (e.g. 024 123 4567 or +233 24 123 4567)", 422, "invalid_support_phone");
+    data.storeSupportPhone = normalized;
   }
   if (body.storeLogoUrl !== undefined) {
     const logo = body.storeLogoUrl.trim();

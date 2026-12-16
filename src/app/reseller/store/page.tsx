@@ -9,7 +9,7 @@ export default async function ResellerStoreSettingsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   const reseller = await db.reseller.findUnique({ where: { userId: user.id } });
-  if (!reseller) redirect("/login");
+  if (!reseller || reseller.status === "suspended") redirect("/login");
 
   return (
     <div className="space-y-6">

@@ -68,8 +68,8 @@ export function DashNav({ groups }: { groups: NavGroup[] }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
-                    active ? "bg-brand-gold text-white shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"
+                  className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
+                    active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   <span className="text-base leading-none"><NavIcon name={item.icon} /></span>
@@ -139,6 +139,8 @@ export function DashboardChrome({
   children: React.ReactNode;
 }) {
   const homeHref = brand?.homeHref ?? "/";
+  const pathname = usePathname();
+  const showResellerBackLink = Boolean(brand && pathname.startsWith("/reseller/") && pathname !== "/reseller");
   return (
     <div className="admin-content min-h-screen lg:flex">
       {/* sidebar - desktop */}
@@ -178,6 +180,11 @@ export function DashboardChrome({
         </header>
 
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+          {showResellerBackLink ? (
+            <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
+              <span aria-hidden="true">←</span> Back to reseller dashboard
+            </Link>
+          ) : null}
           <div className="mb-6">
             <h1 className="admin-head">{title}</h1>
             {subtitle ? <p className="admin-sub mt-1">{subtitle}</p> : null}

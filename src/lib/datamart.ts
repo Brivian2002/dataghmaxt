@@ -285,7 +285,7 @@ export function createWithdrawal(input: {
   }
   return call("", WITHDRAWAL_PATH, {
     method: "POST",
-    idempotencyKey: randomUUID(),
+    idempotencyKey: input.clientRef || randomUUID(),
     body: rawBody,
     headers: { "X-Signature": signature, "X-Timestamp": timestamp },
   });

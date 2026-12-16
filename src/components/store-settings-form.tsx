@@ -40,6 +40,8 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettings }) {
       }
       setNote({ ok: true, text: "Store saved - your dashboard and storefront now use this identity" });
       router.refresh();
+    } catch {
+      setNote({ ok: false, text: "Could not reach the server. Check your connection and try again." });
     } finally {
       setBusy(false);
     }
@@ -69,12 +71,12 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettings }) {
           </div>
           <div>
             <p className="label">WhatsApp number</p>
-            <input className="input" value={form.storeWhatsApp} onChange={(e) => set("storeWhatsApp", e.target.value)} placeholder="e.g. 233241234567" />
-            <p className="mt-1 text-xs text-brand-muted">A WhatsApp button on your storefront links customers straight to you.</p>
+            <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={form.storeWhatsApp} onChange={(e) => set("storeWhatsApp", e.target.value)} placeholder="024 123 4567 or +233 24 123 4567" maxLength={30} />
+            <p className="mt-1 text-xs text-brand-muted">Use local or international format; spaces, +, dashes and parentheses are accepted.</p>
           </div>
           <div>
             <p className="label">Support phone (optional)</p>
-            <input className="input" value={form.storeSupportPhone} onChange={(e) => set("storeSupportPhone", e.target.value)} placeholder="e.g. 0241234567" />
+            <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={form.storeSupportPhone} onChange={(e) => set("storeSupportPhone", e.target.value)} placeholder="024 123 4567 or +233 24 123 4567" maxLength={30} />
           </div>
           <div>
             <p className="label">Tagline (optional)</p>

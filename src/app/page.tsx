@@ -16,6 +16,7 @@ const STEPS = [
 ];
 
 export const dynamic = "force-dynamic";
+export const metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
   const [products, mashupPackages, promoPosts] = await Promise.all([

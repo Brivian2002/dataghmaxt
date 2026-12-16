@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 
@@ -9,6 +10,7 @@ import { BRAND } from "@/lib/brand";
  * Expands into a small support card with the two official contact routes.
  */
 export function WhatsAppWidget() {
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);
 
@@ -24,6 +26,14 @@ export function WhatsAppWidget() {
     window.localStorage.setItem("dgh-wa-teaser-dismissed-at", String(Date.now()));
     setTeaser(false);
   }
+
+  const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
+  const reservedTopLevel = new Set([
+    "about", "admin", "api", "buy", "contact", "login", "orders", "register", "reseller", "resellers", "track",
+    "privacy", "terms", "refunds", "checkout", "payment", "pay", "webhooks", "cron", "products", "public", "auth",
+  ]);
+  const isResellerStorefront = pathname.split("/").filter(Boolean).length === 1 && firstSegment && !reservedTopLevel.has(firstSegment);
+  if (isResellerStorefront) return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">

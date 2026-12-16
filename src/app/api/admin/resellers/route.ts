@@ -40,7 +40,7 @@ export const GET = withAuth(async () => {
       };
     }),
   });
-});
+}, ["super_admin", "admin"]);
 
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   const body = await readJson<{

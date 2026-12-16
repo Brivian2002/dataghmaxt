@@ -180,6 +180,26 @@ export async function verifySinglePayment(providerReference: string): Promise<St
     return { ok: true, checked: 1, verified: 0, credited: 0, detail: "Already verified" };
   }
 
+  if (intent.provider === "paystack") {
+    try {
+      const { getPaymentAdapter, confirmPaymentSuccess } = await import("@/lib/payments");
+      const verified = await getPaymentAdapter("paystack").verify(intent.providerReference);
+      if (verified.status === "payment_verified") {
+        const result = await confirmPaymentSuccess(intent.id, { amountMinor: verified.amountMinor, currency: verified.currency });
+        if (result.mismatch) return { ok: false, checked: 1, verified: 0, credited: 0, detail: "Paystack reports success but the amount or currency does not match this order; held for review" };
+        return { ok: true, checked: 1, verified: result.alreadyVerified ? 0 : 1, credited: 0, detail: result.alreadyVerified ? "Already verified" : "Paystack transaction verified; fulfilment started" };
+      }
+      if (verified.status === "payment_failed") {
+        await db.paymentIntent.updateMany({ where: { id: intent.id, status: { not: "payment_verified" } }, data: { status: "payment_failed" } });
+        await db.internalOrder.updateMany({ where: { id: intent.internalOrderId, paymentStatus: { not: "payment_verified" } }, data: { paymentStatus: "payment_failed" } });
+        return { ok: true, checked: 1, verified: 0, credited: 0, detail: "Paystack reports this transaction as failed" };
+      }
+      return { ok: true, checked: 1, verified: 0, credited: 0, detail: "Paystack transaction is still pending; no payment was marked verified" };
+    } catch (error) {
+      return { ok: false, checked: 1, verified: 0, credited: 0, detail: error instanceof Error ? error.message : "Paystack verification failed" };
+    }
+  }
+
   const page1 = await fetchStoreTransactions(1, 100);
   if (page1) {
     const txn = page1.rows.find((r) => r.reference === intent.providerReference);

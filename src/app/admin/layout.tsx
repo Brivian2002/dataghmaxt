@@ -28,6 +28,7 @@ const GROUPS = [
       { href: "/admin/orders", label: "Orders", icon: "bag" },
       { href: "/admin/payments", label: "Transactions", icon: "cash" },
       { href: "/admin/withdrawals", label: "Agent Withdrawals", icon: "coin" },
+      { href: "/admin/platform-payouts", label: "Platform Payouts", icon: "wallet" },
     ],
   },
   {

@@ -30,8 +30,11 @@ try {
 }
 const resolvedUrl = resolveDatabaseUrl();
 if (!resolvedUrl && !sqliteLocal) {
-  console.error("[bootstrap] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED).");
-  process.exit(1);
+  // Soft failure: a missing/unreachable connection string must never block a
+  // deployment. Bootstrap already ran in earlier builds (idempotent upserts);
+  // a later redeploy with a healthy DATABASE_URL finishes any pending step.
+  console.error("[bootstrap] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED) - continuing the deployment; bootstrap is skipped this build.");
+  process.exit(0);
 }
 if (resolvedUrl) {
   process.env.DATABASE_URL = resolvedUrl.url;
@@ -162,8 +165,11 @@ async function main() {
 
 main()
   .catch((e) => {
-    console.error(e);
-    process.exit(1);
+    // Soft failure, consistent with deploy-sync.mjs / sync-simple.mjs: a
+    // transient database outage must never fail the production deploy. Schema
+    // and config persist across builds, so a redeploy completes pending steps.
+    console.error("[bootstrap] WARN: bootstrap skipped this build -", e instanceof Error ? e.message : e);
+    console.error("[bootstrap] The deployment continues; redeploy (or run Admin tools) once the database connection is healthy.");
   })
   .finally(() => {
     clearTimeout(deadline);

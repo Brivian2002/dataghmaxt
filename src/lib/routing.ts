@@ -423,18 +423,15 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
     data: { orderId, entryType: "gateway_fee", amountMinor: -Math.round(order.sellingPriceMinor * 0.0195), currency: "GHS", reference: "paystack-local-estimate" },
   });
 
-  // Platform-calculated reseller commission on completion (section 9.4).
+  // Profit sharing: reseller commission + parent override (company tree).
   if (order.resellerId) {
-    const reseller = await db.reseller.findUnique({ where: { id: order.resellerId } });
-    if (reseller) {
-      const credit = Math.round((order.sellingPriceMinor * reseller.commissionBp) / 10000);
-      if (credit > 0) {
-        await db.platformLedgerEntry.create({ data: { orderId, entryType: "commission", amountMinor: -credit, currency: "GHS" } });
-        await db.resellerEarningsLedger.create({
-          data: { resellerId: reseller.id, orderId, creditMinor: credit, status: "available", reference: supplierReference },
-        });
-      }
-    }
+    const { creditResellerForSale } = await import("@/lib/profit");
+    await creditResellerForSale({
+      resellerId: order.resellerId,
+      reference: supplierReference || order.publicReference,
+      sellingPriceMinor: order.sellingPriceMinor,
+      orderId,
+    });
   }
 }
 

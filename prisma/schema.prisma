@@ -52,11 +52,22 @@ model Reseller {
   storeName        String?  // public storefront display name
   storeTagline     String?  // public storefront tagline
   storeWhatsApp    String?  // WhatsApp contact shown on the storefront
+  storeLogoUrl     String?  // white-label logo (https URL) on storefront + dashboard
+  storeAbout       String?  // white-label about text for the storefront
+  storeSupportPhone String? // white-label support line shown on the storefront
+  // Company tree: a reseller recruited by another reseller (sub-agent).
+  parentResellerId String?
+  parent           Reseller?     @relation("ResellerTree", fields: [parentResellerId], references: [id])
+  subResellers     Reseller[]    @relation("ResellerTree")
+  // Share of a sub-agent's commission that flows up to this reseller
+  // (basis points of the child's credit: 1000 = 10%).
+  subAgentOverrideBp Int     @default(1000)
   commissionBp     Int      @default(500) // basis points: 500 = 5%
   pricingProfileId String?
   createdAt        DateTime @default(now())
   earnings         ResellerEarningsLedger[]
   prices           ResellerPrice[]
+  withdrawals      WithdrawalRequest[]
 }
 
 // ---------------------------------------------------------------- suppliers
@@ -482,4 +493,70 @@ model ResellerPrice {
 
   @@unique([resellerId, sku])
   @@index([resellerId])
+}
+
+/// Agent withdrawal request. Funds leave the available balance while the
+/// request is pending; approval debits the earnings ledger and payout is
+/// confirmed manually (MoMo) or automatically through the documented
+/// DataMart withdrawal API when its signing secret is configured.
+model WithdrawalRequest {
+  id              String   @id @default(cuid())
+  resellerId      String
+  reseller        Reseller @relation(fields: [resellerId], references: [id])
+  amountMinor     Int
+  method          String   @default("momo") // momo | bank
+  momoNetwork     String // MTN | TELECEL | AIRTELTIGO
+  recipientPhone  String // local 0XXXXXXXXX payout number
+  recipientName   String?
+  // pending | approved | paid | rejected
+  status          String   @default("pending")
+  adminNote       String?
+  payoutReference String? // RSW-... when dispatched via the DataMart withdrawal API
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  createdAt       DateTime @default(now())
+
+  @@index([resellerId])
+  @@index([status, createdAt])
+}
+
+/// WAEC/BECE result checker card purchased through the documented
+/// /api/checkers endpoints. Serial + PIN are delivered by DataMart's own SMS
+/// (skipSms: false) and stored here for support and re-reading.
+model CheckerPurchase {
+  id              String   @id @default(cuid())
+  publicReference String   @unique // DGH-C-XXXXXX (upstream ref sent as ref)
+  checkerType     String // WAEC | BECE
+  recipient       String // normalized recipient phone (+233...)
+  serialNumber    String?
+  pin             String?
+  priceMinor      Int
+  quantity        Int      @default(1)
+  // pending | completed | failed | manual_review
+  status          String   @default("pending")
+  upstreamRef     String?
+  upstreamNote    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([checkerType, createdAt])
+}
+
+/// One row per recipient of a bulk (CSV) dispatch. Groups carry a batchRef so
+/// the admin bulk-purchase screen can show honest per-recipient outcomes from
+/// the documented /bulk-purchase results.
+model BulkOrder {
+  id             String   @id @default(cuid())
+  batchRef       String // DGH-B-XXXXXX
+  recipient      String // normalized recipient phone (+233...)
+  network        String // upstream code: YELLO | TELECEL | AT_PREMIUM
+  capacityGb     Float
+  // pending | queued | completed | failed
+  status         String   @default("pending")
+  orderReference String? // upstream GN-... reference
+  priceMinor     Int?
+  note           String?
+  createdAt      DateTime @default(now())
+
+  @@index([batchRef])
 }

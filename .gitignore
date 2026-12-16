@@ -29,3 +29,6 @@ yarn-error.log*
 
 # derived from schema.prisma by scripts/swap-prisma.mjs
 prisma/schema.sqlite.prisma
+
+# local sandbox databases
+db/

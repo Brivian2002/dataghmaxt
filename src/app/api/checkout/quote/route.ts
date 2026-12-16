@@ -6,7 +6,7 @@ import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
 
 /** POST /api/checkout/quote - calculate and persist a price quote (section 3.4). */
 export const POST = withPublic(async (req: NextRequest) => {
-  const body = await readJson<{ sku?: string; phone?: string }>(req);
+  const body = await readJson<{ sku?: string; phone?: string; resellerCode?: string }>(req);
   const phone = normalizeGhanaPhone(body.phone ?? "");
   if (!phone) return err("Enter a valid Ghana phone number (e.g. 024 123 4567)");
 
@@ -19,7 +19,8 @@ export const POST = withPublic(async (req: NextRequest) => {
   }
 
   try {
-    const quote = await createQuote(product.sku, phone);
+    // resellerCode prices the quote at the agent storefront's published price.
+    const quote = await createQuote(product.sku, phone, { resellerCode: body.resellerCode });
     return ok(quote, 201);
   } catch (e) {
     return err(e instanceof Error ? e.message : "Quote failed", 422);

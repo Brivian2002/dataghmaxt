@@ -1,19 +1,21 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { DashboardChrome } from "@/components/dash-nav";
+import { DashboardChrome, type DashboardBrand, type NavGroup } from "@/components/dash-nav";
 
 interface ShellProps {
   user: { email: string; role: string };
-  groups: { group: string; items: { href: string; label: string; icon: string }[] }[];
+  groups: NavGroup[];
   title: string;
   subtitle?: string;
+  /** White-label brand override (agent dashboards pass their store identity). */
+  brand?: DashboardBrand;
   children: React.ReactNode;
 }
 
 /** Structured dashboard shell - datamart-style chrome shared by admin & reseller. */
-export function DashboardShell({ user, groups, title, subtitle, children }: ShellProps) {
+export function DashboardShell({ user, groups, title, subtitle, brand, children }: ShellProps) {
   return (
-    <DashboardChrome user={user} groups={groups} title={title} subtitle={subtitle}>
+    <DashboardChrome user={user} groups={groups} title={title} subtitle={subtitle} brand={brand}>
       {children}
     </DashboardChrome>
   );

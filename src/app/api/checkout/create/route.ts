@@ -3,13 +3,31 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { getCurrentStoreProduct } from "@/lib/current-store";
+import { activeResellerByCode, effectiveResellerPriceMinor } from "@/lib/storefront-pricing";
+import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { env } from "@/lib/env";
+
+const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** Public platform order reference, e.g. DGH-7KQ2X1. */
+function newOrderReference(): string {
+  const bytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(bytes);
+  let s = "";
+  for (const b of bytes) s += REF_ALPHABET[b % REF_ALPHABET.length];
+  return `DGH-${s}`;
+}
 
 /**
  * POST /api/checkout/create
  * Hands the guest to the existing DataGHmart shop checkout. The payment is
  * initialized by the current store's Paystack account; this app never uses its
  * own Paystack credentials or creates a second payment intent.
+ *
+ * Platform order record: every handoff sale now creates a real InternalOrder +
+ * PaymentIntent (DGH- reference) so tracking, admin dashboards and agent
+ * profit sharing work end-to-end. Agent storefronts charge the agent's
+ * published price (ResellerPrice) - validated against the quote snapshot.
  */
 export const POST = withPublic(async (req: NextRequest) => {
   const body = await readJson<{ quoteId?: string; phone?: string; email?: string; resellerCode?: string; recipientName?: string }>(req);
@@ -33,7 +51,15 @@ export const POST = withPublic(async (req: NextRequest) => {
   if (!currentProduct || !currentProduct.upstreamProductId) {
     return err("The current customer-store price is temporarily unavailable. Please try again shortly.", 503, "price_unavailable");
   }
-  if (currentProduct.priceMinor !== quote.sellingPriceMinor) {
+
+  // Attribution + agent pricing: the agent's storefront price (when set for
+  // this SKU) replaces the base store price and must match the quote exactly.
+  const reseller = await activeResellerByCode(body.resellerCode);
+  const expectedPriceMinor =
+    reseller
+      ? (await effectiveResellerPriceMinor(reseller.code, quote.sku, currentProduct.priceMinor)) ?? currentProduct.priceMinor
+      : currentProduct.priceMinor;
+  if (quote.sellingPriceMinor !== expectedPriceMinor) {
     return err("The bundle price has changed. Please refresh the page and review the current price.", 409, "price_changed");
   }
 
@@ -44,6 +70,15 @@ export const POST = withPublic(async (req: NextRequest) => {
   const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
   const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
   const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
+
+  // Customer + platform order record (tracking, dashboards, profit sharing).
+  const customer = await db.customer.upsert({
+    where: { normalizedPhone: phone },
+    create: { normalizedPhone: phone, resellerId: reseller?.id ?? null },
+    update: reseller ? { resellerId: reseller.id } : {},
+  });
+  const publicReference = newOrderReference();
+
   try {
     const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
       method: "POST",
@@ -61,8 +96,38 @@ export const POST = withPublic(async (req: NextRequest) => {
     if (!response.ok || result.status !== "success" || !result.data?.authorizationUrl) {
       return err(result.message ?? "Could not reach the existing DataGHmart checkout", 502, "checkout_unavailable");
     }
+
+    const order = await db.internalOrder.create({
+      data: {
+        publicReference,
+        customerId: customer.id,
+        resellerId: reseller?.id ?? null,
+        sku: quote.sku,
+        network: quote.product.network,
+        capacityGb: quote.product.capacityGb,
+        recipient: phone,
+        sellingPriceMinor: quote.sellingPriceMinor,
+        paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING,
+        supplierStatus: SUPPLIER_STATUS.SUPPLIER_PROCESSING,
+        homeSupplierId: supplier.id,
+      },
+    });
+    await db.paymentIntent.create({
+      data: {
+        internalOrderId: order.id,
+        provider: "datamart_store",
+        providerReference: result.data.transactionId ?? publicReference,
+        amountMinor: quote.sellingPriceMinor,
+        currency: "GHS",
+        status: "payment_pending",
+        checkoutUrl: result.data.authorizationUrl,
+      },
+    });
     await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
-    return ok({ reference: result.data.transactionId ?? quote.id, checkoutUrl: result.data.authorizationUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor }, 201);
+    return ok(
+      { reference: publicReference, storeReference: result.data.transactionId ?? null, checkoutUrl: result.data.authorizationUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor },
+      201
+    );
   } catch (e) {
     console.error("[checkout/create] current store handoff failed:", e instanceof Error ? e.message : e);
     return err("Could not reach the existing DataGHmart checkout - please try again", 502, "checkout_unavailable");

@@ -27,9 +27,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   // Deep-link support: /register?type=reseller (used by the Resellers page)
   // preselects the reseller signup tab before the customer types anything.
   useEffect(() => {
-    if (mode === "register" && new URLSearchParams(window.location.search).get("type") === "reseller") {
-      setAccountType("reseller");
-    }
+    if (mode !== "register") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("type") === "reseller") setAccountType("reseller");
+    // Agent invite links: /register?ref=CODE locks in the referral - a new
+    // reseller registering through it joins that agent's team as a sub-agent.
+    const ref = params.get("ref");
+    if (ref) setResellerCode(ref.toUpperCase());
   }, [mode]);
 
   async function submit(e: React.FormEvent) {

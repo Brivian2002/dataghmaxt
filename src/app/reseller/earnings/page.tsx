@@ -17,6 +17,11 @@ export default async function ResellerEarningsPage() {
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+  const orderIds = entries.map((entry) => entry.orderId).filter((id): id is string => Boolean(id));
+  const orders = await db.internalOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, sku: true, sellingPriceMinor: true } });
+  const products = await db.product.findMany({ where: { sku: { in: orders.map((order) => order.sku) } }, select: { sku: true, sellingPriceMinor: true } });
+  const orderById = new Map(orders.map((order) => [order.id, order]));
+  const baseBySku = new Map(products.map((product) => [product.sku, product.sellingPriceMinor]));
   const totals = await db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true, debitMinor: true } });
   const total = totals._sum.creditMinor ?? 0;
   const available = await resellerAvailableBalanceMinor(reseller.id);
@@ -35,6 +40,8 @@ export default async function ResellerEarningsPage() {
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Date</th>
+              <th className="th">Sale / base</th>
+              <th className="th">Recorded margin</th>
               <th className="th">Credit</th>
               <th className="th">Status</th>
               <th className="th">Reference</th>
@@ -44,13 +51,15 @@ export default async function ResellerEarningsPage() {
             {entries.map((e) => (
               <tr key={e.id} className="hover:bg-white/5">
                 <td className="td text-xs">{new Date(e.createdAt).toLocaleString("en-GB")}</td>
+                <td className="td text-xs">{e.orderId ? (() => { const order = orderById.get(e.orderId); const base = order ? baseBySku.get(order.sku) : null; return order && base != null ? <>{formatGHS(order.sellingPriceMinor)} / {formatGHS(base)}</> : "—"; })() : "—"}</td>
+                <td className="td text-xs">{e.orderId ? (() => { const order = orderById.get(e.orderId); const base = order ? baseBySku.get(order.sku) : null; return order && base != null ? formatGHS(Math.max(0, order.sellingPriceMinor - base)) : "—"; })() : "—"}</td>
                 <td className="td font-bold text-brand-goldHover">{formatGHS(e.creditMinor)}</td>
                 <td className="td"><Badge tone={e.status === "available" ? "success" : "warn"}>{e.status}</Badge></td>
                 <td className="td text-xs">{e.reference ?? "—"}</td>
               </tr>
             ))}
             {entries.length === 0 ? (
-              <tr><td className="td text-slate-400" colSpan={4}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
+              <tr><td className="td text-slate-400" colSpan={6}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
             ) : null}
           </tbody>
         </table>

@@ -38,9 +38,12 @@ export async function creditResellerForSale(input: {
   // A reseller's visible markup is the clearest source of truth for storefront
   // sales. If the sale was made at the platform/base price, retain the configured
   // commission so default-priced referrals still earn money.
-  const margin = input.basePriceMinor != null ? Math.max(0, input.sellingPriceMinor - input.basePriceMinor) : 0;
+  const hasBasePrice = input.basePriceMinor != null;
+  const margin = hasBasePrice ? input.sellingPriceMinor - input.basePriceMinor! : 0;
   const commission = Math.round((input.sellingPriceMinor * reseller.commissionBp) / 10000);
-  const credit = margin > 0 ? margin : commission;
+  // A base-priced sale (zero margin) uses the configured commission fallback;
+  // an invalid below-base sale earns nothing rather than rewarding a loss.
+  const credit = hasBasePrice ? (margin >= 0 ? (margin > 0 ? margin : commission) : 0) : commission;
   const empty: CreditResult = { credited: false, resellerCreditMinor: credit, parentCreditMinor: 0, parentResellerId: reseller.parentResellerId ?? null, detail: "nothing to credit" };
   if (credit <= 0) return empty;
 

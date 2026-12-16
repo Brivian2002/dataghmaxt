@@ -125,6 +125,22 @@ export async function confirmMashupPaymentFromWebhook(
 }
 
 /**
+ * Credit the storefront's reseller (and their parent override) once the combo
+ * is delivered. Idempotent via the profit engine's reference check.
+ */
+async function creditMashupCompletion(orderId: string): Promise<void> {
+  const order = await db.mashupOrder.findUnique({ where: { id: orderId } });
+  if (!order?.resellerId) return;
+  const { creditResellerForSale } = await import("@/lib/profit");
+  await creditResellerForSale({
+    resellerId: order.resellerId,
+    reference: order.publicReference,
+    sellingPriceMinor: order.sellingPriceMinor,
+    orderId: null,
+  });
+}
+
+/**
  * Dispatch a paid MashUp order through the documented developer API.
  * Concurrency guard: the upstreamStatus none -> dispatch_pending transition
  * is atomic, so only one workflow reaches the network per order.
@@ -160,6 +176,7 @@ export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched
         upstreamNote: result.message ?? null,
       },
     });
+    if (upstream.orderStatus === "completed") await creditMashupCompletion(order.id);
     await writeAudit({
       action: "mashup.dispatch.accepted",
       entityType: "mashup_order",
@@ -206,4 +223,5 @@ export async function refreshMashupFromUpstream(publicReference: string): Promis
     : upstream === "refunded" ? "manual_review"
     : "upstream_processing";
   await db.mashupOrder.update({ where: { id: order.id }, data: { upstreamStatus: mapped, upstreamNote: `upstream: ${upstream}` } });
+  if (mapped === "completed") await creditMashupCompletion(order.id);
 }

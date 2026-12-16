@@ -14,6 +14,17 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** White-label brand identity: agents see THEIR store, not the platform. */
+export interface DashboardBrand {
+  name: string;
+  logoUrl?: string | null;
+  initials?: string;
+  /** Tiny attribution line under the sidebar brand ("Powered by DataGHmart"). */
+  attribution?: string;
+  /** Where the brand mark links (storefront for agents, / for admin). */
+  homeHref?: string;
+}
+
 /** SVG stroke paths per nav icon name (24x24 grid). */
 const ICON_PATHS: Record<string, string[]> = {
   grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
@@ -89,13 +100,19 @@ export function SignOutButton() {
   );
 }
 
-function BrandMark() {
+function BrandMark({ brand }: { brand?: DashboardBrand }) {
+  const name = brand?.name ?? "DataGHmart";
+  const initials = brand?.initials ?? (brand ? name.slice(0, 2).toUpperCase() : "DG");
+  const mark = brand?.logoUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element -- white-label logo can be any https host
+    <img src={brand.logoUrl} alt={`${name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover" />
+  ) : (
+    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">{initials}</span>
+  );
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">DG</span>
-      <span className="text-base font-extrabold tracking-tight text-white">
-        Data<span className="text-brand-goldLight">GH</span>mart
-      </span>
+      {mark}
+      <span className="text-base font-extrabold tracking-tight text-white">{name}</span>
     </div>
   );
 }
@@ -103,29 +120,34 @@ function BrandMark() {
 /**
  * Datamart-style dark chrome around dashboard content: brand sidebar with
  * grouped nav on desktop, scrollable nav bar on mobile, page heading row with
- * the signed-in account and sign-out action.
+ * the signed-in account and sign-out action. `brand` re-skins the chrome for
+ * white-label agent dashboards (their name/logo/URL).
  */
 export function DashboardChrome({
   user,
   groups,
   title,
   subtitle,
+  brand,
   children,
 }: {
   user: { email: string; role: string };
   groups: NavGroup[];
   title: string;
   subtitle?: string;
+  brand?: DashboardBrand;
   children: React.ReactNode;
 }) {
+  const homeHref = brand?.homeHref ?? "/";
   return (
     <div className="admin-content min-h-screen lg:flex">
       {/* sidebar - desktop */}
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/5 bg-brand-navy/80 px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
         <div>
-          <Link href="/" aria-label="Back to storefront" className="px-2">
-            <BrandMark />
+          <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`} className="px-2">
+            <BrandMark brand={brand} />
           </Link>
+          {brand?.attribution ? <p className="mt-1 px-2 text-[10px] font-semibold text-brand-fog/60">{brand.attribution}</p> : null}
           <p className="mt-1 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-fog/60">{title}</p>
           <div className="mt-6">
             <DashNav groups={groups} />
@@ -145,8 +167,8 @@ export function DashboardChrome({
         {/* mobile top bar */}
         <header className="border-b border-white/5 bg-brand-navy/80 px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-3">
-            <Link href="/" aria-label="Back to storefront">
-              <BrandMark />
+            <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`}>
+              <BrandMark brand={brand} />
             </Link>
             <SignOutButton />
           </div>

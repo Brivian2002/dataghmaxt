@@ -88,8 +88,11 @@ export async function POST(req: NextRequest) {
                   storeName: (body.storeName ?? "").trim() || null,
                   storeTagline: null,
                   commissionBp: 500,
+                  // Company system: a reseller who registers through another
+                  // agent's link becomes that agent's sub-agent.
+                  parentResellerId: resellerId,
                   // Registration approval (Part 2): new agents start pending;
-                  // the Super Admin activates them from Admin > Resellers.
+                  // the Super Admin activates them from Admin > Agents.
                   status: "pending",
                 },
               },

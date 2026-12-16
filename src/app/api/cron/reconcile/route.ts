@@ -50,7 +50,26 @@ async function handle(req: NextRequest) {
     data: { paymentStatus: "abandoned", supplierStatus: "cancelled" },
   });
 
-  return ok({ reconcile, retried, health, expiredOrders: stale.count });
+  // Verify pending store-handoff checkouts against the store transaction list
+  // (payment confirmation + agent profit sharing).
+  const { syncStoreTransactions } = await import("@/lib/store-transactions");
+  const storeSync = await syncStoreTransactions().catch((e) => ({ ok: false, checked: 0, verified: 0, credited: 0, detail: e instanceof Error ? e.message : "store sync failed" }));
+
+  // Retry MashUp dispatches that are paid but still queued (key rotation may
+  // have been rate-limited earlier).
+  const { dispatchMashupOrder } = await import("@/lib/mashup");
+  const mashupQueued = await db.mashupOrder.findMany({
+    where: { paymentStatus: "payment_verified", upstreamStatus: "dispatch_pending" },
+    orderBy: { updatedAt: "asc" },
+    take: 10,
+  });
+  const mashupDispatch: string[] = [];
+  for (const m of mashupQueued) {
+    const r = await dispatchMashupOrder(m.id).catch(() => ({ dispatched: false, detail: "error" }));
+    mashupDispatch.push(`${m.publicReference}: ${r.detail}`);
+  }
+
+  return ok({ reconcile, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
 }
 
 export const GET = handle;

@@ -96,8 +96,10 @@ export async function processSupplierWebhook(input: SupplierWebhookInput): Promi
 
   const eventType = String(payload.event ?? payload.type ?? "unknown");
   const data = (payload.data ?? payload) as Record<string, unknown>;
-  const eventId = String(payload.id ?? payload.event_id ?? `${eventType}:${data.reference ?? data.order_reference ?? Date.now()}`);
-  const supplierReference = (data.reference ?? data.order_reference ?? null) as string | null;
+  const eventId = String(payload.id ?? payload.event_id ?? `${eventType}:${data.reference ?? data.orderReference ?? data.order_reference ?? Date.now()}`);
+  // The documented DataMart payload carries orderReference (camelCase);
+  // snake_case and plain reference are accepted for compatibility.
+  const supplierReference = (data.reference ?? data.orderReference ?? data.order_reference ?? null) as string | null;
 
   const stored = await storeEvent({
     provider: internalCode,

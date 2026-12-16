@@ -7,9 +7,10 @@ const GROUPS = [
     group: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: "grid" },
+      { href: "/admin/daily", label: "Daily Operations", icon: "file" },
       { href: "/admin/ads", label: "Ads & Announcements", icon: "megaphone" },
       { href: "/admin/products", label: "Store Products", icon: "box" },
-      { href: "/admin/resellers", label: "Resellers & Approvals", icon: "users" },
+      { href: "/admin/resellers", label: "Agents & Approvals", icon: "users" },
     ],
   },
   {
@@ -26,6 +27,14 @@ const GROUPS = [
     items: [
       { href: "/admin/orders", label: "Orders", icon: "bag" },
       { href: "/admin/payments", label: "Transactions", icon: "cash" },
+      { href: "/admin/withdrawals", label: "Agent Withdrawals", icon: "coin" },
+    ],
+  },
+  {
+    group: "Services",
+    items: [
+      { href: "/admin/checkers", label: "Result Checkers", icon: "file" },
+      { href: "/admin/bulk", label: "Bulk Purchase", icon: "box" },
     ],
   },
   {

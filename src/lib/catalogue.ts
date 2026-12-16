@@ -120,9 +120,11 @@ export interface QuoteResult {
 
 /**
  * Create a persisted price-quote snapshot. The customer's price never changes
- * because the router picked a different store (section 3.4).
+ * because the router picked a different store (section 3.4). When the quote
+ * belongs to an agent storefront (resellerCode), the agent's published price
+ * for the SKU replaces the base price - it can only raise the base price.
  */
-export async function createQuote(sku: string, customerPhone: string): Promise<QuoteResult> {
+export async function createQuote(sku: string, customerPhone: string, opts?: { resellerCode?: string }): Promise<QuoteResult> {
   const product = await db.product.findUnique({ where: { sku } });
   if (!product) throw new Error("Product not available");
   // Live customer-store price when reachable; otherwise the synced catalogue
@@ -138,7 +140,12 @@ export async function createQuote(sku: string, customerPhone: string): Promise<Q
     orderBy: { supplierCostMinor: "asc" },
   });
   const estimatedCostMinor = liveProduct?.costMinor ?? mapping?.supplierCostMinor ?? product.sellingPriceMinor;
-  const sellingPriceMinor = liveProduct.priceMinor;
+  let sellingPriceMinor = liveProduct.priceMinor;
+  if (opts?.resellerCode?.trim()) {
+    const { effectiveResellerPriceMinor } = await import("@/lib/storefront-pricing");
+    const effective = await effectiveResellerPriceMinor(opts.resellerCode, sku, sellingPriceMinor);
+    if (effective != null) sellingPriceMinor = effective;
+  }
   const config = await db.routingConfig.findFirst({ orderBy: { updatedAt: "desc" } });
   const minMarginMinor = config?.minMarginMinor ?? 100;
 

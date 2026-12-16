@@ -136,7 +136,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   for (let i = 0; i < rows.length; i += 50) {
     const chunk = rows.slice(i, i + 50);
     const storedChunk = stored.slice(i, i + 50);
-    const res = await developerBulkPurchase(chunk.map((r, j) => ({ phoneNumber: r.phone, network: UPSTREAM_NETWORK[r.network] ?? r.network, capacity: r.capacityGb, ref: `${batchRef}-${i + j + 1}` }))); 
+    const res = await developerBulkPurchase(chunk.map((r, j) => ({ phoneNumber: r.phone, network: UPSTREAM_NETWORK[r.network] ?? r.network, capacity: r.capacityGb, ref: `${batchRef}-${i + j + 1}` })));
     if (!res.ok) {
       // Honest per-batch failure: keep rows pending for retry.
       for (const s of storedChunk) {

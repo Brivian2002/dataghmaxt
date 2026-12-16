@@ -41,7 +41,13 @@ export function PaymentsAdminClient() {
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => {
+      void syncStore();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function verify(providerReference: string) {
     setVerifying(providerReference);

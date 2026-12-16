@@ -53,7 +53,7 @@ function asRows(body: unknown): StoreTxnRow[] {
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
-    const reference = [r.transactionId, r.transaction_id, r.reference, r.orderReference, r.order_reference, r.orderId, r.order_id, r._id, r.id]
+    const reference = [r.transactionId, r.transaction_id, r.transactionReference, r.transaction_reference, r.paymentReference, r.payment_reference, r.reference, r.orderReference, r.order_reference, r.orderId, r.order_id, r._id, r.id]
       .map((v) => (v == null ? "" : String(v)))
       .find((v) => v.length > 0);
     if (!reference) continue;
@@ -64,12 +64,16 @@ function asRows(body: unknown): StoreTxnRow[] {
     rows.push({
       reference,
       amountMinor,
-      status: String(r.status ?? r.transactionStatus ?? r.paymentStatus ?? r.orderStatus ?? r.state ?? "").toLowerCase(),
+      status: String(r.status ?? r.transactionStatus ?? r.transaction_status ?? r.paymentStatus ?? r.payment_status ?? r.orderStatus ?? r.order_status ?? r.state ?? "").toLowerCase().replace(/[\s_-]+/g, ""),
       createdAt: r.createdAt || r.created_at || r.date ? String(r.createdAt ?? r.created_at ?? r.date) : null,
       raw: r,
     });
   }
   return rows;
+}
+
+function isSuccessfulStatus(status: string): boolean {
+  return ["success", "successful", "completed", "paid", "delivered", "paymentsuccess", "successfulpayment"].includes(status.replace(/[\s_-]+/g, "").toLowerCase());
 }
 
 /** Pull one page of the store's transactions. Returns null when unavailable. */
@@ -176,8 +180,7 @@ export async function syncStoreTransactions(maxIntents = 100): Promise<StoreSync
     result.checked += 1;
     const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
     if (!txn) continue;
-    const success = ["success", "completed", "paid", "delivered"].includes(txn.status);
-    if (!success) continue;
+    if (!isSuccessfulStatus(txn.status)) continue;
     if (txn.amountMinor != null && txn.amountMinor !== intent.amountMinor) {
       await writeAudit({
         action: "store_txn.amount_mismatch",
@@ -235,7 +238,7 @@ export async function verifySinglePayment(providerReference: string): Promise<St
   const page1 = await fetchStoreTransactions(1, 100);
   if (page1) {
     const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
-    if (txn && ["success", "completed", "paid", "delivered"].includes(txn.status)) {
+    if (txn && isSuccessfulStatus(txn.status)) {
       if (txn.amountMinor == null || txn.amountMinor === intent.amountMinor) {
         const confirmation = await confirmStorePayment(intent);
         return { ok: true, checked: 1, verified: confirmation.verified ? 1 : 0, credited: confirmation.credited ? 1 : 0, detail: "Verified against the authenticated store transaction list" };

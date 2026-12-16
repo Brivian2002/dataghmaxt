@@ -64,7 +64,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   }
 
   if (body.action === "reject") {
-    if (!["pending", "approved"].includes(request.status)) return err(`Request is already ${request.status}`, 409, "wrong_state");
+    if (! ["pending", "approved"].includes(request.status)) return err(`Request is already ${request.status}`, 409, "wrong_state");
     // Release held funds (debit reversal) when it was already approved.
     if (request.status === "approved") {
       await db.resellerEarningsLedger.deleteMany({ where: { resellerId: request.resellerId, reference: `withdrawal:${request.id}` } });

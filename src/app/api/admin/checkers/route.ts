@@ -63,7 +63,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   }
 
   const checkerType = (body.checkerType ?? "").trim().toUpperCase();
-  if (!["WAEC", "BECE"].includes(checkerType)) return err("Choose WAEC or BECE", 422, "invalid_checker_type");
+  if (! ["WAEC", "BECE"].includes(checkerType)) return err("Choose WAEC or BECE", 422, "invalid_checker_type");
   const phone = normalizeGhanaPhone(body.phoneNumber ?? "");
   if (!phone) return err("A valid Ghana phone number is required", 422, "invalid_phone");
   if (detectNetwork(phone) === null) return err("That number is not a recognised Ghana network", 422, "invalid_network");

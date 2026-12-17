@@ -11,6 +11,9 @@ export interface ProductRow {
   displayName: string;
   upstreamPriceMinor: number;
   effectivePriceMinor: number;
+  originalPriceMinor: number | null;
+  isOnSale: boolean;
+  agentPriceMinor: number | null;
   hidden: boolean;
   hasOverride: boolean;
   note: string | null;
@@ -38,6 +41,8 @@ export function ProductsManager({ products }: { products: ProductRow[] }) {
   const [note, setNote] = useState<string | null>(null);
   const [editingSku, setEditingSku] = useState<string | null>(null);
   const [priceInput, setPriceInput] = useState("");
+  const [editingAgentSku, setEditingAgentSku] = useState<string | null>(null);
+  const [agentPriceInput, setAgentPriceInput] = useState("");
 
   const visible = useMemo(() => {
     return products.filter((p) => {
@@ -65,6 +70,30 @@ export function ProductsManager({ products }: { products: ProductRow[] }) {
       const body = await res.json();
       setNote(res.ok ? `${sku} price set to ${formatGHC(parsed)}` : body.error ?? "Failed");
       setEditingSku(null);
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAgentPrice(sku: string) {
+    const parsed = parseGHS(agentPriceInput);
+    const row = products.find((p) => p.sku === sku);
+    if (parsed === null || parsed <= 0 || !row || parsed > row.effectivePriceMinor) {
+      setNote("Enter an agent price at or below the current customer price.");
+      return;
+    }
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/admin/product-override", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku, agentPriceMinor: parsed, hidden: row.hidden, priceOverrideMinor: row.effectivePriceMinor !== row.upstreamPriceMinor ? row.effectivePriceMinor : null }),
+      });
+      const body = await res.json();
+      setNote(res.ok ? `${sku} reseller rate set to ${formatGHC(parsed)}` : body.error ?? "Failed");
+      setEditingAgentSku(null);
       router.refresh();
     } finally {
       setBusy(false);
@@ -169,6 +198,24 @@ export function ProductsManager({ products }: { products: ProductRow[] }) {
               )}
             </div>
 
+            <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Current</p><p className="mt-1 text-sm font-extrabold text-brand-goldLight">{formatGHC(row.effectivePriceMinor)}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Original</p><p className="mt-1 text-sm font-bold text-slate-200">{row.originalPriceMinor ? formatGHC(row.originalPriceMinor) : "—"}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Agent rate</p><p className="mt-1 text-sm font-extrabold text-emerald-300">{row.agentPriceMinor ? formatGHC(row.agentPriceMinor) : "Not set"}</p></div>
+            </div>
+
+            {editingAgentSku === row.sku ? (
+              <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-3">
+                <p className="label-dark">Agent price in cedis</p>
+                <div className="flex gap-2">
+                  <input className="input-dark" placeholder="e.g. 39.50" inputMode="decimal" value={agentPriceInput} onChange={(e) => setAgentPriceInput(e.target.value)} autoFocus />
+                  <button onClick={() => saveAgentPrice(row.sku)} disabled={busy} className="btn-gold shrink-0 !px-4">Save</button>
+                  <button onClick={() => setEditingAgentSku(null)} className="btn-ghost !border-white/15 !bg-transparent !text-slate-300">Cancel</button>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500">This rate is assigned by you. Resellers can set their own customer price above it.</p>
+              </div>
+            ) : null}
+
             {editingSku === row.sku ? (
               <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
                 <p className="label-dark">New price in cedis</p>
@@ -196,6 +243,16 @@ export function ProductsManager({ products }: { products: ProductRow[] }) {
                   className="btn-ghost !border-white/15 !bg-white/5 !text-white hover:!border-brand-gold/50"
                 >
                   Edit price
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingAgentSku(row.sku);
+                    setAgentPriceInput(row.agentPriceMinor ? (row.agentPriceMinor / 100).toString() : "");
+                  }}
+                  disabled={busy}
+                  className="btn-ghost !border-emerald-400/20 !bg-emerald-500/5 !text-emerald-200 hover:!border-emerald-300/50"
+                >
+                  {row.agentPriceMinor ? "Edit agent rate" : "Set agent rate"}
                 </button>
                 <button
                   onClick={() => toggleHidden(row)}

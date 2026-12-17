@@ -11,11 +11,16 @@ export const GET = withAuth(async () => {
 
 /** PUT /api/admin/product-override - upsert an override (hide/show or price override). */
 export const PUT = withAuth(async (req: NextRequest, { user }) => {
-  const body = await readJson<{ sku?: string; hidden?: boolean; priceOverrideMinor?: number | null; note?: string }>(req);
+  const body = await readJson<{ sku?: string; hidden?: boolean; priceOverrideMinor?: number | null; agentPriceMinor?: number | null; note?: string }>(req);
   const sku = (body.sku ?? "").trim().toUpperCase();
   if (!/^[A-Z]+-[0-9.]+GB$/.test(sku)) return err("Invalid SKU (expected e.g. MTN-1GB)");
 
   const existing = await db.productOverride.findUnique({ where: { sku } });
+  const product = await db.product.findUnique({ where: { sku }, select: { sellingPriceMinor: true, agentPriceMinor: true } });
+  const customerPriceMinor = existing?.priceOverrideMinor && existing.priceOverrideMinor > 0 ? existing.priceOverrideMinor : product?.sellingPriceMinor ?? 0;
+  if (Object.prototype.hasOwnProperty.call(body, "agentPriceMinor") && body.agentPriceMinor !== null && (typeof body.agentPriceMinor !== "number" || !Number.isFinite(body.agentPriceMinor) || body.agentPriceMinor <= 0 || body.agentPriceMinor > customerPriceMinor)) {
+    return err("Agent price must be greater than zero and no higher than the current customer price.", 400);
+  }
   const data: { hidden: boolean; priceOverrideMinor: number | null; note: string | null; updatedBy: string } = {
     hidden: typeof body.hidden === "boolean" ? body.hidden : existing?.hidden ?? false,
     priceOverrideMinor:
@@ -29,6 +34,13 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
   };
 
   const saved = await db.productOverride.upsert({ where: { sku }, update: data, create: { sku, ...data } });
+  if (product && Object.prototype.hasOwnProperty.call(body, "agentPriceMinor")) {
+    const agentPriceMinor =
+      body.agentPriceMinor === null
+        ? null
+        : Math.round(Number(body.agentPriceMinor));
+    await db.product.update({ where: { sku }, data: { agentPriceMinor } });
+  }
   await writeAudit({ actorId: user.id, action: "product_override.upsert", entityType: "product_override", entityId: sku, oldValue: existing, newValue: saved });
   return ok(saved);
 }, ["super_admin", "admin"]);

@@ -1,7 +1,7 @@
 import { getAdminCatalogue } from "@/lib/current-store";
 import { ProductsManager, type ProductRow } from "@/components/admin-products";
 
-export const metadata = { title: "Store Products" };
+export const metadata = { title: "Data pricing" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminProductsPage() {
@@ -13,6 +13,9 @@ export default async function AdminProductsPage() {
     displayName: p.displayName,
     upstreamPriceMinor: p.upstreamPriceMinor,
     effectivePriceMinor: p.effectivePriceMinor,
+    originalPriceMinor: p.originalPriceMinor,
+    isOnSale: p.isOnSale,
+    agentPriceMinor: p.agentPriceMinor,
     hidden: p.hidden,
     hasOverride: p.hasOverride,
     note: p.note,
@@ -21,10 +24,14 @@ export default async function AdminProductsPage() {
   return (
     <div className="space-y-6">
       <div className="admin-card p-5 sm:p-6">
-        <p className="text-lg font-extrabold text-white">Store Products</p>
+        <p className="text-lg font-extrabold text-white">Data pricing</p>
         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-400">
-          Control what customers see. Hide a bundle, override its storefront price in cedis, or reset it to the upstream store settings. Changes apply the next time a storefront page loads.
+          Keep customer prices, original catalogue prices, and reseller rates clear in one place. Changes apply the next time a storefront page loads.
         </p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-brand-gold/20 bg-brand-gold/5 px-4 py-3 text-xs text-slate-300">
+          <span className="font-extrabold uppercase tracking-wider text-brand-goldLight">Reset window</span>
+          <span>Review promotional prices through 31 December, then use each bundle’s reset control to clear a manual customer-price override.</span>
+        </div>
       </div>
       <ProductsManager products={rows} />
     </div>

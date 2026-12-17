@@ -361,6 +361,9 @@ export interface AdminCatalogueRow {
   upstreamPriceMinor: number;
   /** Price after admin overrides, in pesewas. */
   effectivePriceMinor: number;
+  originalPriceMinor: number | null;
+  isOnSale: boolean;
+  agentPriceMinor: number | null;
   hidden: boolean;
   hasOverride: boolean;
   note: string | null;
@@ -414,6 +417,7 @@ export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
   const notes = new Map<string, string>();
   const hiddenFlags = new Map<string, boolean>();
   const priceOverrides = new Map<string, number>();
+  const agentPrices = new Map<string, number | null>();
   for (const [sku, o] of overrides) {
     hiddenFlags.set(sku, o.hidden);
     if (o.priceOverrideMinor != null && o.priceOverrideMinor > 0) priceOverrides.set(sku, o.priceOverrideMinor);
@@ -423,6 +427,13 @@ export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
     for (const r of rows) if (r.note) notes.set(r.sku, r.note);
   } catch {
     // notes are cosmetic - ignore lookup failures
+  }
+
+  try {
+    const rows = await db.product.findMany({ select: { sku: true, agentPriceMinor: true } });
+    for (const row of rows) agentPrices.set(row.sku, row.agentPriceMinor);
+  } catch {
+    // Agent prices are optional during an older deployment; keep the UI usable.
   }
 
   return [...base.values()]
@@ -436,6 +447,9 @@ export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
         displayName: p.displayName,
         upstreamPriceMinor: p.priceMinor,
         effectivePriceMinor: priceOverride ?? p.priceMinor,
+        originalPriceMinor: p.originalPriceMinor,
+        isOnSale: p.isOnSale,
+        agentPriceMinor: agentPrices.get(p.sku) ?? null,
         hidden,
         hasOverride: hidden || priceOverride != null,
         note: notes.get(p.sku) ?? null,

@@ -105,6 +105,7 @@ model Product {
   capacityGb       Float
   displayName      String // "MTN 1GB Data Bundle"
   sellingPriceMinor Int // retail price in pesewas
+  agentPriceMinor  Int? // admin-assigned reseller base price in pesewas
   isActive         Boolean  @default(true)
   sortOrder        Int      @default(0)
   lastSyncedAt     DateTime?

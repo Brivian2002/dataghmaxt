@@ -10,6 +10,7 @@ type ConnectivityHeroProps = {
   trackHref?: string;
   supportHref?: string;
   badge?: string;
+  logoUrl?: string | null;
 };
 
 const NETWORKS = [
@@ -26,6 +27,7 @@ export function ConnectivityHero({
   trackHref = "/track",
   supportHref,
   badge = BRAND.heroBadge,
+  logoUrl,
 }: ConnectivityHeroProps) {
   return (
     <section className="connectivity-hero relative isolate overflow-hidden">
@@ -33,7 +35,12 @@ export function ConnectivityHero({
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[0.95fr_1.05fr] lg:py-24">
         <div className="relative z-10">
           <div className="mb-6 flex items-center gap-3">
-            <span className="connectivity-logo"><Logo onDark /></span>
+            <span className="connectivity-logo">
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- reseller-controlled logo URL
+                <img src={logoUrl} alt={`${storeName} logo`} className="h-10 w-10 rounded-full object-cover" />
+              ) : storeName === BRAND.name ? <Logo onDark /> : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-gold text-sm font-black text-brand-navy">{storeName.trim().slice(0, 2).toUpperCase()}</span>}
+            </span>
           </div>
           <p className="connectivity-badge">{badge}</p>
           <h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.02] tracking-tight text-[#101827] sm:text-6xl">

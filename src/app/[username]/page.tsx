@@ -102,17 +102,19 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
+      <main className="w-full flex-1">
         <ConnectivityHero
           storeName={storeName}
           tagline={store.storeTagline}
           about={store.storeAbout}
+          logoUrl={store.storeLogoUrl}
           buyHref="#buy"
           trackHref="/track"
           supportHref={waNumber ? `https://wa.me/${waNumber}` : supportPhone ? `tel:${supportPhone}` : undefined}
           badge="Your store · Ghana data bundles"
         />
 
+        <div className="mx-auto max-w-6xl px-4 pb-10">
         <section className="mt-5">
           <DeliveryTrackerPanel compact />
         </section>
@@ -178,13 +180,11 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
 
         <section id="contact" className="mt-10 scroll-mt-24"><div className="flex flex-col items-start justify-between gap-5 rounded-3xl bg-brand-gold p-7 sm:flex-row sm:items-center"><div><p className="text-xs font-black uppercase tracking-[0.18em] text-brand-navy/70">Contact {storeName}</p><h2 className="mt-1 text-2xl font-black text-brand-navy">Need help with a bundle?</h2><p className="mt-2 text-sm font-semibold text-brand-navy/75">{supportPhone ? `Call ${supportPhone}` : 'Send us a WhatsApp message'} for fast order support.</p></div><div className="flex flex-wrap gap-3">{waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noreferrer" className="btn-navy">WhatsApp</a> : null}{supportPhone ? <a href={`tel:${supportPhone}`} className="connectivity-secondary">Call now</a> : null}</div></div></section>
 
-        {/* Company system: recruit the visitor as a sub-agent -> main site */}
+        {/* Simple reseller identity panel */}
         <section className="mt-10 grid gap-4 sm:grid-cols-2">
           <div className="card border-l-4 border-l-brand-gold p-5">
             <p className="text-sm text-brand-muted">
-              <span className="font-bold text-brand-navy">Why this page looks familiar:</span> {storeName} is an independent
-              reseller running on the DataGHmart platform. Prices, fulfilment, payments and support are handled by
-              DataGHmart&apos;s licensed infrastructure - every purchase you make here is credited to {storeName} automatically.
+              <span className="font-bold text-brand-navy">Shop with {storeName}.</span> Your order is credited to this store and support is available through the contact options above.
             </p>
           </div>
           <div className="card flex flex-col justify-between border-l-4 border-l-brand-navy p-5">
@@ -199,6 +199,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             </Link>
           </div>
         </section>
+        </div>
       </main>
 
       <ResellerSiteFooter

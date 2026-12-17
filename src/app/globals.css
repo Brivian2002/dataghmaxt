@@ -290,9 +290,13 @@ html {
 @keyframes signal-float{50%{transform:translateY(-10px) rotate(8deg);opacity:.55}}
 @keyframes bar-bounce{50%{transform:scaleY(.55);opacity:.6}}
 @media (prefers-reduced-motion: reduce){.connectivity-hero *{animation:none!important}}
-.theme-dark .connectivity-hero .connectivity-logo { background: rgba(255,255,255,.82); }
 
 .dashboard-nav-scroll { scrollbar-color: rgba(255,196,0,.8) rgba(255,255,255,.08); scrollbar-width: thin; }
 .dashboard-nav-scroll::-webkit-scrollbar { height: 6px; }
 .dashboard-nav-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,.06); border-radius: 999px; }
 .dashboard-nav-scroll::-webkit-scrollbar-thumb { background: rgba(255,196,0,.82); border-radius: 999px; }
+
+.tracker-tag { display:inline-flex; align-items:center; border-radius:5px; padding:1px 5px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10px; font-weight:800; line-height:1.35; }
+.tracker-tag-ref { background:rgba(110,231,183,.16); color:#a7f3d0; box-shadow:inset 0 0 0 1px rgba(110,231,183,.22); }
+.tracker-tag-date { background:rgba(250,204,21,.16); color:#fde68a; box-shadow:inset 0 0 0 1px rgba(250,204,21,.22); }
+.tracker-tag-time { background:rgba(250,204,21,.24); color:#fef08a; box-shadow:inset 0 0 0 1px rgba(250,204,21,.3); }

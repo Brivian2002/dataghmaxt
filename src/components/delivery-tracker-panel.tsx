@@ -14,6 +14,15 @@ type TrackerData = {
 
 function n(value: number | undefined) { return typeof value === "number" && Number.isFinite(value) ? value : 0; }
 function tone(status: string) { const v = status.toLowerCase(); return v.includes("deliver") || v.includes("complete") ? "text-emerald-300" : v.includes("fail") ? "text-rose-300" : "text-amber-200"; }
+function highlight(value: string) {
+  const parts = value.split(/(#[A-Za-z0-9_-]+|\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b)/g);
+  return parts.map((part, index) => {
+    if (/^#/.test(part)) return <span key={index} className="tracker-tag tracker-tag-ref">{part}</span>;
+    if (/^\d{1,2}:\d{2}/.test(part)) return <span key={index} className="tracker-tag tracker-tag-time">{part}</span>;
+    if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(part)) return <span key={index} className="tracker-tag tracker-tag-date">{part}</span>;
+    return <span key={index}>{part}</span>;
+  });
+}
 
 export function DeliveryTrackerPanel({ compact = false }: { compact?: boolean }) {
   const [data, setData] = useState<TrackerData | null>(null);
@@ -60,7 +69,7 @@ export function DeliveryTrackerPanel({ compact = false }: { compact?: boolean })
       </div>
 
       <div className="mt-3 grid gap-2 sm:grid-cols-[1.25fr_1fr]">
-        <div className="tracker-readout"><div className="flex items-center justify-between"><p className="tracker-label">LATEST EVENT</p><span className="text-[10px] text-emerald-300">● LIVE</span></div><p className="mt-2 truncate text-xs font-semibold text-slate-200">{data?.lastDelivered?.summary ?? "Awaiting completed delivery signal"}</p><p className="mt-1 truncate font-mono text-[10px] text-slate-500">{data?.checkingNow?.summary ?? "queue://delivery/monitor"}</p></div>
+        <div className="tracker-readout"><div className="flex items-center justify-between"><p className="tracker-label">LATEST EVENT</p><span className="text-[10px] text-emerald-300">● LIVE</span></div><p className="mt-2 truncate text-xs font-semibold text-slate-200">{highlight(data?.lastDelivered?.summary ?? "Awaiting completed delivery signal")}</p><p className="mt-1 truncate font-mono text-[10px] text-slate-500">{highlight(data?.checkingNow?.summary ?? "queue://delivery/monitor")}</p></div>
         <div className="tracker-readout"><p className="tracker-label">NEXT POLL</p><p className="mt-2 text-xs font-semibold text-slate-200">{scanner?.waiting ? `~${n(scanner.waitSeconds)} seconds` : scanner?.active ? "Running now" : "Standby"}</p><p className="mt-1 text-[10px] text-slate-500">{loading ? "initializing telemetry" : updatedAt ? `updated ${updatedAt.toLocaleTimeString("en-GB")}` : "waiting for signal"}</p></div>
       </div>
 

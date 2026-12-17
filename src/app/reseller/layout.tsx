@@ -5,7 +5,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 /**
  * White-label agent dashboard: the chrome (name, logo, storefront link) comes
  * from the reseller's own store settings - never the DataGHmart brand. Only a
- * small "Powered by DataGHmart" attribution line anchors the company system.
+ * The reseller dashboard uses only the reseller's own identity.
  */
 const GROUPS = [
   {
@@ -58,7 +58,6 @@ export default async function ResellerLayout({ children }: { children: React.Rea
         name: storeName,
         logoUrl: reseller.storeLogoUrl,
         initials,
-        attribution: "Powered by DataGHmart",
         homeHref: `/${reseller.username}`,
       }}
     >

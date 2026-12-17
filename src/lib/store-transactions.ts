@@ -114,7 +114,7 @@ async function confirmStorePayment(intent: {
   id: string;
   internalOrderId: string;
   amountMinor: number;
-  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string };
+  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string; basePriceMinor: number | null; costPriceMinor: number | null };
 }): Promise<{ verified: boolean; credited: boolean }> {
   const updated = await db.paymentIntent.updateMany({
     where: { id: intent.id, status: { not: "payment_verified" } },
@@ -131,14 +131,27 @@ async function confirmStorePayment(intent: {
   const existingSale = await db.platformLedgerEntry.findFirst({ where: { entryType: "sale", reference: saleReference } });
   if (!existingSale) await db.platformLedgerEntry.create({ data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: "GHS", reference: saleReference } });
 
+  // Upstream cost of the store-fulfilled bundle, snapshotted at checkout - the
+  // admin's margin on this sale is base - cost (recorded once, idempotent).
+  if (intent.order.costPriceMinor != null && intent.order.costPriceMinor > 0) {
+    const costReference = `store-cost:${intent.order.publicReference}`;
+    const existingCost = await db.platformLedgerEntry.findFirst({ where: { entryType: "supplier_cost", reference: costReference } });
+    if (!existingCost) {
+      await db.platformLedgerEntry.create({
+        data: { orderId: intent.internalOrderId, entryType: "supplier_cost", amountMinor: -intent.order.costPriceMinor, currency: "GHS", reference: costReference },
+      });
+    }
+  }
+
   if (!intent.order.resellerId) return { verified: true, credited: false };
-  const product = await db.product.findUnique({ where: { sku: intent.order.sku }, select: { sellingPriceMinor: true } });
+  // Reseller profit = their markup over the admin's price, snapshotted at
+  // checkout; base-priced referral sales fall back to the configured commission.
   const { creditResellerForSale } = await import("@/lib/profit");
   const credit = await creditResellerForSale({
     resellerId: intent.order.resellerId,
     reference: intent.order.publicReference,
     sellingPriceMinor: intent.order.sellingPriceMinor,
-    basePriceMinor: product?.sellingPriceMinor ?? null,
+    basePriceMinor: intent.order.basePriceMinor ?? (await db.product.findUnique({ where: { sku: intent.order.sku }, select: { sellingPriceMinor: true } }))?.sellingPriceMinor ?? null,
     orderId: intent.order.id,
   });
   return { verified: true, credited: credit.credited };
@@ -158,7 +171,7 @@ interface PendingIntentRow {
   internalOrderId: string;
   providerReference: string;
   amountMinor: number;
-  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string };
+  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string; basePriceMinor: number | null; costPriceMinor: number | null };
 }
 
 /** Shared verification loop: match each pending intent against the store feed, confirm + credit. */

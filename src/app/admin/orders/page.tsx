@@ -5,6 +5,7 @@ import { ReconcileButton } from "@/components/admin-actions";
 import { DeleteUnverifiedOrderButton, VerifyOrderPaymentButton } from "@/components/admin-payment-actions";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
+import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export const metadata = { title: "Orders" };
 
@@ -21,17 +22,24 @@ export default async function AdminOrdersPage() {
       intents: { orderBy: { createdAt: "desc" }, select: { provider: true, providerReference: true, status: true } },
     },
   });
+  // InternalOrder carries no reseller relation - resolve store names by id map.
+  const resellerRows = await db.reseller.findMany({ select: { id: true, username: true, storeName: true } });
+  const resellerById = new Map(resellerRows.map((r) => [r.id, r]));
+  const ledger = await ledgerByOrder(orders.map((o) => o.id));
 
   return (
     <div className="space-y-5">
       <div className="admin-card overflow-x-auto">
-        <table className="w-full min-w-[900px]">
+        <table className="w-full min-w-[1240px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Reference</th>
+              <th className="th">Store</th>
               <th className="th">Bundle</th>
-              <th className="th">Recipient</th>
-              <th className="th">Amount</th>
+              <th className="th">Customer paid</th>
+              <th className="th">Cost / Base</th>
+              <th className="th">Reseller profit</th>
+              <th className="th">Admin profit</th>
               <th className="th">Payment</th>
               <th className="th">Fulfilment</th>
               <th className="th">Routed</th>
@@ -51,16 +59,58 @@ export default async function AdminOrdersPage() {
               const safePaymentIntents = o.intents.every((intent) => ["payment_failed", "abandoned"].includes(intent.status));
               const canDelete = safePaymentState && safeSupplierState && safeAttempts && safePaymentIntents;
               const latestIntent = o.intents[0];
+              const money = computeOrderMoney(o, ledger.get(o.id) ?? []);
+              const oReseller = o.resellerId ? resellerById.get(o.resellerId) : null;
+              // Expected values from the sale-time snapshots when the ledger
+              // has not caught up yet - never show a fake zero.
+              const resellerExpected = o.resellerId && o.basePriceMinor != null ? o.sellingPriceMinor - o.basePriceMinor : null;
+              const adminExpected =
+                o.costPriceMinor != null
+                  ? (o.resellerId && o.basePriceMinor != null ? o.basePriceMinor : o.sellingPriceMinor) - o.costPriceMinor
+                  : null;
+              const resellerProfit = money.verified && (money.resellerProfitMinor > 0 || !o.resellerId)
+                ? money.resellerProfitMinor
+                : (money.resellerProfitMinor > 0 ? money.resellerProfitMinor : resellerExpected);
+              const adminProfit = money.verified ? money.adminProfitMinor : adminExpected;
               return (
                 <tr key={o.id} className="hover:bg-white/5 align-top">
                   <td className="td">
                     <Link href={`/orders/${o.publicReference}`} className="font-bold text-white hover:text-brand-goldHover">{o.publicReference}</Link>
                     <p className="text-[11px] text-slate-400">{new Date(o.createdAt).toLocaleString("en-GB")}</p>
                   </td>
+                  <td className="td">
+                    {oReseller ? (
+                      <>
+                        <p className="font-semibold">{oReseller.storeName ?? `@${oReseller.username}`}</p>
+                        <p className="text-[11px] text-slate-400">agent store</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-semibold">DataGHmart</p>
+                        <p className="text-[11px] text-slate-400">main store</p>
+                      </>
+                    )}
+                  </td>
                   <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
-                  <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
                   <td className="td font-semibold">{formatGHS(o.sellingPriceMinor)}</td>
-                  <td className="td"><PaymentPill status={o.paymentStatus} /></td>
+                  <td className="td text-xs">
+                    <p>Cost: {o.costPriceMinor != null ? formatGHS(o.costPriceMinor) : "—"}</p>
+                    <p>Base: {o.basePriceMinor != null ? formatGHS(o.basePriceMinor) : "—"}</p>
+                  </td>
+                  <td className="td text-xs font-semibold">
+                    {o.resellerId
+                      ? resellerProfit != null
+                        ? `${formatGHS(resellerProfit)}${money.verified ? "" : " (expected)"}`
+                        : "—"
+                      : "— (direct sale)"}
+                  </td>
+                  <td className="td text-xs font-bold text-brand-goldLight">
+                    {adminProfit != null ? `${formatGHS(adminProfit)}${money.verified ? "" : " (expected)"}` : "—"}
+                  </td>
+                  <td className="td">
+                    <PaymentPill status={o.paymentStatus} />
+                    {latestIntent ? <p className="mt-1 font-mono text-[10px] text-slate-400">{latestIntent.providerReference}</p> : null}
+                  </td>
                   <td className="td"><SupplierPill status={o.supplierStatus} /></td>
                   <td className="td text-xs">
                     <p>Home: {o.homeSupplier?.displayName ?? "—"}</p>
@@ -90,7 +140,10 @@ export default async function AdminOrdersPage() {
         </table>
       </div>
       <p className="text-xs text-slate-400">
-        Payment verification checks the actual provider and amount before fulfilment. Cleanup hides only failed/abandoned or stale unpaid orders with no live payment intent or active fulfilment attempt; it never erases payment records and blocks verified orders. Reconciliation replays the original supplier attempt with the same idempotency key.
+        Cost / Base are the prices snapshotted at checkout (upstream cost and the admin&apos;s main-store price). Reseller profit is the agent&apos;s markup
+        over the base price; admin profit is the sale minus cost, gateway fees and reseller profit — recorded amounts once payment verifies, snapshot-based
+        expectations before that. Payment verification checks the actual provider and amount before fulfilment; reconciliation replays the original supplier
+        attempt with the same idempotency key.
       </p>
     </div>
   );

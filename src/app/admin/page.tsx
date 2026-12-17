@@ -5,7 +5,7 @@ import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 
 export default async function AdminOverview() {
-  const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders] = await Promise.all([
+  const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders, agentSide, directSide, owedWithdrawals, owedPayouts] = await Promise.all([
     db.customer.count(),
     db.internalOrder.count(),
     db.internalOrder.count({ where: { paymentStatus: "payment_verified" } }),
@@ -17,6 +17,18 @@ export default async function AdminOverview() {
       take: 6,
       include: { customer: { select: { normalizedPhone: true } }, actualSupplier: { select: { displayName: true } } },
     }),
+    // Profit split by store type: net of sale - cost - fees - commission,
+    // restricted to order-backed ledger rows (per store type).
+    db.platformLedgerEntry.aggregate({
+      where: { orderId: { not: null }, order: { resellerId: { not: null } } },
+      _sum: { amountMinor: true },
+    }),
+    db.platformLedgerEntry.aggregate({
+      where: { orderId: { not: null }, order: { resellerId: null } },
+      _sum: { amountMinor: true },
+    }),
+    db.withdrawalRequest.aggregate({ where: { status: { in: ["pending", "approved"] } }, _sum: { amountMinor: true } }),
+    db.adminPayout.aggregate({ where: { status: { in: ["pending", "processing", "review"] } }, _sum: { amountMinor: true } }),
   ]);
 
   const pending = await db.internalOrder.count({ where: { supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } });
@@ -48,6 +60,9 @@ export default async function AdminOverview() {
         <StatCard label="Confirmed orders" value={String(confirmedOrders)} hint={`${orders} total created`} />
         <StatCard label="Gross sales" value={formatGHS(saleSum._sum.amountMinor ?? 0)} accent />
         <StatCard label="Platform profit" value={formatGHS(ledgerSum._sum.amountMinor ?? 0)} hint="Sales − costs − fees − commissions" />
+        <StatCard label="Profit — agent stores" value={formatGHS(agentSide._sum.amountMinor ?? 0)} hint="Net of reseller profit paid out" />
+        <StatCard label="Profit — direct sales" value={formatGHS(directSide._sum.amountMinor ?? 0)} hint="Main-store sales, no reseller profit" />
+        <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Pending withdrawals + admin payouts" />
         <StatCard label="Pending dispatch" value={String(pending)} />
         <StatCard label="Unresolved attempts" value={String(unresolved)} hint={unresolved > 0 ? "Run reconciliation" : "All clear"} />
         <StatCard label="Suppliers" value={`${suppliers.filter((s) => s.enabled).length}/${suppliers.length} enabled`} />

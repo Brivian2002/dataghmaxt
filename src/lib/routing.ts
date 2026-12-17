@@ -425,13 +425,17 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
 
   // Profit sharing: reseller commission + parent override (company tree).
   if (order.resellerId) {
-    const product = await db.product.findUnique({ where: { sku: order.sku }, select: { sellingPriceMinor: true } });
+    // Prefer the base price snapshotted at checkout; fall back to today's
+    // catalogue price only for orders created before snapshots existed.
+    const product = order.basePriceMinor != null
+      ? null
+      : await db.product.findUnique({ where: { sku: order.sku }, select: { sellingPriceMinor: true } });
     const { creditResellerForSale } = await import("@/lib/profit");
     await creditResellerForSale({
       resellerId: order.resellerId,
       reference: supplierReference || order.publicReference,
       sellingPriceMinor: order.sellingPriceMinor,
-      basePriceMinor: product?.sellingPriceMinor ?? null,
+      basePriceMinor: order.basePriceMinor ?? product?.sellingPriceMinor ?? null,
       orderId,
     });
   }

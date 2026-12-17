@@ -221,6 +221,10 @@ model InternalOrder {
   capacityGb       Float
   recipient        String // normalized recipient phone
   sellingPriceMinor Int
+  // Price snapshots captured at checkout so profit math can never be
+  // distorted by later catalogue changes (every cedi accounted for).
+  basePriceMinor   Int? // main-store (admin) price at sale time - the admin's price to resellers
+  costPriceMinor   Int? // upstream supplier cost at sale time
   currency         String   @default("GHS")
   // payment side: created | awaiting_payment | payment_pending | payment_verified |
   //               payment_failed | abandoned | refund_pending | refunded | chargeback

@@ -25,38 +25,75 @@ export default async function ResellerOrdersPage() {
     take: 100,
     include: { customer: { select: { normalizedPhone: true } } },
   });
+  // What each order actually credited, plus the price snapshot so profit is
+  // never a fake zero: verified sales show the recorded credit, pending ones
+  // show the expected markup (selling price - admin base price).
+  const [ledgerRows, totalSales] = await Promise.all([
+    db.resellerEarningsLedger.findMany({
+      where: { resellerId: reseller.id, orderId: { in: orders.map((o) => o.id) } },
+      select: { orderId: true, creditMinor: true },
+    }),
+    db.internalOrder.aggregate({
+      where: { resellerId: reseller.id, supplierStatus: "completed" },
+      _sum: { sellingPriceMinor: true },
+    }),
+  ]);
+  const creditByOrder = new Map(ledgerRows.map((r) => [r.orderId, r.creditMinor]));
+  const totalSalesMinor = totalSales._sum.sellingPriceMinor ?? 0;
 
   return (
-    <div className="admin-card overflow-x-auto">
-      <table className="w-full min-w-[720px]">
-        <thead className="border-b border-white/10 bg-white/5">
-          <tr>
-            <th className="th">Reference</th>
-            <th className="th">Bundle</th>
-            <th className="th">Customer</th>
-            <th className="th">Amount</th>
-            <th className="th">Payment</th>
-            <th className="th">Fulfilment</th>
-            <th className="th">Placed</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-white/10">
-          {orders.map((o) => (
-            <tr key={o.id} className="hover:bg-white/5">
-              <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldHover">{o.publicReference}</Link></td>
-              <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
-              <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
-              <td className="td font-semibold">{formatGHS(o.sellingPriceMinor)}</td>
-              <td className="td"><PaymentPill status={o.paymentStatus} /></td>
-              <td className="td"><SupplierPill status={o.supplierStatus} /></td>
-              <td className="td text-xs">{new Date(o.createdAt).toLocaleString("en-GB")}</td>
+    <div className="space-y-5">
+      <div className="admin-card overflow-x-auto">
+        <table className="w-full min-w-[860px]">
+          <thead className="border-b border-white/10 bg-white/5">
+            <tr>
+              <th className="th">Reference</th>
+              <th className="th">Bundle</th>
+              <th className="th">Customer</th>
+              <th className="th">Sale price</th>
+              <th className="th">Your profit</th>
+              <th className="th">Payment</th>
+              <th className="th">Fulfilment</th>
+              <th className="th">Placed</th>
             </tr>
-          ))}
-          {orders.length === 0 ? (
-            <tr><td className="td text-slate-400" colSpan={7}>No orders yet.</td></tr>
-          ) : null}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-white/10">
+            {orders.map((o) => {
+              const credited = creditByOrder.get(o.id) ?? null;
+              const expected = o.basePriceMinor != null ? Math.max(0, o.sellingPriceMinor - o.basePriceMinor) : null;
+              const profit = credited ?? expected;
+              return (
+                <tr key={o.id} className="hover:bg-white/5">
+                  <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldHover">{o.publicReference}</Link></td>
+                  <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
+                  <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
+                  <td className="td font-semibold">{formatGHS(o.sellingPriceMinor)}</td>
+                  <td className="td font-bold text-brand-goldHover">
+                    {profit != null ? (
+                      <>
+                        {formatGHS(profit)}
+                        {credited == null ? <span className="ml-1 text-[10px] font-semibold text-slate-400">(expected)</span> : null}
+                      </>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="td"><PaymentPill status={o.paymentStatus} /></td>
+                  <td className="td"><SupplierPill status={o.supplierStatus} /></td>
+                  <td className="td text-xs">{new Date(o.createdAt).toLocaleString("en-GB")}</td>
+                </tr>
+              );
+            })}
+            {orders.length === 0 ? (
+              <tr><td className="td text-slate-400" colSpan={8}>No orders yet.</td></tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-400">
+        Your profit is your markup over the admin&apos;s base price, recorded when the payment verifies (base-priced referral sales earn the configured
+        {(reseller.commissionBp / 100).toFixed(1)}% commission). Completed sales so far: {formatGHS(totalSalesMinor)}.
+      </p>
     </div>
   );
 }

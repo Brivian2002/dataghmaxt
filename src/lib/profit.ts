@@ -20,6 +20,21 @@ export interface CreditResult {
 }
 
 /**
+ * Pure profit rule: the reseller's markup over the admin's base price is their
+ * profit; a sale at exactly the base price earns the configured commission
+ * (base-priced referral); a sale below base earns nothing (never reward a loss).
+ * Sales without a base-price snapshot keep the commission model.
+ */
+export function resolveResellerCreditMinor(sellingPriceMinor: number, basePriceMinor: number | null | undefined, commissionBp: number): number {
+  const commission = Math.round((sellingPriceMinor * commissionBp) / 10000);
+  if (basePriceMinor == null) return commission;
+  const margin = sellingPriceMinor - basePriceMinor;
+  if (margin > 0) return margin;
+  if (margin === 0) return commission;
+  return 0;
+}
+
+/**
  * Credit a completed sale to the storefront's reseller and their parent.
  * reference must be unique per sale (order reference). orderId is set only
  * for InternalOrder-backed sales (PlatformLedgerEntry FK); MashUp and checker
@@ -35,15 +50,8 @@ export async function creditResellerForSale(input: {
   const reseller = await db.reseller.findUnique({ where: { id: input.resellerId } });
   if (!reseller) return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "reseller not found" };
 
-  // A reseller's visible markup is the clearest source of truth for storefront
-  // sales. If the sale was made at the platform/base price, retain the configured
-  // commission so default-priced referrals still earn money.
-  const hasBasePrice = input.basePriceMinor != null;
-  const margin = hasBasePrice ? input.sellingPriceMinor - input.basePriceMinor! : 0;
-  const commission = Math.round((input.sellingPriceMinor * reseller.commissionBp) / 10000);
-  // A base-priced sale (zero margin) uses the configured commission fallback;
-  // an invalid below-base sale earns nothing rather than rewarding a loss.
-  const credit = hasBasePrice ? (margin >= 0 ? (margin > 0 ? margin : commission) : 0) : commission;
+  // The reseller's visible markup is the source of truth for storefront sales.
+  const credit = resolveResellerCreditMinor(input.sellingPriceMinor, input.basePriceMinor ?? null, reseller.commissionBp);
   const empty: CreditResult = { credited: false, resellerCreditMinor: credit, parentCreditMinor: 0, parentResellerId: reseller.parentResellerId ?? null, detail: "nothing to credit" };
   if (credit <= 0) return empty;
 

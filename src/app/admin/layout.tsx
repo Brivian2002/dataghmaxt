@@ -34,6 +34,7 @@ const GROUPS = [
   {
     group: "Services",
     items: [
+      { href: "/admin/delivery-tracker", label: "Delivery tracker", icon: "activity" },
       { href: "/admin/checkers", label: "Result Checkers", icon: "file" },
       { href: "/admin/bulk", label: "Bulk Purchase", icon: "box" },
     ],

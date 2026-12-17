@@ -1,5 +1,6 @@
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { TrackClient } from "@/components/track-client";
+import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 
 export const metadata = { title: "Track Order" };
 
@@ -15,6 +16,9 @@ export default function TrackPage() {
           Enter your order reference, transaction ID or the recipient phone number from checkout. No account is required.
         </p>
         <TrackClient />
+        <div className="mt-12">
+          <DeliveryTrackerPanel />
+        </div>
       </main>
       <SiteFooter />
     </div>

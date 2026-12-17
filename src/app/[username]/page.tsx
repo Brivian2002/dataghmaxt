@@ -111,6 +111,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
               Buy a bundle
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </a>
+            <Link href="/track" className="btn-on-dark">Live delivery tracking</Link>
             {waNumber ? (
               <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="btn-on-dark">WhatsApp support</a>
             ) : null}

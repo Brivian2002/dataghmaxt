@@ -28,6 +28,7 @@ export interface DashboardBrand {
 /** SVG stroke paths per nav icon name (24x24 grid). */
 const ICON_PATHS: Record<string, string[]> = {
   grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
+  activity: ["M3 12h4l3-8 4 16 3-8h4"],
   megaphone: ["M3 11l18-5v12L3 13v-2z", "M11.6 16.8a3 3 0 11-5.8-1.6"],
   box: ["M21 8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z", "M3.3 7l8.7 5 8.7-5", "M12 22V12"],
   layers: ["M12 2L2 7l10 5 10-5-10-5z", "M2 17l10 5 10-5", "M2 12l10 5 10-5"],
@@ -165,7 +166,7 @@ export function DashboardChrome({
       </aside>
 
       {/* main column */}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 bg-[#0f1a2e]">
         {/* mobile top bar */}
         <header className="border-b border-white/5 bg-brand-navy/80 px-4 py-3 lg:hidden">
           <div className="flex items-center justify-between gap-3">
@@ -179,7 +180,7 @@ export function DashboardChrome({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <main className="mx-auto min-h-screen w-full max-w-7xl bg-[#0f1a2e] px-4 py-6 sm:px-6 lg:py-8">
           {showResellerBackLink ? (
             <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
               <span aria-hidden="true">←</span> Back to reseller dashboard

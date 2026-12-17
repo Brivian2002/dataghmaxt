@@ -3,14 +3,20 @@ import { getSessionUser } from "@/lib/auth";
 import { StatCard, Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
+import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const metadata = { title: "Earnings" };
+export const dynamic = "force-dynamic";
 
 export default async function ResellerEarningsPage() {
   const user = await getSessionUser();
   if (!user) return null;
   const reseller = await db.reseller.findUnique({ where: { userId: user?.id ?? "" } });
   if (!reseller) return null;
+
+  // Live money check: confirm this agent's pending store-handoff payments
+  // against the store's authenticated transaction feed before showing numbers.
+  await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
   const entries = await db.resellerEarningsLedger.findMany({
     where: { resellerId: reseller.id },

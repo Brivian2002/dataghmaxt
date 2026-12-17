@@ -6,6 +6,7 @@ import { formatGHC } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { StoreLinkCard } from "@/components/store-link-card";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
+import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,10 @@ export default async function ResellerOverview() {
   if (!user) return null;
   const reseller = await db.reseller.findUnique({ where: { userId: user!.id } });
   if (!reseller) return null;
+
+  // Live money check: confirm this agent's pending store-handoff payments
+  // against the store's authenticated transaction feed before showing numbers.
+  await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
   const [customers, orders, earningsAgg, availableMinor] = await Promise.all([
     db.customer.count({ where: { resellerId: reseller.id } }),

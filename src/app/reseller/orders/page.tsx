@@ -4,14 +4,20 @@ import { getSessionUser } from "@/lib/auth";
 import { PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
+import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const metadata = { title: "My Orders" };
+export const dynamic = "force-dynamic";
 
 export default async function ResellerOrdersPage() {
   const user = await getSessionUser();
   if (!user) return null;
   const reseller = await db.reseller.findUnique({ where: { userId: user?.id ?? "" } });
   if (!reseller) return null;
+
+  // Live money check: confirm this agent's pending store-handoff payments
+  // against the store's authenticated transaction feed before listing orders.
+  await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
   const orders = await db.internalOrder.findMany({
     where: { resellerId: reseller.id },

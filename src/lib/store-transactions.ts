@@ -152,6 +152,43 @@ export interface StoreSyncResult {
   detail: string;
 }
 
+/** Minimal shape the verification loop needs from a pending PaymentIntent row. */
+interface PendingIntentRow {
+  id: string;
+  internalOrderId: string;
+  providerReference: string;
+  amountMinor: number;
+  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string };
+}
+
+/** Shared verification loop: match each pending intent against the store feed, confirm + credit. */
+async function verifyPendingIntents(intents: PendingIntentRow[], result: StoreSyncResult): Promise<void> {
+  for (const intent of intents) {
+    result.checked += 1;
+    const txn = await findStoreTransaction([intent.providerReference, intent.order?.publicReference].filter(Boolean) as string[]);
+    if (!txn) continue;
+    if (!isSuccessfulStatus(txn.status)) continue;
+    if (txn.amountMinor != null && txn.amountMinor !== intent.amountMinor) {
+      await writeAudit({
+        action: "store_txn.amount_mismatch",
+        entityType: "payment_intent",
+        entityId: intent.id,
+        newValue: { expected: intent.amountMinor, seen: txn.amountMinor, reference: txn.reference },
+      });
+      continue;
+    }
+    const confirmation = await confirmStorePayment(intent);
+    if (confirmation.verified) result.verified += 1;
+    if (confirmation.credited) result.credited += 1;
+    await writeAudit({
+      action: "store_txn.verified",
+      entityType: "internal_order",
+      entityId: intent.order?.id ?? intent.id,
+      newValue: { reference: intent.order?.publicReference, storeReference: intent.providerReference },
+    });
+  }
+}
+
 /**
  * Verify pending datamart_store payment intents against the store transaction
  * list; a matched + successful transaction confirms payment, marks the order
@@ -176,32 +213,58 @@ export async function syncStoreTransactions(maxIntents = 100): Promise<StoreSync
     return result;
   }
   result.ok = true;
-  for (const intent of intents) {
-    result.checked += 1;
-    const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
-    if (!txn) continue;
-    if (!isSuccessfulStatus(txn.status)) continue;
-    if (txn.amountMinor != null && txn.amountMinor !== intent.amountMinor) {
-      await writeAudit({
-        action: "store_txn.amount_mismatch",
-        entityType: "payment_intent",
-        entityId: intent.id,
-        newValue: { expected: intent.amountMinor, seen: txn.amountMinor, reference: txn.reference },
-      });
-      continue;
-    }
-    const confirmation = await confirmStorePayment(intent);
-    if (confirmation.verified) result.verified += 1;
-    if (confirmation.credited) result.credited += 1;
-    await writeAudit({
-      action: "store_txn.verified",
-      entityType: "internal_order",
-      entityId: intent.order?.id ?? intent.id,
-      newValue: { reference: intent.order?.publicReference, storeReference: intent.providerReference },
-    });
-  }
+  await verifyPendingIntents(intents, result);
   result.detail = `Matched ${result.verified}/${result.checked} pending checkout(s) against the store transaction list`;
   return result;
+}
+
+/**
+ * Per-reseller in-process throttle: reseller pages trigger this on every view,
+ * so a browsing session must not hammer the store API more than once per
+ * 45 seconds (and never at all when the agent has nothing pending).
+ */
+const scopedSyncAt = new Map<string, number>();
+const SCOPED_SYNC_THROTTLE_MS = 45_000;
+
+/**
+ * Live verification scoped to ONE reseller's pending store checkouts. Called
+ * from the reseller dashboard/earnings/withdraw/orders pages so the numbers a
+ * reseller sees reflect payments the store collected moments ago - no waiting
+ * for the daily cron or the admin sync button.
+ */
+export async function syncStoreTransactionsForReseller(resellerId: string, opts?: { force?: boolean }): Promise<StoreSyncResult> {
+  const result: StoreSyncResult = { ok: true, checked: 0, verified: 0, credited: 0, detail: "" };
+  try {
+    const last = scopedSyncAt.get(resellerId) ?? 0;
+    if (!opts?.force && Date.now() - last < SCOPED_SYNC_THROTTLE_MS) {
+      result.detail = "Synced moments ago - showing current numbers";
+      return result;
+    }
+    scopedSyncAt.set(resellerId, Date.now());
+
+    const intents = await db.paymentIntent.findMany({
+      where: { provider: "datamart_store", status: { in: ["created", "payment_pending"] }, order: { resellerId } },
+      include: { order: true },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    });
+    if (intents.length === 0) {
+      result.detail = "No pending store checkouts for this agent";
+      return result;
+    }
+
+    const page1 = await fetchStoreTransactions(1, 100);
+    if (!page1) {
+      result.ok = false;
+      result.detail = "Store transaction list is not reachable with the configured keys - numbers shown may lag";
+      return result;
+    }
+    await verifyPendingIntents(intents, result);
+    result.detail = `Live check matched ${result.verified}/${result.checked} pending checkout(s)`;
+    return result;
+  } catch (e) {
+    return { ok: false, checked: 0, verified: 0, credited: 0, detail: e instanceof Error ? e.message : "reseller store sync failed" };
+  }
 }
 
 /**

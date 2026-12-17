@@ -5,14 +5,20 @@ import { StatCard } from "@/components/ui";
 import { WithdrawClient } from "@/components/withdraw-client";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { formatGHS } from "@/lib/money";
+import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const metadata = { title: "Withdraw" };
+export const dynamic = "force-dynamic";
 
 export default async function ResellerWithdrawPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   const reseller = await db.reseller.findUnique({ where: { userId: user.id } });
   if (!reseller) redirect("/login");
+
+  // Live money check: confirm this agent's pending store-handoff payments
+  // against the store's authenticated transaction feed before showing numbers.
+  await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
   const [availableMinor, lifetime] = await Promise.all([
     resellerAvailableBalanceMinor(reseller.id),

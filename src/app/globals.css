@@ -241,3 +241,53 @@ html {
 .tracker-metric { border:1px solid rgba(255,255,255,.07); border-radius:12px; background:rgba(255,255,255,.035); padding:9px 10px; }
 .tracker-readout { border:1px solid rgba(255,255,255,.07); border-radius:12px; background:rgba(255,255,255,.025); padding:10px 12px; }
 .tracker-label { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:9px; font-weight:700; letter-spacing:.16em; color:#64748b; }
+
+/* ---------- yellow connectivity storefront hero ---------- */
+.connectivity-hero {
+  background: #ffd24d;
+  color: #101827;
+}
+.connectivity-grid {
+  position: absolute; inset: 0; opacity: .22; pointer-events: none;
+  background-image: linear-gradient(rgba(16,24,39,.15) 1px, transparent 1px), linear-gradient(90deg, rgba(16,24,39,.15) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: linear-gradient(90deg, black, transparent 82%);
+}
+.connectivity-logo { display: inline-flex; border-radius: 14px; background: rgba(255,255,255,.72); padding: 8px 12px; box-shadow: 0 12px 26px rgba(16,24,39,.12); }
+.connectivity-logo > * { transform: scale(.92); transform-origin: left center; }
+.connectivity-powered { border: 1px solid rgba(16,24,39,.2); border-radius: 999px; padding: 7px 11px; color: #24344a; font-size: 10px; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; }
+.connectivity-badge { display: inline-flex; border-radius: 999px; background: rgba(255,255,255,.55); padding: 8px 12px; color: #24344a; font-size: 11px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.connectivity-primary { display: inline-flex; align-items: center; gap: 10px; border-radius: 13px; background: #101827; padding: 13px 18px; color: #ffd24d; font-size: 14px; font-weight: 900; box-shadow: 0 12px 26px rgba(16,24,39,.2); transition: transform .2s, background .2s; }
+.connectivity-primary:hover { transform: translateY(-2px); background: #075985; }
+.connectivity-secondary { display: inline-flex; align-items: center; border: 1px solid rgba(16,24,39,.3); border-radius: 13px; padding: 12px 17px; color: #101827; font-size: 14px; font-weight: 900; transition: background .2s, transform .2s; }
+.connectivity-secondary:hover { transform: translateY(-2px); background: rgba(255,255,255,.45); }
+.connectivity-stage { isolation: isolate; }
+.connectivity-sun { position:absolute; left:50%; top:50%; height:188px; width:188px; transform:translate(-50%,-50%); border-radius:50%; background: radial-gradient(circle at 35% 30%, #fff7c7 0 8%, #ffd000 42%, #f2a500 100%); box-shadow: 0 0 0 18px rgba(255,255,255,.18), 0 24px 70px rgba(155,93,0,.25); animation: hero-pulse 3.5s ease-in-out infinite; }
+.signal-orbit { position:absolute; left:50%; top:50%; border: 1px solid rgba(16,24,39,.28); border-radius:50%; transform:translate(-50%,-50%) rotate(-18deg); }
+.orbit-one { height:230px; width:390px; animation: orbit-spin 13s linear infinite; }
+.orbit-two { height:310px; width:500px; animation: orbit-spin 18s linear infinite reverse; }
+.orbit-three { height:390px; width:570px; animation: orbit-spin 24s linear infinite; }
+.network-wheel { position:absolute; inset:0; animation: wheel-float 5s ease-in-out infinite; }
+.network-pill { position:absolute; display:flex; align-items:center; gap:7px; border-radius:999px; padding:9px 13px; box-shadow:0 12px 22px rgba(16,24,39,.18); font-size:11px; font-weight:900; }
+.network-pill i { height:7px; width:7px; border-radius:50%; box-shadow:0 0 0 4px rgba(255,255,255,.22); }
+.network-pill-0 { left: 15%; top: 16%; animation: network-drift 5s ease-in-out infinite; }
+.network-pill-1 { right: 8%; top: 42%; animation: network-drift 5s .8s ease-in-out infinite; }
+.network-pill-2 { left: 22%; bottom: 13%; animation: network-drift 5s 1.6s ease-in-out infinite; }
+.wheel-core { position:absolute; left:50%; top:50%; display:flex; height:104px; width:104px; transform:translate(-50%,-50%); flex-direction:column; align-items:center; justify-content:center; border:1px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(255,255,255,.22); backdrop-filter:blur(8px); }
+.wheel-core small { margin-top:7px; color:#24344a; font-size:8px; font-weight:900; letter-spacing:.12em; }
+.wheel-bars { display:flex; height:28px; align-items:end; gap:4px; }
+.wheel-bars b { display:block; width:5px; border-radius:8px; background:#101827; animation: bar-bounce 1.2s ease-in-out infinite; }
+.wheel-bars b:nth-child(1){height:12px}.wheel-bars b:nth-child(2){height:22px;animation-delay:.15s}.wheel-bars b:nth-child(3){height:16px;animation-delay:.3s}.wheel-bars b:nth-child(4){height:27px;animation-delay:.45s}
+.phone-card { position:absolute; z-index:2; display:flex; min-width:112px; flex-direction:column; gap:2px; border:1px solid rgba(255,255,255,.62); border-radius:15px; background:rgba(255,255,255,.7); padding:11px 13px; box-shadow:0 15px 28px rgba(16,24,39,.16); color:#24344a; font-size:8px; font-weight:900; letter-spacing:.12em; }
+.phone-card strong { color:#075985; font-size:13px; letter-spacing:0; }.phone-icon { color:#101827; font-size:23px; line-height:1; }.phone-left { left:3%; top:40%; animation: card-float 4s ease-in-out infinite; }.phone-right { right:0; bottom:22%; animation: card-float 4s .9s ease-in-out infinite; }
+.person { position:absolute; z-index:1; bottom:2%; height:115px; width:68px; opacity:.82; }.person-one{left:13%;}.person-two{right:15%; transform:scale(.8); opacity:.62;}.person-head{position:absolute;left:23px;top:0;height:24px;width:24px;border-radius:50%;background:#101827}.person-body{position:absolute;bottom:0;left:7px;height:88px;width:54px;border-radius:30px 30px 8px 8px;background:linear-gradient(145deg,#075985,#101827)}
+.floating-signal { position:absolute; z-index:3; color:#075985; font-size:24px; font-weight:900; animation: signal-float 3.4s ease-in-out infinite; }.signal-a{right:20%;top:10%}.signal-b{left:4%;bottom:27%;animation-delay:.7s}.signal-c{right:21%;bottom:8%;animation-delay:1.4s}
+@keyframes hero-pulse{50%{transform:translate(-50%,-50%) scale(1.06);box-shadow:0 0 0 26px rgba(255,255,255,.12),0 24px 70px rgba(155,93,0,.3)}}
+@keyframes orbit-spin{to{transform:translate(-50%,-50%) rotate(342deg)}}
+@keyframes wheel-float{50%{transform:translateY(-8px) rotate(2deg)}}
+@keyframes network-drift{50%{transform:translateY(-9px)}}
+@keyframes card-float{50%{transform:translateY(-11px) rotate(-2deg)}}
+@keyframes signal-float{50%{transform:translateY(-10px) rotate(8deg);opacity:.55}}
+@keyframes bar-bounce{50%{transform:scaleY(.55);opacity:.6}}
+@media (prefers-reduced-motion: reduce){.connectivity-hero *{animation:none!important}}
+.theme-dark .connectivity-hero .connectivity-logo { background: rgba(255,255,255,.82); }

@@ -7,8 +7,9 @@ export function ThemeToggle() {
 
   useEffect(() => {
     const stored = window.localStorage.getItem("dataghmart-theme");
-    const prefers = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const next = stored ? stored === "dark" : prefers;
+    // Storefronts are intentionally dark-first; only an explicit light choice
+    // should opt out. Do not inherit the OS preference here.
+    const next = stored ? stored === "dark" : true;
     document.documentElement.classList.toggle("theme-dark", next);
     setDark(next);
   }, []);

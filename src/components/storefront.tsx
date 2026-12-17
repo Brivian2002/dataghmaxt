@@ -138,6 +138,9 @@ export function ResellerSiteFooter({
           <p className="text-xs font-bold uppercase tracking-wider text-brand-goldLight">Store links</p>
           <ul className="mt-3 space-y-2 text-sm text-brand-fog">
             <li><Link href={`/${username}#buy`} className="hover:text-white">Shop bundles</Link></li>
+            <li><Link href={`/${username}#about`} className="hover:text-white">About {storeName}</Link></li>
+            <li><Link href={`/${username}#faq`} className="hover:text-white">FAQ</Link></li>
+            <li><Link href={`/${username}#contact`} className="hover:text-white">Contact</Link></li>
             <li><Link href="/track" className="hover:text-white">Track an order</Link></li>
           </ul>
         </div>
@@ -151,7 +154,7 @@ export function ResellerSiteFooter({
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-4 text-center text-xs text-brand-fog">
-        {storeName} is an independent reseller store powered by DataGHmart.
+        © {new Date().getFullYear()} {storeName} · Independent reseller store powered by DataGHmart.
       </div>
     </footer>
   );

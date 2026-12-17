@@ -43,6 +43,11 @@ export default function ResellerPricingPage() {
     return drafts[r.sku] ?? (r.storeMinor / 100).toFixed(2);
   }
 
+  function draftMinorFor(r: Row) {
+    const parsed = Number(draftFor(r));
+    return Number.isFinite(parsed) ? Math.round(parsed * 100) : r.storeMinor;
+  }
+
   async function save() {
     setBusy(true);
     setNote(null);
@@ -112,6 +117,7 @@ export default function ResellerPricingPage() {
               <th className="px-4 py-3">Bundle</th>
               <th className="px-4 py-3">Base price</th>
               <th className="px-4 py-3">My storefront price</th>
+              <th className="px-4 py-3">Markup</th>
               <th className="px-4 py-3">My profit</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -129,8 +135,11 @@ export default function ResellerPricingPage() {
                     onChange={(e) => setDrafts((d) => ({ ...d, [r.sku]: e.target.value }))}
                   />
                 </td>
-                <td className={`px-4 py-3 font-bold ${r.profitMinor > 0 ? "text-emerald-700" : "text-brand-muted"}`}>
-                  {r.profitMinor > 0 ? `+ ${formatGHC(r.profitMinor)}` : "—"}
+                <td className="px-4 py-3 font-bold text-brand-goldHover">
+                  {r.baseMinor > 0 ? `${(((draftMinorFor(r) - r.baseMinor) / r.baseMinor) * 100).toFixed(1)}%` : "—"}
+                </td>
+                <td className={`px-4 py-3 font-bold ${draftMinorFor(r) - r.baseMinor > 0 ? "text-emerald-700" : "text-brand-muted"}`}>
+                  {draftMinorFor(r) - r.baseMinor > 0 ? `+ ${formatGHC(draftMinorFor(r) - r.baseMinor)}` : "—"}
                   {r.isCustom ? <span className="chip ml-2 bg-brand-gold/15 text-brand-goldHover">custom</span> : null}
                 </td>
                 <td className="px-4 py-3 text-right">

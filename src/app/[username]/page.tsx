@@ -9,6 +9,7 @@ import { ResellerSiteFooter } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BuyFlow } from "@/components/buy-flow";
+import { ConnectivityHero } from "@/components/connectivity-hero";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -99,41 +100,15 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10">
-        {/* Hero */}
-        <section className="overflow-hidden rounded-3xl bg-brand-navy px-6 py-12 text-white sm:px-10">
-          <p className="chip bg-brand-gold/20 text-brand-goldLight">Independent store · Powered by DataGHmart</p>
-          <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">{storeName}</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog sm:text-base">
-            {store.storeTagline ?? "Ghana's cheapest non-expiry data bundles - MTN, Telecel and AirtelTigo, delivered straight to your number."}
-          </p>
-          {store.storeAbout ? (
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog/90">{store.storeAbout}</p>
-          ) : null}
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <a href="#buy" className="btn-gold">
-              Buy a bundle
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-            </a>
-            <Link href="/track" className="btn-on-dark">Live delivery tracking</Link>
-            {waNumber ? (
-              <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="btn-on-dark">WhatsApp support</a>
-            ) : null}
-            {supportPhone ? <a href={`tel:${supportPhone}`} className="btn-on-dark">Call {supportPhone}</a> : null}
-            <a href={`https://wa.me/?text=${shareText}`} target="_blank" rel="noopener noreferrer" className="btn-on-dark">Share this store</a>
-          </div>
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {[
-              ["10 min - 24 h", "Typical delivery window"],
-              ["No expiry", "Bundles never expire"],
-              ["Secure checkout", "Card and mobile money"],
-            ].map(([big, small]) => (
-              <div key={small} className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
-                <p className="text-lg font-extrabold text-brand-goldLight">{big}</p>
-                <p className="mt-1 text-xs text-brand-fog">{small}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+        <ConnectivityHero
+          storeName={storeName}
+          tagline={store.storeTagline}
+          about={store.storeAbout}
+          buyHref="#buy"
+          trackHref="/track"
+          supportHref={waNumber ? `https://wa.me/${waNumber}` : supportPhone ? `tel:${supportPhone}` : undefined}
+          badge="Independent storefront · Powered by DataGHmart"
+        />
 
         <section className="mt-5">
           <DeliveryTrackerPanel compact />
@@ -178,6 +153,25 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             ))}
           </div>
         </section>
+
+        <section id="about" className="mt-14 scroll-mt-24">
+          <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+            <div className="dark-panel p-7">
+              <p className="section-eyebrow text-brand-goldLight">About {storeName}</p>
+              <h2 className="mt-2 text-2xl font-extrabold text-white">A trusted local way to stay connected.</h2>
+              <p className="mt-4 text-sm leading-relaxed text-brand-fog">{store.storeAbout || `${storeName} helps customers buy affordable MTN, Telecel and AirtelTigo bundles with secure payment and responsive support.`}</p>
+              <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold text-brand-fog"><span className="rounded-full bg-white/10 px-3 py-1.5">Non-expiry bundles</span><span className="rounded-full bg-white/10 px-3 py-1.5">Live tracking</span></div>
+            </div>
+            <div id="faq" className="scroll-mt-24">
+              <p className="section-eyebrow">FAQ</p><h2 className="mt-2 text-2xl font-extrabold text-brand-navy">Questions before you buy?</h2>
+              <div className="mt-4 grid gap-3">
+                {[['How fast is delivery?', 'Most orders begin within minutes, though network conditions can extend delivery. Use your reference to track progress.'], ['Can I buy for another number?', 'Yes. Enter the recipient number carefully and we will validate it before payment.'], ['How do I contact this store?', `Use WhatsApp${waNumber ? ` at ${store.storeWhatsApp}` : ''}${supportPhone ? ` or call ${supportPhone}` : ''}.`]].map(([q, a]) => <details key={q} className="card p-4"><summary className="cursor-pointer list-none font-bold text-brand-navy">{q}<span className="float-right text-brand-gold">+</span></summary><p className="mt-3 text-sm leading-relaxed text-brand-muted">{a}</p></details>)}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="contact" className="mt-10 scroll-mt-24"><div className="flex flex-col items-start justify-between gap-5 rounded-3xl bg-brand-gold p-7 sm:flex-row sm:items-center"><div><p className="text-xs font-black uppercase tracking-[0.18em] text-brand-navy/70">Contact {storeName}</p><h2 className="mt-1 text-2xl font-black text-brand-navy">Need help with a bundle?</h2><p className="mt-2 text-sm font-semibold text-brand-navy/75">{supportPhone ? `Call ${supportPhone}` : 'Send us a WhatsApp message'} for fast order support.</p></div><div className="flex flex-wrap gap-3">{waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noreferrer" className="btn-navy">WhatsApp</a> : null}{supportPhone ? <a href={`tel:${supportPhone}`} className="connectivity-secondary">Call now</a> : null}</div></div></section>
 
         {/* Company system: recruit the visitor as a sub-agent -> main site */}
         <section className="mt-10 grid gap-4 sm:grid-cols-2">

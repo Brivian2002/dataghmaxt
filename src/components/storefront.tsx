@@ -86,7 +86,7 @@ export function SiteFooter() {
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Contact</p>
           <ul className="mt-4 space-y-2 text-sm text-brand-fog">
             <li>Phone: {BRAND.supportPhone}</li>
-            <li>WhatsApp: {BRAND.whatsapp}</li>
+            <li><a href={`${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I need help with an order.")}`} target="_blank" rel="noopener noreferrer" className="hover:text-white">Chat on WhatsApp</a></li>
             <li>{BRAND.location}</li>
             <li className="pt-1 text-xs">{BRAND.deliveryPromise}</li>
           </ul>

@@ -9,6 +9,7 @@ const GROUPS = [
       { href: "/admin", label: "Dashboard", icon: "grid" },
       { href: "/admin/daily", label: "Daily Operations", icon: "file" },
       { href: "/admin/ads", label: "Ads & Announcements", icon: "megaphone" },
+      { href: "/admin/marketplace", label: "Marketplace", icon: "store" },
       { href: "/admin/products", label: "Store Products", icon: "box" },
       { href: "/admin/resellers", label: "Agents & Approvals", icon: "users" },
     ],

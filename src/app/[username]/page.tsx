@@ -10,6 +10,8 @@ import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BuyFlow } from "@/components/buy-flow";
 import { ConnectivityHero } from "@/components/connectivity-hero";
+import { fetchMarketplaceItems } from "@/lib/marketplace";
+import { MarketplaceSection } from "@/components/marketplace-section";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -57,10 +59,11 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const [products, mashupPackages, resellerPrices] = await Promise.all([
+  const [products, mashupPackages, resellerPrices, marketplaceItems] = await Promise.all([
     getStorefrontCatalogue(),
     fetchMashupPackages(),
     loadResellerPrices(store.id),
+    fetchMarketplaceItems(),
   ]);
   // The agent's published prices win over the base catalogue price.
   const pricedProducts = products.map((p) => applyResellerPrice(p, resellerPrices));
@@ -107,7 +110,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           buyHref="#buy"
           trackHref="/track"
           supportHref={waNumber ? `https://wa.me/${waNumber}` : supportPhone ? `tel:${supportPhone}` : undefined}
-          badge="Independent storefront · Powered by DataGHmart"
+          badge="Your store · Ghana data bundles"
         />
 
         <section className="mt-5">
@@ -118,7 +121,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
 
         {/* Buy flow - agent prices applied, MashUp selectable like a network */}
         <section id="buy" className="mt-12 scroll-mt-24">
-          <p className="section-eyebrow">No account needed</p>
+          <p className="section-eyebrow">Shop bundles</p>
           <h2 className="mt-1 text-2xl font-extrabold text-brand-navy sm:text-3xl">Buy a data bundle from {storeName}</h2>
           <div className="underline-bar" />
           <div className="mt-8">
@@ -139,6 +142,8 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             </Suspense>
           </div>
         </section>
+
+        <MarketplaceSection items={marketplaceItems} storeName={storeName} />
 
         {/* How it works */}
         <section className="mt-14">

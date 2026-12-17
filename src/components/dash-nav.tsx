@@ -58,11 +58,11 @@ export function DashNav({ groups }: { groups: NavGroup[] }) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-4 lg:overflow-visible">
+    <nav className="dashboard-nav-scroll flex gap-1 overflow-x-auto pb-1">
       {groups.map((g) => (
-        <div key={g.group} className="shrink-0 lg:shrink">
-          <p className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/70 lg:block">{g.group}</p>
-          <div className="flex gap-1 lg:flex-col">
+        <div key={g.group} className="shrink-0">
+          <p className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/70">{g.group}</p>
+          <div className="flex gap-1">
             {g.items.map((item) => {
               const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href));
               return (
@@ -143,43 +143,25 @@ export function DashboardChrome({
   const pathname = usePathname();
   const showResellerBackLink = Boolean(brand && pathname.startsWith("/reseller/") && pathname !== "/reseller");
   return (
-    <div className="admin-content min-h-screen lg:flex">
-      {/* sidebar - desktop */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/5 bg-brand-navy/80 px-4 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen">
+    <div className="admin-content min-h-screen">
+      {/* fixed horizontal navigation bar */}
+      <aside className="sticky top-0 z-30 border-b border-white/5 bg-brand-navy/95 px-4 py-3 backdrop-blur">
         <div>
+          <div className="flex items-center justify-between gap-4">
           <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`} className="px-2">
             <BrandMark brand={brand} />
           </Link>
-          {brand?.attribution ? <p className="mt-1 px-2 text-[10px] font-semibold text-brand-fog/60">{brand.attribution}</p> : null}
-          <p className="mt-1 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-brand-fog/60">{title}</p>
-          <div className="mt-6">
-            <DashNav groups={groups} />
+          <div className="hidden items-center gap-3 sm:flex"><p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-fog/60">{title}</p><SignOutButton /></div>
           </div>
-        </div>
-        <div className="border-t border-white/5 px-2 pt-4">
-          <p className="truncate text-xs font-semibold text-slate-300">{user.email}</p>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-brand-fog/70">{user.role.replace(/_/g, " ")}</p>
-          <div className="mt-2.5">
-            <SignOutButton />
+          {brand?.attribution ? <p className="mt-1 px-2 text-[10px] font-semibold text-brand-fog/60">{brand.attribution}</p> : null}
+          <div className="mt-3">
+            <DashNav groups={groups} />
           </div>
         </div>
       </aside>
 
       {/* main column */}
       <div className="min-w-0 flex-1 bg-[#0f1a2e]">
-        {/* mobile top bar */}
-        <header className="border-b border-white/5 bg-brand-navy/80 px-4 py-3 lg:hidden">
-          <div className="flex items-center justify-between gap-3">
-            <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`}>
-              <BrandMark brand={brand} />
-            </Link>
-            <SignOutButton />
-          </div>
-          <div className="mt-3">
-            <DashNav groups={groups} />
-          </div>
-        </header>
-
         <main className="mx-auto min-h-screen w-full max-w-7xl bg-[#0f1a2e] px-4 py-6 sm:px-6 lg:py-8">
           {showResellerBackLink ? (
             <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">

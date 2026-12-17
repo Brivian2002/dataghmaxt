@@ -29,6 +29,7 @@ const GROUPS = [
     group: "My store",
     items: [
       { href: "/reseller/store", label: "Store Settings", icon: "store" },
+      { href: "/reseller/marketplace", label: "Marketplace", icon: "box" },
     ],
   },
 ];

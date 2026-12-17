@@ -71,6 +71,14 @@ model Reseller {
   adminPayouts      AdminPayout[]
 }
 
+// One global switch controls whether the Blogger-backed marketplace is shown
+// on the main and reseller storefronts.
+model MarketplaceConfig {
+  id        String   @id @default("default")
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
 // ---------------------------------------------------------------- suppliers
 
 model Supplier {

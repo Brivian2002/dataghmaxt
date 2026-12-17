@@ -27,15 +27,13 @@ export function ConnectivityHero({
   supportHref,
   badge = BRAND.heroBadge,
 }: ConnectivityHeroProps) {
-  const isMain = storeName === BRAND.name;
   return (
     <section className="connectivity-hero relative isolate overflow-hidden">
       <div className="connectivity-grid" aria-hidden="true" />
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:py-20 lg:grid-cols-[0.95fr_1.05fr] lg:py-24">
         <div className="relative z-10">
           <div className="mb-6 flex items-center gap-3">
-            <span className="connectivity-logo"><Logo /></span>
-            {!isMain ? <span className="connectivity-powered">Powered by DataGHmart</span> : null}
+            <span className="connectivity-logo"><Logo onDark /></span>
           </div>
           <p className="connectivity-badge">{badge}</p>
           <h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.02] tracking-tight text-[#101827] sm:text-6xl">

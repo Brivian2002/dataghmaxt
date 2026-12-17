@@ -7,6 +7,7 @@ import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
 import { getActivePromoPosts, accentClasses } from "@/lib/promo";
 import { formatGHCFrom } from "@/lib/money";
+import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
@@ -94,6 +95,10 @@ export default async function HomePage() {
           </div>
         </section>
 
+        <section className="mx-auto max-w-6xl px-4 pt-6">
+          <DeliveryTrackerPanel compact />
+        </section>
+
         {/* Promo strip */}
         <section className="mt-10 border-y border-brand-gold/30 bg-brand-goldLight/60">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -115,30 +120,26 @@ export default async function HomePage() {
         </section>
 
         {/* Networks */}
-        <section className="mx-auto max-w-6xl px-4 py-14">
+        <section className="mx-auto max-w-6xl px-4 py-10">
           <SectionHead eyebrow="All networks" title="Choose your network" sub="Customer-facing Ghanaian networks with per-store availability checked live before dispatch." center />
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
+          <div className="mt-6 grid gap-3 md:grid-cols-3">
             {[
-              { key: "MTN", label: "MTN", ring: "border-t-[#FFCC00]", chip: "bg-[#FFCC00] text-black", sub: "YELLO upstream offers" },
-              { key: "TELECEL", label: "Telecel", ring: "border-t-[#E60000]", chip: "bg-[#E60000] text-white", sub: "TELECEL upstream offers" },
-              { key: "AIRTELTIGO", label: "AirtelTigo", ring: "border-t-[#0066B3]", chip: "bg-[#0066B3] text-white", sub: "AT_PREMIUM upstream offers" },
+              { key: "MTN", label: "MTN", ring: "border-l-[#FFCC00]", chip: "bg-[#FFCC00] text-black", sub: "YELLO upstream offers" },
+              { key: "TELECEL", label: "Telecel", ring: "border-l-[#E60000]", chip: "bg-[#E60000] text-white", sub: "TELECEL upstream offers" },
+              { key: "AIRTELTIGO", label: "AirtelTigo", ring: "border-l-[#0066B3]", chip: "bg-[#0066B3] text-white", sub: "AT_PREMIUM upstream offers" },
             ].map((n) => {
               const list = bundles.filter((b) => b.network === n.key);
               const min = list.length ? Math.min(...list.map((b) => b.priceMinor)) : 0;
               return (
-                <div key={n.key} className={`card border-t-4 ${n.ring} p-6`}>
-                  <span className={`chip ${n.chip}`}>{n.label}</span>
-                  <p className="mt-3 text-sm text-brand-muted">{n.sub}</p>
-                  <p className="mt-4 text-3xl font-extrabold text-brand-navy">
+                <div key={n.key} className={`card flex items-center justify-between gap-3 border-l-4 ${n.ring} p-4`}>
+                  <div className="min-w-0"><span className={`chip ${n.chip}`}>{n.label}</span>
+                  <p className="mt-1 truncate text-xs text-brand-muted">{n.sub}</p></div>
+                  <div className="text-right"><p className="text-xl font-extrabold text-brand-navy">
                     {list.length} <span className="text-base font-bold text-brand-muted">bundles</span>
-                  </p>
-                  <p className="mt-1 text-sm text-brand-muted">
-                    from{" "}
-                    <span className="font-bold text-brand-goldHover">
-                      {list.length ? formatGHCFrom(min) : "—"}
-                    </span>
-                  </p>
-                  <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm mt-5 w-full">View {n.label} bundles</Link>
+                  </p><p className="text-xs text-brand-muted">
+                    from <span className="font-bold text-brand-goldHover">{list.length ? formatGHCFrom(min) : "—"}</span>
+                  </p></div>
+                  <Link href={`/buy?network=${n.key}`} className="btn-outline btn-sm shrink-0">View</Link>
                 </div>
               );
             })}

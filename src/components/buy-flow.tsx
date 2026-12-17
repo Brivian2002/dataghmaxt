@@ -53,6 +53,7 @@ export function BuyFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
+  const [verification, setVerification] = useState<{ firstTime: boolean; validationWindow: string; recommendation: string; orderCount: number } | null>(null);
 
   const bundles = useMemo(() => products.filter((p) => p.network === network), [products, network]);
   const selected = products.find((p) => p.sku === sku) ?? null;
@@ -94,6 +95,10 @@ export function BuyFlow({
     setError(null);
     setBusy(true);
     try {
+      const check = await fetch("/api/number-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }), cache: "no-store" });
+      const checkData = await check.json();
+      if (!check.ok) { setError(checkData.error ?? "Could not verify the recipient number"); return; }
+      setVerification(checkData);
       // MashUp flow: no platform quote - the summary uses the live offer price.
       if (mashup) {
         setStep(4);
@@ -283,6 +288,7 @@ export function BuyFlow({
                 onChange={(e) => setPhone(e.target.value)}
               />
               <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p>
+              {verification ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
             </div>
             <div className="mt-4">
               <p className="label">Your name</p>

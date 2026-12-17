@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { loadResellerPrices, applyResellerPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter } from "@/components/storefront";
+import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { BuyFlow } from "@/components/buy-flow";
 
 /**
@@ -83,6 +85,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             </Link>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Link href="/track" className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Track order</Link>
             {waNumber ? (
               <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="hidden rounded-xl border border-brand-line px-3 py-1.5 text-sm font-semibold text-brand-navy hover:border-brand-gold sm:inline-flex">WhatsApp</a>
@@ -131,6 +134,12 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             ))}
           </div>
         </section>
+
+        <section className="mt-5">
+          <DeliveryTrackerPanel compact />
+        </section>
+
+        {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}
 
         {/* Buy flow - agent prices applied, MashUp selectable like a network */}
         <section id="buy" className="mt-12 scroll-mt-24">

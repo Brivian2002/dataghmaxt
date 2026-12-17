@@ -1,4 +1,5 @@
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
+import { TrackerControl } from "@/components/tracker-control";
 
 export const metadata = { title: "Delivery tracker" };
 
@@ -11,6 +12,7 @@ export default function AdminDeliveryTrackerPage() {
           Monitor the live delivery scanner and see the latest fulfilment activity without leaving the admin dashboard.
         </p>
       </div>
+      <TrackerControl />
       <DeliveryTrackerPanel />
     </div>
   );

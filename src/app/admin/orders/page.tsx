@@ -26,9 +26,17 @@ export default async function AdminOrdersPage() {
   const resellerRows = await db.reseller.findMany({ select: { id: true, username: true, storeName: true } });
   const resellerById = new Map(resellerRows.map((r) => [r.id, r]));
   const ledger = await ledgerByOrder(orders.map((o) => o.id));
+  const heldOrders = orders.filter((o) => o.supplierStatus === "manual_review");
 
   return (
     <div className="space-y-5">
+      <div className="admin-card border border-amber-300/20 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="text-sm font-extrabold text-amber-200">Orders on hold</p><p className="mt-1 text-xs text-slate-400">Manual-review orders are kept visible for both direct and reseller storefront sales until an operator releases or reconciles them.</p></div>
+          <span className="chip bg-amber-400/10 text-amber-200">{heldOrders.length} held</span>
+        </div>
+        {heldOrders.length ? <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{heldOrders.slice(0, 12).map((o) => <Link key={o.id} href={`/orders/${o.publicReference}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 transition-colors hover:border-amber-300/30"><div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-white">{o.publicReference}</span><span className="text-[10px] font-bold uppercase tracking-wider text-amber-200">held</span></div><p className="mt-1 text-xs text-slate-400">{o.network} · {o.capacityGb}GB · {o.resellerId ? "reseller storefront" : "main store"}</p><p className="mt-1 text-[10px] text-slate-500">Updated {new Date(o.updatedAt).toLocaleString("en-GB")}</p></Link>)}</div> : <p className="mt-4 text-xs text-slate-500">No orders are currently held for manual review.</p>}
+      </div>
       <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[1240px]">
           <thead className="border-b border-white/10 bg-white/5">

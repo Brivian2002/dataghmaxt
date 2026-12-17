@@ -4,9 +4,9 @@ import { verifySinglePayment } from "@/lib/store-transactions";
 
 /**
  * POST /api/admin/payments/verify - Verify Transaction button.
- * Matches the provider reference against the store's authenticated
- * transaction list (and the developer order-status API as a signal), then
- * confirms payment + delivery and triggers agent profit sharing.
+ * Looks up the provider reference in the documented DataMart Store API. It
+ * confirms payment and triggers profit sharing only with explicit successful
+ * payment status, completed order status, and an exact amount match.
  */
 export const POST = withAuth(async (req: NextRequest) => {
   const body = await readJson<{ providerReference?: string }>(req);

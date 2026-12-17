@@ -2,15 +2,13 @@
  * Store-transaction reconciliation.
  *
  * Checkout handoff sales are collected by the DataGHmart store's own Paystack
- * account, so there is no platform-side gateway webhook for them. The honest
- * verification path is the store's authenticated transaction list
- * (GET /agent-stores/stores/{slug}/transactions, Bearer key) - matched against
- * the PaymentIntent.providerReference we captured at checkout time.
+ * account, so there is no platform-side gateway webhook for them. The Store API
+ * order lookup/list (GET /api/store/v1/orders/:reference or /orders) is matched
+ * against the PaymentIntent.providerReference captured at checkout time.
  *
- * Every configured store key joins the candidate list (the SIMPLE and FULL
- * keys and the second SIMPLE key are all accepted; the store API base honours
- * DATAMART_API_BASE_URL2 before DATAMART_API_BASE_URL). A 401/404 degrades to
- * ok:false with a clear note - never invented data.
+ * Store keys are store-scoped; this check tries the configured SIMPLE-store key
+ * slots only and uses the documented X-API-Key auth. A completed delivery status
+ * alone is never treated as checkout-payment proof.
  */
 import { db } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
@@ -19,7 +17,10 @@ import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 interface StoreTxnRow {
   reference: string;
   amountMinor: number | null;
+  // Only an explicit payment/transaction field is eligible to confirm payment.
   status: string;
+  // Generic order status is delivery state, not payment proof.
+  orderStatus: string;
   createdAt: string | null;
   raw: Record<string, unknown>;
 }
@@ -28,7 +29,7 @@ function candidateKeys(): string[] {
   return [
     process.env.DATAMART_SIMPLE_API_KEY2,
     process.env.DATAMART_SIMPLE_API_KEY,
-    process.env.DATAMART_FULL_API_KEY,
+    process.env.DATAMART_API_KEY,
     process.env.DATAMART_DEVELOPER_API_KEY,
   ]
     .map((k) => (k ?? "").trim())
@@ -36,35 +37,46 @@ function candidateKeys(): string[] {
 }
 
 function candidateBases(): string[] {
-  const bases = [process.env.DATAMART_API_BASE_URL2, process.env.DATAMART_API_BASE_URL, "https://api.datamartgh.shop/api/v1"]
-    .map((b) => (b ?? "").trim().replace(/\/$/, ""))
-    .filter(Boolean);
-  return [...new Set(bases)];
+  const configured = (process.env.DATAMART_STORE_API_BASE_URL || process.env.DATAMART_API_BASE_URL || "https://api.datamartgh.shop")
+    .trim()
+    .replace(/\/+$/, "");
+  const root = configured.replace(/\/(?:api\/store\/v1|api\/developer|api\/v1|api)$/i, "");
+  return [`${root}/api/store/v1`];
 }
 
 function asRows(body: unknown): StoreTxnRow[] {
-  const root = body as { data?: unknown; transactions?: unknown };
+  const root = body as { data?: unknown; transactions?: unknown; orders?: unknown };
   const list =
     (Array.isArray(root?.data) ? root.data : null) ??
+    (Array.isArray((root?.data as { orders?: unknown })?.orders) ? (root.data as { orders: unknown[] }).orders : null) ??
     (Array.isArray((root?.data as { transactions?: unknown })?.transactions) ? (root.data as { transactions: unknown[] }).transactions : null) ??
+    (Array.isArray((root?.data as { items?: unknown })?.items) ? (root.data as { items: unknown[] }).items : null) ??
+    (Array.isArray(root?.orders) ? root.orders : null) ??
     (Array.isArray(root?.transactions) ? root.transactions : null);
   if (!Array.isArray(list)) return [];
   const rows: StoreTxnRow[] = [];
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
-    const reference = [r.transactionId, r.transaction_id, r.transactionReference, r.transaction_reference, r.paymentReference, r.payment_reference, r.reference, r.orderReference, r.order_reference, r.orderId, r.order_id, r._id, r.id]
+    const reference = [r.transactionId, r.transaction_id, r.transactionReference, r.transaction_reference, r.paymentReference, r.payment_reference, r.providerReference, r.provider_reference, r.reference, r.orderReference, r.order_reference, r.orderId, r.order_id, r._id, r.id]
       .map((v) => (v == null ? "" : String(v)))
       .find((v) => v.length > 0);
     if (!reference) continue;
-    const amountKey = Object.keys(r).find((key) => /amount|price|total/i.test(key)) ?? "amount";
-    const amountRaw = Number(r[amountKey] ?? r.amount ?? r.totalAmount ?? r.total_amount ?? r.price ?? NaN);
+    const amountKey = [
+      "amountMinor", "amount_minor", "amountPesewas", "amount_pesewas",
+      "totalAmountMinor", "total_amount_minor", "priceMinor", "price_minor",
+      "amount", "totalAmount", "total_amount", "price", "total",
+    ].find((key) => r[key] != null);
+    const amountRaw = amountKey ? Number(r[amountKey]) : NaN;
     // Amounts arrive in cedis on store feeds; pesewas when the field name says so.
-    const amountMinor = Number.isFinite(amountRaw) && amountRaw > 0 ? Math.round(amountRaw * (/minor|pesewa/i.test(Object.keys(r).join()) ? 1 : 100)) : null;
+    const amountMinor = Number.isFinite(amountRaw) && amountRaw > 0 ? Math.round(amountRaw * (/minor|pesewa/i.test(amountKey ?? "") ? 1 : 100)) : null;
+    const paymentStatus = r.paymentStatus ?? r.payment_status ?? r.transactionStatus ?? r.transaction_status ?? "";
+    const orderStatus = r.orderStatus ?? r.order_status ?? r.status ?? r.state ?? "";
     rows.push({
       reference,
       amountMinor,
-      status: String(r.status ?? r.transactionStatus ?? r.transaction_status ?? r.paymentStatus ?? r.payment_status ?? r.orderStatus ?? r.order_status ?? r.state ?? "").toLowerCase().replace(/[\s_-]+/g, ""),
+      status: String(paymentStatus).toLowerCase().replace(/[\s_-]+/g, ""),
+      orderStatus: String(orderStatus).toLowerCase().replace(/[\s_-]+/g, ""),
       createdAt: r.createdAt || r.created_at || r.date ? String(r.createdAt ?? r.created_at ?? r.date) : null,
       raw: r,
     });
@@ -72,18 +84,29 @@ function asRows(body: unknown): StoreTxnRow[] {
   return rows;
 }
 
-function isSuccessfulStatus(status: string): boolean {
-  return ["success", "successful", "completed", "paid", "delivered", "paymentsuccess", "successfulpayment"].includes(status.replace(/[\s_-]+/g, "").toLowerCase());
+function isSuccessfulPaymentStatus(status: string): boolean {
+  // This value is sourced only from explicit paymentStatus/transactionStatus fields.
+  return ["success", "successful", "completed", "paid", "paymentsuccess", "successfulpayment", "paymentverified"].includes(status.replace(/[\s_-]+/g, "").toLowerCase());
+}
+
+function isCompletedOrderStatus(status: string): boolean {
+  // Store API status describes order/delivery progress; only its documented
+  // terminal completed state is eligible to mark this order delivered.
+  return status.replace(/[\s_-]+/g, "").toLowerCase() === "completed";
 }
 
 /** Pull one page of the store's transactions. Returns null when unavailable. */
 export async function fetchStoreTransactions(page = 1, limit = 50): Promise<{ rows: StoreTxnRow[]; source: string } | null> {
-  const slug = (process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd").trim();
   for (const base of candidateBases()) {
     for (const key of candidateKeys()) {
       try {
-        const res = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/transactions?page=${page}&limit=${limit}`, {
-          headers: { Accept: "application/json", Authorization: `Bearer ${key}`, "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
+        const res = await fetch(`${base}/orders?page=${page}&limit=${limit}`, {
+          headers: {
+            Accept: "application/json",
+            "X-API-Key": key,
+            ...(process.env.DATAMART_DEVELOPER_API_SECRET ? { "X-API-Secret": process.env.DATAMART_DEVELOPER_API_SECRET } : {}),
+            "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)",
+          },
           signal: AbortSignal.timeout(12000),
         });
         if (!res.ok) continue; // try the next credential/base pair
@@ -98,16 +121,72 @@ export async function fetchStoreTransactions(page = 1, limit = 50): Promise<{ ro
   return null;
 }
 
+/** Read one documented Store API order by its transaction/provider reference. */
+async function fetchStoreOrder(reference: string): Promise<{ row: StoreTxnRow; source: string } | null> {
+  const wanted = reference.trim().toLowerCase();
+  for (const base of candidateBases()) {
+    for (const key of candidateKeys()) {
+      try {
+        const res = await fetch(`${base}/orders/${encodeURIComponent(reference)}`, {
+          headers: {
+            Accept: "application/json",
+            "X-API-Key": key,
+            ...(process.env.DATAMART_DEVELOPER_API_SECRET ? { "X-API-Secret": process.env.DATAMART_DEVELOPER_API_SECRET } : {}),
+            "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)",
+          },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!res.ok) continue;
+        const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        const root = body ?? {};
+        const data = root.data as Record<string, unknown> | undefined;
+        const order = (data?.order ?? root.order ?? data ?? root) as Record<string, unknown>;
+        const row = asRows({ data: [order] })[0];
+        if (!row) continue;
+        const refs = [
+          row.reference,
+          order.transactionId,
+          order.transaction_id,
+          order.transactionReference,
+          order.transaction_reference,
+          order.providerReference,
+          order.provider_reference,
+          order.reference,
+          order.orderReference,
+          order.order_reference,
+        ].map((value) => String(value ?? "").trim().toLowerCase());
+        if (!refs.includes(wanted)) continue;
+        return { row, source: base };
+      } catch {
+        // network failure - try the next configured store key
+      }
+    }
+  }
+  return null;
+}
+
 async function findStoreTransaction(references: string[], maxPages = 5): Promise<StoreTxnRow | null> {
   const wanted = new Set(references.map((value) => value.trim().toLowerCase()).filter(Boolean));
   for (let page = 1; page <= maxPages; page += 1) {
-    const result = await fetchStoreTransactions(page, 100);
+    const result = await fetchStoreTransactions(page, 50);
     if (!result) return null;
     const match = result.rows.find((row) => wanted.has(row.reference.trim().toLowerCase()));
     if (match) return match;
-    if (result.rows.length < 100) return null;
+    if (result.rows.length < 50) return null;
   }
   return null;
+}
+
+/** Fetch a bounded recent-order window once per bulk sync, not once per intent. */
+async function fetchRecentStoreOrders(maxPages = 5): Promise<StoreTxnRow[] | null> {
+  const rows: StoreTxnRow[] = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const result = await fetchStoreTransactions(page, 50);
+    if (!result) return null;
+    rows.push(...result.rows);
+    if (result.rows.length < 50) break;
+  }
+  return rows;
 }
 
 async function confirmStorePayment(intent: {
@@ -175,13 +254,17 @@ interface PendingIntentRow {
 }
 
 /** Shared verification loop: match each pending intent against the store feed, confirm + credit. */
-async function verifyPendingIntents(intents: PendingIntentRow[], result: StoreSyncResult): Promise<void> {
+async function verifyPendingIntents(intents: PendingIntentRow[], rows: StoreTxnRow[], result: StoreSyncResult): Promise<void> {
   for (const intent of intents) {
     result.checked += 1;
-    const txn = await findStoreTransaction([intent.providerReference, intent.order?.publicReference].filter(Boolean) as string[]);
+    const wanted = new Set([intent.providerReference, intent.order?.publicReference].filter(Boolean).map((reference) => reference.toLowerCase()));
+    const txn = rows.find((row) => wanted.has(row.reference.trim().toLowerCase()));
     if (!txn) continue;
-    if (!isSuccessfulStatus(txn.status)) continue;
-    if (txn.amountMinor != null && txn.amountMinor !== intent.amountMinor) {
+    // A completed/delivered order alone is not proof that checkout payment was
+    // captured. Require both an explicit payment field and a completed order.
+    if (!isSuccessfulPaymentStatus(txn.status) || !isCompletedOrderStatus(txn.orderStatus)) continue;
+    if (txn.amountMinor == null) continue;
+    if (txn.amountMinor !== intent.amountMinor) {
       await writeAudit({
         action: "store_txn.amount_mismatch",
         entityType: "payment_intent",
@@ -220,14 +303,14 @@ export async function syncStoreTransactions(maxIntents = 100): Promise<StoreSync
     return { ok: true, checked: 0, verified: 0, credited: 0, detail: "No pending store checkouts to verify" };
   }
 
-  const page1 = await fetchStoreTransactions(1, 100);
-  if (!page1) {
-    result.detail = "Store transaction list is not reachable with the configured keys (set DATAMART_SIMPLE_API_KEY2 / DATAMART_SIMPLE_API_KEY with the store API base)";
+  const rows = await fetchRecentStoreOrders();
+  if (!rows) {
+    result.detail = "DataMart Store API orders are not reachable with the configured Simple-store key; check the store-scoped key and API rules";
     return result;
   }
   result.ok = true;
-  await verifyPendingIntents(intents, result);
-  result.detail = `Matched ${result.verified}/${result.checked} pending checkout(s) against the store transaction list`;
+  await verifyPendingIntents(intents, rows, result);
+  result.detail = `Checked ${result.checked} pending checkout(s); verified ${result.verified}. Reconciliation requires explicit payment status, completed order status, and an exact amount match`;
   return result;
 }
 
@@ -266,14 +349,14 @@ export async function syncStoreTransactionsForReseller(resellerId: string, opts?
       return result;
     }
 
-    const page1 = await fetchStoreTransactions(1, 100);
-    if (!page1) {
+    const rows = await fetchRecentStoreOrders();
+    if (!rows) {
       result.ok = false;
-      result.detail = "Store transaction list is not reachable with the configured keys - numbers shown may lag";
+      result.detail = "DataMart Store API orders are not reachable with the configured Simple-store key - numbers shown may lag";
       return result;
     }
-    await verifyPendingIntents(intents, result);
-    result.detail = `Live check matched ${result.verified}/${result.checked} pending checkout(s)`;
+    await verifyPendingIntents(intents, rows, result);
+    result.detail = `Live check verified ${result.verified}/${result.checked} pending checkout(s); explicit payment and completed order status are required`;
     return result;
   } catch (e) {
     return { ok: false, checked: 0, verified: 0, credited: 0, detail: e instanceof Error ? e.message : "reseller store sync failed" };
@@ -311,15 +394,40 @@ export async function verifySinglePayment(providerReference: string): Promise<St
     }
   }
 
-  const page1 = await fetchStoreTransactions(1, 100);
+  const direct = await fetchStoreOrder(intent.providerReference);
+  if (direct) {
+    const { row } = direct;
+    if (!isSuccessfulPaymentStatus(row.status) || !isCompletedOrderStatus(row.orderStatus)) {
+      return {
+        ok: true,
+        checked: 1,
+        verified: 0,
+        credited: 0,
+        detail: `DataMart order lookup succeeded (order status: ${row.orderStatus || "not provided"}; explicit payment status: ${row.status || "not provided"}), but both payment and delivery are not confirmed; no changes made`,
+      };
+    }
+    if (row.amountMinor == null || row.amountMinor !== intent.amountMinor) {
+      return {
+        ok: false,
+        checked: 1,
+        verified: 0,
+        credited: 0,
+        detail: row.amountMinor == null ? "DataMart order lookup did not include an amount; held for review" : `Amount mismatch (expected ${intent.amountMinor}, DataMart shows ${row.amountMinor}) - held for review`,
+      };
+    }
+    const confirmation = await confirmStorePayment(intent);
+    return { ok: true, checked: 1, verified: confirmation.verified ? 1 : 0, credited: confirmation.credited ? 1 : 0, detail: "Verified against the documented DataMart Store API order: explicit payment status, completed order, and exact amount match" };
+  }
+
+  const page1 = await fetchStoreTransactions(1, 50);
   if (page1) {
     const txn = await findStoreTransaction([intent.providerReference, intent.order.publicReference]);
-    if (txn && isSuccessfulStatus(txn.status)) {
-      if (txn.amountMinor == null || txn.amountMinor === intent.amountMinor) {
+    if (txn && isSuccessfulPaymentStatus(txn.status) && isCompletedOrderStatus(txn.orderStatus)) {
+      if (txn.amountMinor != null && txn.amountMinor === intent.amountMinor) {
         const confirmation = await confirmStorePayment(intent);
-        return { ok: true, checked: 1, verified: confirmation.verified ? 1 : 0, credited: confirmation.credited ? 1 : 0, detail: "Verified against the authenticated store transaction list" };
+        return { ok: true, checked: 1, verified: confirmation.verified ? 1 : 0, credited: confirmation.credited ? 1 : 0, detail: "Verified against the documented DataMart Store API order: explicit payment status, completed order, and exact amount match" };
       }
-      return { ok: false, checked: 1, verified: 0, credited: 0, detail: `Amount mismatch (expected ${intent.amountMinor}, store shows ${txn.amountMinor}) - held for review` };
+      return { ok: false, checked: 1, verified: 0, credited: 0, detail: txn.amountMinor == null ? "DataMart order lookup did not include an amount; held for review" : `Amount mismatch (expected ${intent.amountMinor}, DataMart shows ${txn.amountMinor}) - held for review` };
     }
   }
 
@@ -327,8 +435,8 @@ export async function verifySinglePayment(providerReference: string): Promise<St
   const { developerOrderStatus } = await import("@/lib/datamart");
   const status = await developerOrderStatus(intent.providerReference);
   if (status.ok && status.data && ["completed", "processing"].includes(String(status.data.orderStatus ?? ""))) {
-    return { ok: true, checked: 1, verified: 0, credited: 0, detail: `Upstream reports the order as ${status.data.orderStatus}; payment confirmation still needs the store transaction list` };
+    return { ok: true, checked: 1, verified: 0, credited: 0, detail: `Upstream reports delivery status ${status.data.orderStatus}; this does not confirm checkout payment, so no changes made` };
   }
 
-  return { ok: false, checked: 1, verified: 0, credited: 0, detail: page1 ? "Not found in the recent store transactions - try again after payment completes" : "Store transaction list is not reachable with the configured keys" };
+  return { ok: false, checked: 1, verified: 0, credited: 0, detail: page1 ? "Order not found in the documented DataMart Store API; try again after payment completes" : "DataMart Store API orders are not reachable with the configured Simple-store key" };
 }

@@ -133,9 +133,9 @@ export function PaymentsAdminClient() {
         </table>
       </div>
       <p className="text-xs text-slate-400">
-        Verification re-checks the reference against the store&apos;s authenticated transaction list (and the developer
-        order-status API) — browser redirects are never trusted as proof of payment. Sync store transactions reconciles
-        every pending handoff checkout at once and credits agent profits.
+        Verification checks the documented DataMart Store API order by reference. A delivery-complete status alone is
+        not payment proof; reconciliation requires an explicit successful payment status, completed order, and exact
+        amount match. Reseller profits are credited only after those checks pass.
       </p>
     </div>
   );

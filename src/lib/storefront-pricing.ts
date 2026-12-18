@@ -7,6 +7,11 @@
 import { db } from "@/lib/db";
 import type { StorefrontProduct } from "@/lib/current-store";
 
+/** Stable synthetic SKU used for reseller pricing of a MashUp data-size offer. */
+export function mashupSku(dataMb: number): string {
+  return `MTN-MASHUP-${Math.round(dataMb)}MB`;
+}
+
 /** sku -> reseller storefront price for one reseller. */
 export async function loadResellerPrices(resellerId: string): Promise<Map<string, number>> {
   try {
@@ -15,6 +20,20 @@ export async function loadResellerPrices(resellerId: string): Promise<Map<string
   } catch {
     return new Map();
   }
+}
+
+/** Apply reseller prices to MashUp offers using the same base + markup rule. */
+export function applyResellerMashupPrice<T extends { dataMb: number; priceMinor: number }>(offer: T, prices: Map<string, number>): T {
+  const custom = prices.get(mashupSku(offer.dataMb));
+  return custom != null && custom >= offer.priceMinor ? { ...offer, priceMinor: custom } : offer;
+}
+
+/** Resolve a reseller's effective MashUp price on the server. */
+export async function effectiveResellerMashupPriceMinor(resellerCode: string, dataMb: number, fallbackMinor: number): Promise<number | null> {
+  const reseller = await db.reseller.findUnique({ where: { code: resellerCode.trim().toUpperCase() }, select: { id: true, status: true } });
+  if (!reseller || reseller.status !== "active") return null;
+  const row = await db.resellerPrice.findUnique({ where: { resellerId_sku: { resellerId: reseller.id, sku: mashupSku(dataMb) } } });
+  return row ? Math.max(Math.round(row.sellingPriceMinor), Math.round(fallbackMinor)) : Math.round(fallbackMinor);
 }
 
 /** sku -> admin agent/base price, falling back to canonical retail price. */

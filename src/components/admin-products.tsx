@@ -24,6 +24,7 @@ const NETWORK_TABS = [
   { key: "MTN", label: "MTN" },
   { key: "TELECEL", label: "Telecel" },
   { key: "AIRTELTIGO", label: "AirtelTigo" },
+  { key: "MASHUP", label: "MTN MashUp" },
 ];
 
 const NET_CHIP: Record<string, string> = {
@@ -162,10 +163,10 @@ export function ProductsManager({ products }: { products: ProductRow[] }) {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-xs font-extrabold ${NET_CHIP[row.network] ?? "bg-slate-600 text-white"}`}>
-                  {row.network === "MTN" ? "MTN" : row.network === "TELECEL" ? "TEL" : "AT"}
+                  {row.network === "MTN" ? "MTN" : row.network === "TELECEL" ? "TEL" : row.network === "AIRTELTIGO" ? "AT" : "M+"}
                 </span>
                 <div>
-                  <p className="font-extrabold text-white">{row.capacityGb}GB</p>
+                  <p className="font-extrabold text-white">{row.network === "MASHUP" ? "MashUp" : `${row.capacityGb}GB`}</p>
                   <p className="text-xs text-slate-400">{row.displayName}</p>
                 </div>
               </div>

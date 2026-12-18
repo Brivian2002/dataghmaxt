@@ -136,6 +136,7 @@ async function creditMashupCompletion(orderId: string): Promise<void> {
     resellerId: order.resellerId,
     reference: order.publicReference,
     sellingPriceMinor: order.sellingPriceMinor,
+    basePriceMinor: order.basePriceMinor,
     orderId: null,
   });
 }

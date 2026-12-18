@@ -27,6 +27,7 @@ export interface PaymentAdapter {
     email: string;
     amountMinor: number;
     currency: "GHS";
+    metadata?: Record<string, string | number | null>;
   }): Promise<CheckoutSessionResult>;
   verify(providerReference: string): Promise<VerifyResult>;
 }
@@ -53,6 +54,7 @@ const paystackAdapter: PaymentAdapter = {
         amount: input.amountMinor, // subunits: GHS pesewas
         currency: input.currency,
         reference: input.providerReference,
+        metadata: input.metadata,
         callback_url: `${env.baseUrl}/orders/${input.orderReference}`,
         channels: ["card"], // card-only launch; Visa accepted (section 6.2)
       }),

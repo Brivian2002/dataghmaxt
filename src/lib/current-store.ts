@@ -77,6 +77,20 @@ function dataObject(body: Record<string, unknown> | null): Record<string, unknow
  * empty MashUp tab because one upstream fetch failed. comboCost travels with
  * the row so online checkout can dispatch through the documented API.
  */
+async function applyMashupOverrides(offers: MashupPackage[]): Promise<MashupPackage[]> {
+  try {
+    const rows = await db.productOverride.findMany({ where: { sku: { startsWith: "MTN-MASHUP-" } }, select: { sku: true, hidden: true, priceOverrideMinor: true } });
+    const bySku = new Map(rows.map((row) => [row.sku, row]));
+    return offers.flatMap((offer) => {
+      const override = bySku.get(`MTN-MASHUP-${Math.round(offer.dataMb)}MB`);
+      if (override?.hidden) return [];
+      return [{ ...offer, priceMinor: override?.priceOverrideMinor && override.priceOverrideMinor > 0 ? override.priceOverrideMinor : offer.priceMinor }];
+    });
+  } catch {
+    return offers;
+  }
+}
+
 async function syncedMashupFallback(): Promise<MashupPackage[]> {
   try {
     const rows = await db.mashupOffer.findMany({
@@ -106,7 +120,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
   const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`);
   const data = dataObject(body);
   const rows = Array.isArray(data?.products) ? data.products as Array<Record<string, unknown>> : [];
-  if (body?.status !== "success" || data?.available !== true) return syncedMashupFallback();
+  if (body?.status !== "success" || data?.available !== true) return applyMashupOverrides(await syncedMashupFallback());
   const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
@@ -124,7 +138,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
       validityDays: Number(row.validityDays ?? 30),
     }];
   });
-  return parsed.length ? parsed : syncedMashupFallback();
+  return applyMashupOverrides(parsed.length ? parsed : await syncedMashupFallback());
 }
 
 /** Normalized upstream store identity, secured for future updates (section 8). */
@@ -436,7 +450,7 @@ export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
     // Agent prices are optional during an older deployment; keep the UI usable.
   }
 
-  return [...base.values()]
+  const standardRows = [...base.values()]
     .map((p) => {
       const priceOverride = priceOverrides.get(p.sku);
       const hidden = hiddenFlags.get(p.sku) ?? false;
@@ -454,6 +468,25 @@ export async function getAdminCatalogue(): Promise<AdminCatalogueRow[]> {
         hasOverride: hidden || priceOverride != null,
         note: notes.get(p.sku) ?? null,
       };
-    })
+    });
+  const mashupRows = (await fetchMashupPackages()).map((offer) => {
+    const sku = `MTN-MASHUP-${Math.round(offer.dataMb)}MB`;
+    const override = overrides.get(sku);
+    return {
+      sku,
+      network: "MASHUP",
+      capacityGb: offer.dataMb / 1024,
+      displayName: offer.title,
+      upstreamPriceMinor: offer.priceMinor,
+      effectivePriceMinor: override?.priceOverrideMinor ?? offer.priceMinor,
+      originalPriceMinor: null,
+      isOnSale: override?.priceOverrideMinor != null && override.priceOverrideMinor < offer.priceMinor,
+      agentPriceMinor: null,
+      hidden: override?.hidden ?? false,
+      hasOverride: Boolean(override?.hidden || override?.priceOverrideMinor != null),
+      note: override?.priceOverrideMinor != null ? "Admin MashUp price" : null,
+    };
+  });
+  return [...standardRows, ...mashupRows]
     .sort((a, b) => a.network.localeCompare(b.network) || a.capacityGb - b.capacityGb);
 }

@@ -4,6 +4,7 @@ import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { fetchMashupPackages } from "@/lib/current-store";
 import { newMashupReference } from "@/lib/mashup";
+import { activeResellerByCode, effectiveResellerMashupPriceMinor } from "@/lib/storefront-pricing";
 
 /**
  * POST /api/checkout/mashup
@@ -49,13 +50,14 @@ export const POST = withPublic(async (req: NextRequest) => {
   }
 
   const reference = newMashupReference();
-  // Storefront attribution: resolve the reseller code (locked code wins over URL).
-  let resellerId: string | null = null;
-  const resellerCode = body.resellerCode?.trim();
-  if (resellerCode) {
-    const reseller = await db.reseller.findUnique({ where: { code: resellerCode }, select: { id: true, status: true } });
-    if (reseller?.status === "active") resellerId = reseller.id;
-  }
+  // Storefront attribution and price are resolved from the database, never from
+  // the amount or price sent by the browser.
+  const reseller = await activeResellerByCode(body.resellerCode);
+  const resellerId = reseller?.id ?? null;
+  const basePriceMinor = offer.priceMinor;
+  const sellingPriceMinor = reseller
+    ? (await effectiveResellerMashupPriceMinor(reseller.code, offer.dataMb, basePriceMinor)) ?? basePriceMinor
+    : basePriceMinor;
   const order = await db.mashupOrder.create({
     data: {
       publicReference: reference,
@@ -68,7 +70,8 @@ export const POST = withPublic(async (req: NextRequest) => {
       offnetMinutes: offer.offnetMinutes,
       sms: offer.sms,
       validityDays: offer.validityDays,
-      sellingPriceMinor: offer.priceMinor,
+      sellingPriceMinor,
+      basePriceMinor: reseller ? basePriceMinor : null,
       resellerId,
     },
   });
@@ -80,7 +83,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         email: `mashup_${emailLocal}@dataghmart.customer`,
-        amount: offer.priceMinor, // pesewas
+        amount: sellingPriceMinor, // pesewas
         currency: "GHS",
         reference,
         // Keep the Paystack return on the same DataGHmart host that started
@@ -96,7 +99,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       await db.mashupOrder.update({ where: { id: order.id }, data: { paymentStatus: "payment_failed", upstreamNote: result.message ?? `paystack_${res.status}` } });
       return err("Could not open secure checkout. Please try again.", 502, "checkout_unavailable");
     }
-    return ok({ reference, checkoutUrl: result.data.authorization_url, amountMinor: offer.priceMinor, provider: "paystack_hosted" }, 201);
+    return ok({ reference, checkoutUrl: result.data.authorization_url, amountMinor: sellingPriceMinor, provider: "paystack_hosted" }, 201);
   } catch (e) {
     await db.mashupOrder.update({ where: { id: order.id }, data: { paymentStatus: "payment_failed", upstreamNote: e instanceof Error ? e.message : "checkout error" } });
     return err("Could not open secure checkout - please try again", 502, "checkout_unavailable");

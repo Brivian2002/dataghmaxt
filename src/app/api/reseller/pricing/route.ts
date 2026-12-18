@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withAuth } from "@/lib/api";
 import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
 import { parseGHS } from "@/lib/money";
+import { fetchMashupPackages } from "@/lib/current-store";
+import { mashupSku } from "@/lib/storefront-pricing";
 
 /**
  * Reseller profit engine (Part 2): storefront price = base price + profit.
@@ -16,27 +18,26 @@ export const GET = withAuth(async (_req, { user }) => {
   const reseller = await requireResellerProfile(user);
   if (!reseller) return resellerForbidden();
 
-  const [baseRows, overrides] = await Promise.all([
+  const [baseRows, mashupRows, overrides] = await Promise.all([
     db.product.findMany({ where: { isActive: true }, orderBy: [{ network: "asc" }, { capacityGb: "asc" }] }),
+    fetchMashupPackages(),
     db.resellerPrice.findMany({ where: { resellerId: reseller.id } }),
   ]);
   const bySku = new Map(overrides.map((o) => [o.sku, o.sellingPriceMinor]));
+  const standardRows = baseRows.map((p) => {
+    const baseMinor = p.agentPriceMinor != null && p.agentPriceMinor > 0 ? p.agentPriceMinor : p.sellingPriceMinor;
+    const storeMinor = Math.max(bySku.get(p.sku) ?? baseMinor, baseMinor);
+    return { sku: p.sku, network: p.network, capacityGb: p.capacityGb, displayName: p.displayName, baseMinor, storeMinor, profitMinor: storeMinor - baseMinor, isCustom: bySku.has(p.sku) };
+  });
+  const mashupPriceRows = mashupRows.map((offer) => {
+    const sku = mashupSku(offer.dataMb);
+    const baseMinor = offer.priceMinor;
+    const storeMinor = Math.max(bySku.get(sku) ?? baseMinor, baseMinor);
+    return { sku, network: "MASHUP", capacityGb: offer.dataMb / 1024, displayName: offer.title, baseMinor, storeMinor, profitMinor: storeMinor - baseMinor, isCustom: bySku.has(sku) };
+  });
   return ok({
     commissionBp: reseller.commissionBp,
-    rows: baseRows.map((p) => {
-      const baseMinor = p.agentPriceMinor != null && p.agentPriceMinor > 0 ? p.agentPriceMinor : p.sellingPriceMinor;
-      const storeMinor = Math.max(bySku.get(p.sku) ?? baseMinor, baseMinor);
-      return {
-        sku: p.sku,
-        network: p.network,
-        capacityGb: p.capacityGb,
-        displayName: p.displayName,
-        baseMinor,
-        storeMinor,
-        profitMinor: storeMinor - baseMinor,
-        isCustom: bySku.has(p.sku),
-      };
-    }),
+    rows: [...standardRows, ...mashupPriceRows],
   });
 });
 
@@ -54,7 +55,8 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
     const sku = String(item.sku ?? "");
     if (!sku) continue;
     const product = await db.product.findUnique({ where: { sku } });
-    if (!product || !product.isActive) return err(`Unknown bundle ${sku}`, 422, "unknown_sku");
+    const mashup = sku.startsWith("MTN-MASHUP-") ? (await fetchMashupPackages()).find((offer) => mashupSku(offer.dataMb) === sku) : null;
+    if ((!product || !product.isActive) && !mashup) return err(`Unknown bundle ${sku}`, 422, "unknown_sku");
 
     if (item.price === null || item.price === "") {
       await db.resellerPrice.deleteMany({ where: { resellerId: reseller.id, sku } });
@@ -65,7 +67,7 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
     // Accept whole-cedi strings ("15") or decimal ("15.50") or pesewas ints.
     const minor = typeof item.price === "number" ? Math.round(item.price) : parseGHS(String(item.price));
     if (minor === null || minor <= 0) return err(`Invalid price for ${sku}`, 422, "invalid_price");
-    const baseMinor = product.agentPriceMinor != null && product.agentPriceMinor > 0 ? product.agentPriceMinor : product.sellingPriceMinor;
+    const baseMinor = mashup ? mashup.priceMinor : (product!.agentPriceMinor != null && product!.agentPriceMinor > 0 ? product!.agentPriceMinor : product!.sellingPriceMinor);
     if (minor < baseMinor) {
       return err(`${sku}: storefront price cannot be below the GHC ${(baseMinor / 100).toFixed(2)} agent/base price`, 422, "below_base");
     }

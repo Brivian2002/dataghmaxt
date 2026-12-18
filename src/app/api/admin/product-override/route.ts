@@ -13,7 +13,7 @@ export const GET = withAuth(async () => {
 export const PUT = withAuth(async (req: NextRequest, { user }) => {
   const body = await readJson<{ sku?: string; hidden?: boolean; priceOverrideMinor?: number | null; agentPriceMinor?: number | null; note?: string }>(req);
   const sku = (body.sku ?? "").trim().toUpperCase();
-  if (!/^[A-Z]+-[0-9.]+GB$/.test(sku)) return err("Invalid SKU (expected e.g. MTN-1GB)");
+  if (!/^[A-Z]+-[0-9.]+GB$/.test(sku) && !/^MTN-MASHUP-[0-9]+MB$/.test(sku)) return err("Invalid SKU (expected e.g. MTN-1GB or MTN-MASHUP-511MB)");
 
   const existing = await db.productOverride.findUnique({ where: { sku } });
   const product = await db.product.findUnique({ where: { sku }, select: { sellingPriceMinor: true, agentPriceMinor: true } });

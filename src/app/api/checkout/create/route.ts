@@ -4,9 +4,8 @@ import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { getCurrentStoreProduct } from "@/lib/current-store";
 import { activeResellerByCode, effectiveResellerPriceMinor, resellerBasePriceMinor } from "@/lib/storefront-pricing";
-import { originCheckoutPath } from "@/lib/finance";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
-import { env } from "@/lib/env";
+import { getPaymentAdapter } from "@/lib/payments";
 
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -65,14 +64,6 @@ export const POST = withPublic(async (req: NextRequest) => {
     return err("The bundle price has changed. Please refresh the page and review the current price.", 409, "price_changed");
   }
 
-  const meta = supplier.meta ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string }) : {};
-  if (meta.checkoutProvider !== "current_store") return err("Checkout is not configured", 503, "checkout_unavailable");
-  // Store-configured overrides win; otherwise the two shared pull env variables
-  // (DATAMART_PUBLIC_API_BASE_URL / DATAMART_PUBLIC_STORE_SLUG) drive the handoff.
-  const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
-  const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
-  const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
-
   // Customer + platform order record (tracking, dashboards, profit sharing).
   const customer = await db.customer.upsert({
     where: { normalizedPhone: phone },
@@ -82,34 +73,20 @@ export const POST = withPublic(async (req: NextRequest) => {
   const publicReference = newOrderReference();
 
   try {
-    // Return the customer to the store where the purchase started: a reseller
-    // storefront purchase goes back to that storefront's own order-status page,
-    // a main-store purchase to the platform tracker (user requirement 1).
-    const returnPath = originCheckoutPath(reseller?.username ?? null, publicReference);
-    // Use the host that received this checkout request. This prevents a stale
-    // APP_BASE_URL from returning customers to the migrated/previous website.
-    const returnUrl = `${req.nextUrl.origin}${returnPath}`;
-    const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
-      body: JSON.stringify({
-        productId: currentProduct.upstreamProductId,
-        phoneNumber: recipient,
-        customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
-        customerName: body.recipientName ?? "DataGHmart customer",
-        quantity: 1,
-        callback_url: returnUrl,
-        return_url: returnUrl,
-      }),
-      signal: AbortSignal.timeout(15000),
+    const checkout = await getPaymentAdapter("paystack").createCheckout({
+      orderReference: publicReference,
+      providerReference: publicReference,
+      email: body.email ?? `customer_${phone.replace(/\D/g, "")}@dataghmart.customer`,
+      amountMinor: quote.sellingPriceMinor,
+      currency: "GHS",
+      metadata: {
+        product: quote.sku,
+        network: quote.product.network,
+        recipient: phone,
+        resellerId: reseller?.id ?? null,
+        storefront: reseller?.username ?? "main",
+      },
     });
-    const result = (await response.json().catch(() => ({}))) as { status?: string; message?: string; data?: { authorizationUrl?: string; authorization_url?: string; checkoutUrl?: string; transactionId?: string; reference?: string } };
-    const checkoutUrl = result.data?.authorizationUrl ?? result.data?.authorization_url ?? result.data?.checkoutUrl;
-    const storeReference = result.data?.transactionId ?? result.data?.reference ?? publicReference;
-    if (!response.ok || result.status !== "success" || !checkoutUrl) {
-      return err(result.message ?? "Could not reach the existing DataGHmart checkout", 502, "checkout_unavailable");
-    }
-
     const order = await db.internalOrder.create({
       data: {
         publicReference,
@@ -132,17 +109,17 @@ export const POST = withPublic(async (req: NextRequest) => {
     await db.paymentIntent.create({
       data: {
         internalOrderId: order.id,
-        provider: "datamart_store",
-        providerReference: storeReference,
+        provider: "paystack",
+        providerReference: publicReference,
         amountMinor: quote.sellingPriceMinor,
         currency: "GHS",
         status: "payment_pending",
-        checkoutUrl,
+        checkoutUrl: checkout.checkoutUrl,
       },
     });
     await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
     return ok(
-      { reference: publicReference, storeReference, checkoutUrl, provider: "datamart_store_paystack", amountMinor: quote.sellingPriceMinor },
+      { reference: publicReference, checkoutUrl: checkout.checkoutUrl, provider: "paystack", amountMinor: quote.sellingPriceMinor },
       201
     );
   } catch (e) {

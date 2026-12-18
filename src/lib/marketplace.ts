@@ -11,6 +11,9 @@ function blogId() { return process.env.BLOGGER_BLOG_ID?.trim() ?? ""; }
 function stripHtml(value: string) { return value.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim(); }
 function extract(content: string, label: string) { return content.match(new RegExp(`${label}\\s*[:\\-]\\s*([^<\\n|]+)`, "i"))?.[1]?.trim() ?? ""; }
 function extractImage(content: string) { return content.match(/(?:image|photo|imageurl)\s*[:\-]\s*(https?:\/\/[^<\s]+)/i)?.[1]?.trim(); }
+function removeContactNoise(value: string) {
+  return value.split(/\r?\n|<br\s*\/?\s*>/i).filter((line) => !/\b(?:whatsapp|wa\.me|contact|phone|call)\s*[:\-]?\s*\+?[\d\s().-]{7,}/i.test(line)).join(" ").replace(/\b\d+\s+whatsapp\s*:\s*\+?[\d\s().-]{7,}/gi, "").replace(/\s+/g, " ").trim();
+}
 export function postHtml(content: string) {
   return content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br />");
 }
@@ -96,7 +99,7 @@ export async function fetchScopedPosts(scope: MarketplaceScope, kind: "marketpla
 
 export async function fetchMarketplaceItems(scope: MarketplaceScope = "main"): Promise<MarketplaceItem[]> {
   const posts = await fetchScopedPosts(scope, "marketplace");
-  return posts.map((post) => { const raw = post.content ?? ""; const text = stripHtml(raw); return { id: post.id, title: post.title?.trim() || "Marketplace item", price: extract(text, "price") || "Ask seller", description: (text.split(/(?:price|whatsapp|image|photo|author)\s*[:\-]/i).filter(Boolean).at(-1) || text).slice(0, 600), url: post.url || "#", whatsapp: normalizeWhatsApp(extract(text, "whatsapp")), imageUrl: extractImage(raw), seller: extract(text, "author") || "Community seller" }; }).filter((item) => item.whatsapp);
+  return posts.map((post) => { const raw = post.content ?? ""; const text = stripHtml(raw); return { id: post.id, title: post.title?.trim() || "Marketplace item", price: extract(text, "price") || "Ask seller", description: removeContactNoise((text.split(/(?:price|whatsapp|image|photo|author)\s*[:\-]/i).filter(Boolean).at(-1) || text).slice(0, 600)), url: post.url || "#", whatsapp: normalizeWhatsApp(extract(text, "whatsapp")), imageUrl: extractImage(raw), seller: extract(text, "author") || "Community seller" }; }).filter((item) => item.whatsapp);
 }
 
 export async function fetchBlogPosts(scope: MarketplaceScope = "main"): Promise<BlogItem[]> {

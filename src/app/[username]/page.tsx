@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
-import { loadResellerPrices, applyResellerPrice } from "@/lib/storefront-pricing";
+import { loadResellerPrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -65,6 +65,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   ]);
   // The agent's published prices win over the base catalogue price.
   const pricedProducts = products.map((p) => applyResellerPrice(p, resellerPrices));
+  const pricedMashupPackages = mashupPackages.map((p) => applyResellerMashupPrice(p, resellerPrices));
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const supportPhone = (store.storeSupportPhone ?? "").trim();
@@ -118,7 +119,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <DeliveryTrackerPanel compact />
         </section>
 
-        <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={mashupPackages} username={store.username} storeName={storeName} />
+        <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={pricedMashupPackages} username={store.username} storeName={storeName} />
 
         {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}
 
@@ -138,7 +139,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
                   priceMinor: p.priceMinor,
                   originalPriceMinor: p.originalPriceMinor,
                 }))}
-                mashupPackages={mashupPackages}
+                mashupPackages={pricedMashupPackages}
                 lockedResellerCode={store.code}
                 lockedStoreName={storeName}
               />

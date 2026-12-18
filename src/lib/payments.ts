@@ -60,9 +60,14 @@ const paystackAdapter: PaymentAdapter = {
       }),
       signal: AbortSignal.timeout(15000),
     });
-    const body = (await res.json().catch(() => ({}))) as { status?: boolean; data?: { authorization_url?: string } };
+    const body = (await res.json().catch(() => ({}))) as {
+      status?: boolean;
+      message?: string;
+      data?: { authorization_url?: string };
+    };
     if (!res.ok || !body.status || !body.data?.authorization_url) {
-      throw new Error(`Paystack initialize failed (${res.status})`);
+      const detail = typeof body.message === "string" && body.message.trim() ? `: ${body.message.trim()}` : "";
+      throw new Error(`Paystack initialize failed (${res.status})${detail}`);
     }
     return { checkoutUrl: body.data.authorization_url };
   },

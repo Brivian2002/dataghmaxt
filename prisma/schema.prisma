@@ -569,7 +569,7 @@ model WithdrawalRequest {
   momoNetwork     String // MTN | TELECEL | AIRTELTIGO
   recipientPhone  String // local 0XXXXXXXXX payout number
   recipientName   String?
-  // pending | approved | paid | rejected
+  // pending | approved | queued | processing | review | paid | rejected
   status          String   @default("pending")
   adminNote       String?
   payoutReference String? // RSW-... when dispatched via the DataMart withdrawal API

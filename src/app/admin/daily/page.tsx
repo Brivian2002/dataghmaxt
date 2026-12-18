@@ -38,7 +38,7 @@ export default async function AdminDailyPage({ searchParams }: { searchParams: P
   const commission = ledger.filter((e) => e.entryType === "commission").reduce((a, e) => a + Math.max(0, -e.amountMinor), 0);
   const resellerOrders = orders.filter((o) => o.resellerId).length;
   const completed = orders.filter((o) => o.supplierStatus === SUPPLIER_STATUS.COMPLETED).length;
-  const pendingWithdrawals = withdrawals.filter((w) => ["pending", "approved"].includes(w.status)).reduce((a, w) => a + w.amountMinor, 0);
+  const pendingWithdrawals = withdrawals.filter((w) => ["pending", "approved", "queued", "processing", "review"].includes(w.status)).reduce((a, w) => a + w.amountMinor, 0);
 
   const resellerIds = [...new Set(orders.map((o) => o.resellerId).filter((id): id is string => Boolean(id)))];
   const resellers = resellerIds.length
@@ -85,7 +85,7 @@ export default async function AdminDailyPage({ searchParams }: { searchParams: P
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="New customers" value={String(newCustomers)} />
-        <StatCard label="Withdrawals requested" value={formatGHS(withdrawals.reduce((a, w) => a + w.amountMinor, 0))} hint={`${formatGHS(pendingWithdrawals)} still pending`} />
+        <StatCard label="Withdrawals requested" value={formatGHS(withdrawals.reduce((a, w) => a + w.amountMinor, 0))} hint={`${formatGHS(pendingWithdrawals)} still unsettled`} />
         <StatCard label="Delivered rate" value={`${orders.length ? Math.round((completed / orders.length) * 100) : 0}%`} hint="Bundles delivered today" />
       </div>
 

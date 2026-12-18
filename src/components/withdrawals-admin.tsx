@@ -20,6 +20,7 @@ interface Request {
 const STATUS_STYLES: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800",
   approved: "bg-sky-100 text-sky-700",
+  queued: "bg-violet-100 text-violet-700",
   processing: "bg-indigo-100 text-indigo-700",
   review: "bg-orange-100 text-orange-800",
   paid: "bg-emerald-100 text-emerald-700",
@@ -92,11 +93,16 @@ export function WithdrawalsAdminClient() {
     });
   }
 
+  function cancelQueued(request: Request) {
+    if (!window.confirm(`Cancel the queued Auto-pay for ${formatGHC(request.amountMinor)} to ${request.recipientPhone}? This releases the held amount; it is safe only if the request is still queued.`)) return;
+    void act(request.id, "reject", { note: "Queued Auto-pay canceled before provider dispatch" });
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
         <div className="flex flex-wrap gap-2 text-xs">
-          {["pending", "approved", "processing", "review", "paid", "rejected"].map((status) => (
+          { ["pending", "approved", "queued", "processing", "review", "paid", "rejected"].map((status) => (
             <span key={status} className="chip bg-white/5 text-slate-300">
               {status}: {rows.filter((row) => row.status === status).length}
             </span>
@@ -107,6 +113,7 @@ export function WithdrawalsAdminClient() {
             <option value="all">All requests</option>
             <option value="pending">Pending</option>
             <option value="approved">Approved</option>
+            <option value="queued">Queued Auto-pay</option>
             <option value="processing">Processing</option>
             <option value="review">Needs review</option>
             <option value="paid">Paid</option>
@@ -152,8 +159,14 @@ export function WithdrawalsAdminClient() {
                     {r.status === "approved" ? (
                       <>
                         <button onClick={() => void act(r.id, "mark_paid")} disabled={busy} className="btn-gold btn-sm">Mark manually paid</button>
-                        <button onClick={() => void act(r.id, "autopay")} disabled={busy} className="btn-outline btn-sm" title="Send an approved payout through DataMart after explicit admin approval">Auto-pay</button>
+                        <button onClick={() => void act(r.id, "autopay")} disabled={busy} className="btn-outline btn-sm" title="Queue this approved payout; the worker sends it only during the DataMart window">Queue Auto-pay</button>
                         <button onClick={() => void act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject</button>
+                      </>
+                    ) : null}
+                    {r.status === "queued" ? (
+                      <>
+                        <button onClick={() => void act(r.id, "mark_paid", { note: "Manual payout confirmed by admin" })} disabled={busy} className="btn-gold btn-sm">Mark manually paid</button>
+                        <button onClick={() => cancelQueued(r)} disabled={busy} className="btn-outline btn-sm">Cancel queue & release</button>
                       </>
                     ) : null}
                     {["processing", "review"].includes(r.status) ? (
@@ -179,7 +192,7 @@ export function WithdrawalsAdminClient() {
         </table>
       </div>
       <p className="text-xs text-brand-muted">
-        Approval holds the reseller&apos;s available earnings. Auto-pay sends an approved MoMo request through DataMart and then shows processing/review until the provider confirms it. Do not retry or release a transfer with an ambiguous outcome until DataMart confirms whether it was sent. Auto-pay requires DataMart withdrawal access and the signing secret environment variable.
+        Resellers may request withdrawals from 00:00–04:00 Africa/Accra. Approval holds their earnings. Queue Auto-pay does not send immediately: the protected worker submits only from 00:00–03:00 Africa/Accra. Missing DataMart withdrawal credentials leave the request queued. Do not retry or release an in-flight or ambiguous transfer until DataMart confirms its outcome.
       </p>
     </div>
   );

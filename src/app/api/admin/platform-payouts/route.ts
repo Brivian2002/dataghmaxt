@@ -4,6 +4,7 @@ import { err, ok, readJson, withAuth } from "@/lib/api";
 import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { writeAudit } from "@/lib/audit";
+import { DATAMART_WITHDRAWAL_WINDOW_LABEL, isDataMartWithdrawalWindowOpen } from "@/lib/datamart-withdrawal-window";
 
 function readWithdrawalResult(value: unknown): { reference: string | null; status: string } {
   const outer = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -69,6 +70,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   if (kind !== "platform" && kind !== "reseller") return err("Choose a platform or reseller payout", 422, "invalid_kind");
   if (method !== "manual" && method !== "datamart") return err("Choose manual tracking or a DataMart payout", 422, "invalid_method");
   if (method === "datamart" && body.confirmDataMart !== true) return err("Confirm that this will submit a real payout from the DataMart developer wallet", 422, "payout_confirmation_required");
+  if (method === "datamart" && !isDataMartWithdrawalWindowOpen()) return err(`DataMart payouts can only be submitted during ${DATAMART_WITHDRAWAL_WINDOW_LABEL}`, 403, "withdrawal_window_closed");
   const amountMinor = parseAmountMinor(body.amountGhs);
   if (!amountMinor) return err("Enter a positive GHS amount with up to two decimal places", 422, "invalid_amount");
   if (method === "datamart" && amountMinor < 1000) return err("DataMart withdrawals require at least GHS 10.00; manual tracking can record smaller amounts", 422, "below_datamart_minimum");
@@ -132,8 +134,9 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
       clientRef: payout.id,
     });
     if (!result.ok) {
-      const definitelyNotSent = ["withdrawal_not_configured", "dev_api_not_configured"].includes(result.code ?? "");
-      const uncertain = !definitelyNotSent && (result.httpStatus === null || result.httpStatus >= 500);
+      const definitelyNotSent = ["withdrawal_not_configured", "dev_api_not_configured", "withdrawal_window_closed"].includes(result.code ?? "")
+        || [400, 401, 403, 404, 422].includes(result.httpStatus ?? 0);
+      const uncertain = !definitelyNotSent;
       payout = await db.adminPayout.update({
         where: { id: payout.id },
         data: {

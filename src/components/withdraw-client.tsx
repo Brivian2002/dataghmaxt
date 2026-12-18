@@ -7,7 +7,7 @@ import { withdrawalCountdown, WITHDRAWAL_TIME_ZONE } from "@/lib/withdrawal-wind
 
 interface Request { id: string; amountMinor: number; momoNetwork: string; recipientPhone: string; recipientName: string | null; status: string; adminNote: string | null; payoutReference: string | null; createdAt: string; }
 interface WindowStatus { open: boolean; localTime: string; timezone: string; opensAt: string; closesAt: string; serverTime: string; }
-const STATUS_STYLES: Record<string, string> = { pending: "bg-amber-500/15 text-amber-300", approved: "bg-sky-500/15 text-sky-300", processing: "bg-sky-500/15 text-sky-300", paid: "bg-emerald-500/15 text-emerald-300", rejected: "bg-red-500/15 text-red-300", failed: "bg-red-500/15 text-red-300", cancelled: "bg-white/10 text-slate-300" };
+const STATUS_STYLES: Record<string, string> = { pending: "bg-amber-500/15 text-amber-300", approved: "bg-sky-500/15 text-sky-300", queued: "bg-violet-500/15 text-violet-300", processing: "bg-sky-500/15 text-sky-300", review: "bg-orange-500/15 text-orange-300", paid: "bg-emerald-500/15 text-emerald-300", rejected: "bg-red-500/15 text-red-300", failed: "bg-red-500/15 text-red-300", cancelled: "bg-white/10 text-slate-300" };
 const formatCountdown = (seconds: number) => [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 
 export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
@@ -74,6 +74,7 @@ export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
         <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{isOpen ? "Time remaining to request" : "Until withdrawals open"}</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-3 text-[11px] text-slate-300"><span>Opens <strong className="text-white">12:00 AM</strong></span><span>Closes <strong className="text-white">4:00 AM</strong></span><span className="text-slate-500">{windowStatus?.timezone ?? WITHDRAWAL_TIME_ZONE}</span></div>
       </div>
+      <p className="mt-3 text-xs text-slate-400">This is the window for submitting a withdrawal request. After admin approval, DataMart Auto-pay is dispatched separately and only from 12:00 AM to 3:00 AM Ghana time.</p>
       <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Withdrawal information"><span className="chip bg-white/[0.06] text-slate-300">Minimum GH₵10</span><span className="chip bg-white/[0.06] text-slate-300">Mobile Money</span><span className="chip bg-white/[0.06] text-slate-300">12 AM–4 AM</span><span className="chip bg-white/[0.06] text-slate-300">Admin approval required</span></div>
       <p className="mt-4 text-sm font-extrabold text-white">Request a withdrawal</p>
       <div className="mt-4 space-y-4">

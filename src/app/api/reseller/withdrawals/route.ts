@@ -50,22 +50,43 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
     return err(`That number is a ${network} line - select ${network} as the MoMo network`, 422, "network_mismatch");
   }
 
-  const available = await resellerAvailableBalanceMinor(reseller.id);
-  if (amountMinor > available) {
-    return err(`Amount exceeds your available balance (${(available / 100).toFixed(2)} GHS)`, 422, "insufficient_balance");
+  let reservation: { kind: "created"; request: Awaited<ReturnType<typeof db.withdrawalRequest.create>> }
+    | { kind: "insufficient"; availableMinor: number }
+    | { kind: "window_closed" };
+  try {
+    reservation = await db.$transaction(async (tx) => {
+      if (!withdrawalWindowStatus().open) return { kind: "window_closed" as const };
+      const availableMinor = await resellerAvailableBalanceMinor(reseller.id, tx);
+      if (amountMinor > availableMinor) return { kind: "insufficient" as const, availableMinor };
+      // Recheck after the balance query so slow database work cannot carry a
+      // valid request past the 04:00 Africa/Accra close.
+      if (!withdrawalWindowStatus().open) return { kind: "window_closed" as const };
+      const request = await tx.withdrawalRequest.create({
+        data: {
+          resellerId: reseller.id,
+          amountMinor,
+          method: "momo",
+          momoNetwork: network,
+          recipientPhone: `0${phone.slice(4)}`,
+          recipientName: body.recipientName?.trim() || null,
+          status: "pending",
+        },
+      });
+      return { kind: "created" as const, request };
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+      return err("Your balance changed while the request was being submitted. Refresh and try again.", 409, "balance_changed");
+    }
+    throw error;
   }
-
-  const request = await db.withdrawalRequest.create({
-    data: {
-      resellerId: reseller.id,
-      amountMinor,
-      method: "momo",
-      momoNetwork: network,
-      recipientPhone: `0${phone.slice(4)}`,
-      recipientName: body.recipientName?.trim() || null,
-      status: "pending",
-    },
-  });
+  if (reservation.kind === "window_closed") {
+    return err("The reseller request window closed before the request could be saved. Requests are available daily from 12:00 AM to 4:00 AM Ghana time (Africa/Accra).", 403, "withdrawal_window_closed");
+  }
+  if (reservation.kind === "insufficient") {
+    return err(`Amount exceeds your available balance (${(reservation.availableMinor / 100).toFixed(2)} GHS)`, 422, "insufficient_balance");
+  }
+  const request = reservation.request;
   await writeAudit({
     actorId: user.id,
     action: "withdrawal.requested",

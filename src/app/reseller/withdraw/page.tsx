@@ -23,15 +23,15 @@ export default async function ResellerWithdrawPage() {
   const [availableMinor, lifetime, totalSales, pendingPayouts, completedPayouts] = await Promise.all([
     resellerAvailableBalanceMinor(reseller.id),
     db.resellerEarningsLedger.aggregate({
-      where: { resellerId: reseller.id, status: { in: ["available", "withdrawn"] } },
-      _sum: { creditMinor: true, debitMinor: true },
+      where: { resellerId: reseller.id, status: { in: ["available", "held", "withdrawn"] } },
+      _sum: { creditMinor: true },
     }),
     db.internalOrder.aggregate({
       where: { resellerId: reseller.id, supplierStatus: "completed" },
       _sum: { sellingPriceMinor: true },
     }),
     db.withdrawalRequest.aggregate({
-      where: { resellerId: reseller.id, status: { in: ["pending", "approved"] } },
+      where: { resellerId: reseller.id, status: { in: ["pending", "approved", "queued", "processing", "review"] } },
       _sum: { amountMinor: true },
       _count: true,
     }),
@@ -41,8 +41,8 @@ export default async function ResellerWithdrawPage() {
       _count: true,
     }),
   ]);
-  const lifetimeMinor = (lifetime._sum.creditMinor ?? 0) - (lifetime._sum.debitMinor ?? 0);
-  const withdrawnMinor = lifetime._sum.debitMinor ?? 0;
+  const lifetimeMinor = lifetime._sum.creditMinor ?? 0;
+  const withdrawnMinor = completedPayouts._sum.amountMinor ?? 0;
   const totalSalesMinor = totalSales._sum.sellingPriceMinor ?? 0;
 
   return (
@@ -53,11 +53,10 @@ export default async function ResellerWithdrawPage() {
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Available now" value={formatGHS(availableMinor)} accent />
-        <StatCard label="Lifetime earnings" value={formatGHS(lifetimeMinor)} hint="Your profit on completed sales" />
-        <StatCard label="Withdrawn" value={formatGHS(withdrawnMinor)} hint="Paid out to you" />
+        <StatCard label="Lifetime earnings" value={formatGHS(lifetimeMinor)} hint="Your profit on completed sales, before withdrawals" />
+        <StatCard label="Withdrawn" value={formatGHS(withdrawnMinor)} hint={`${completedPayouts._count} completed payout(s)`} />
         <StatCard label="Total sales" value={formatGHS(totalSalesMinor)} hint="Customers paid on your completed orders" />
-        <StatCard label="Pending payouts" value={formatGHS(pendingPayouts._sum.amountMinor ?? 0)} hint={`${pendingPayouts._count} request(s) awaiting approval`} />
-        <StatCard label="Completed payouts" value={formatGHS(completedPayouts._sum.amountMinor ?? 0)} hint={`${completedPayouts._count} paid to your MoMo`} />
+        <StatCard label="Outstanding payouts" value={formatGHS(pendingPayouts._sum.amountMinor ?? 0)} hint={`${pendingPayouts._count} request(s) awaiting approval or payout`} />
       </div>
       <WithdrawClient availableMinor={availableMinor} />
     </div>

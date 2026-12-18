@@ -120,14 +120,15 @@ export async function creditResellerForSale(input: {
   };
 }
 
-/** Available balance in pesewas: credits minus debits minus pending holds.
- *  Approved requests are already debited, so only PENDING requests hold funds. */
+/** Available balance in pesewas: credits minus held/paid debits and pending holds.
+ *  Approved, queued, and processing requests have a held ledger debit; pending
+ *  requests reserve funds through the request table until admin approval. */
 type BalanceReader = Pick<typeof db, "resellerEarningsLedger" | "withdrawalRequest" | "adminPayout">;
 
 export async function resellerAvailableBalanceMinor(resellerId: string, client: BalanceReader = db): Promise<number> {
   const [totals, held, adminHeld] = await Promise.all([
     client.resellerEarningsLedger.aggregate({
-      where: { resellerId, status: { in: ["available", "withdrawn"] } },
+      where: { resellerId, status: { in: ["available", "held", "withdrawn"] } },
       _sum: { creditMinor: true, debitMinor: true },
     }),
     client.withdrawalRequest.aggregate({

@@ -35,6 +35,7 @@
  */
 import { createHmac, randomUUID } from "node:crypto";
 import { developerKeyPool, secretByRef } from "@/lib/env";
+import { DATAMART_WITHDRAWAL_WINDOW_LABEL, isDataMartWithdrawalWindowOpen } from "@/lib/datamart-withdrawal-window";
 
 export const DEVELOPER_BASE =
   (process.env.DATAMART_DEVELOPER_API_BASE_URL || "https://api.datamartgh.shop/api/developer").replace(/\/$/, "");
@@ -277,6 +278,15 @@ export function createWithdrawal(input: {
   recipientName?: string;
   clientRef?: string;
 }) {
+  if (!isDataMartWithdrawalWindowOpen()) {
+    return Promise.resolve({
+      ok: false,
+      httpStatus: null,
+      code: "withdrawal_window_closed",
+      message: `DataMart withdrawals may only be submitted during ${DATAMART_WITHDRAWAL_WINDOW_LABEL}`,
+      data: null,
+    } as DmResult);
+  }
   const rawBody = JSON.stringify(input);
   const timestamp = Date.now().toString();
   const signature = withdrawalSignature(timestamp, "POST", WITHDRAWAL_PATH, rawBody);

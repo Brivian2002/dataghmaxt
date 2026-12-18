@@ -28,7 +28,7 @@ export default async function AdminOverview() {
       where: { orderId: { not: null }, order: { resellerId: null } },
       _sum: { amountMinor: true },
     }),
-    db.withdrawalRequest.aggregate({ where: { status: { in: ["pending", "approved"] } }, _sum: { amountMinor: true } }),
+    db.withdrawalRequest.aggregate({ where: { status: { in: ["pending", "approved", "queued", "processing", "review"] } }, _sum: { amountMinor: true } }),
     db.adminPayout.aggregate({ where: { status: { in: ["pending", "processing", "review"] } }, _sum: { amountMinor: true } }),
   ]);
 
@@ -64,7 +64,7 @@ export default async function AdminOverview() {
         <StatCard label="Platform profit" value={formatGHS(ledgerSum._sum.amountMinor ?? 0)} hint="Sales − costs − fees − commissions" />
         <StatCard label="Profit — agent stores" value={formatGHS(agentSide._sum.amountMinor ?? 0)} hint="Net of reseller profit paid out" />
         <StatCard label="Profit — direct sales" value={formatGHS(directSide._sum.amountMinor ?? 0)} hint="Main-store sales, no reseller profit" />
-        <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Pending withdrawals + admin payouts" />
+        <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Unsettled reseller withdrawals + admin payouts" />
         <StatCard label="Pending dispatch" value={String(pending)} />
         <StatCard label="Unresolved attempts" value={String(unresolved)} hint={unresolved > 0 ? "Run reconciliation" : "All clear"} />
         <StatCard label="Suppliers" value={`${suppliers.filter((s) => s.enabled).length}/${suppliers.length} enabled`} />

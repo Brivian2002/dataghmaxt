@@ -124,6 +124,6 @@ export const POST = withPublic(async (req: NextRequest) => {
     );
   } catch (e) {
     console.error("[checkout/create] current store handoff failed:", e instanceof Error ? e.message : e);
-    return err("Could not reach the existing DataGHmart checkout - please try again", 502, "checkout_unavailable");
+    return err("Secure payment checkout is temporarily unavailable. Please try again shortly.", 502, "payment_unavailable");
   }
 });

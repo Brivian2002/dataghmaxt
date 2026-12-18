@@ -7,7 +7,7 @@ import { withdrawalCountdown, WITHDRAWAL_TIME_ZONE } from "@/lib/withdrawal-wind
 
 interface Request { id: string; amountMinor: number; momoNetwork: string; recipientPhone: string; recipientName: string | null; status: string; adminNote: string | null; payoutReference: string | null; createdAt: string; }
 interface WindowStatus { open: boolean; localTime: string; timezone: string; opensAt: string; closesAt: string; serverTime: string; }
-const STATUS_STYLES: Record<string, string> = { pending: "bg-amber-500/15 text-amber-300", approved: "bg-sky-500/15 text-sky-300", paid: "bg-emerald-500/15 text-emerald-300", rejected: "bg-red-500/15 text-red-300" };
+const STATUS_STYLES: Record<string, string> = { pending: "bg-amber-500/15 text-amber-300", approved: "bg-sky-500/15 text-sky-300", processing: "bg-sky-500/15 text-sky-300", paid: "bg-emerald-500/15 text-emerald-300", rejected: "bg-red-500/15 text-red-300", failed: "bg-red-500/15 text-red-300", cancelled: "bg-white/10 text-slate-300" };
 const formatCountdown = (seconds: number) => [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 
 export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
@@ -59,6 +59,10 @@ export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
 
   const countdown = nowMs === null ? null : withdrawalCountdown(new Date(nowMs));
   const isOpen = countdown?.open === true;
+  const amountMinor = Math.round(Number(amountCedis) * 100);
+  const belowMinimum = availableMinor < 1000;
+  const amountExceedsBalance = Number.isFinite(amountMinor) && amountMinor > availableMinor;
+  const canSubmit = !busy && isOpen && !belowMinimum && Number.isFinite(amountMinor) && amountMinor >= 1000 && !amountExceedsBalance && Boolean(momoPhone.trim());
   return <div className="grid gap-5 xl:grid-cols-[minmax(280px,360px)_1fr]">
     <section className="admin-card p-4 sm:p-5">
       <div className={`rounded-2xl border p-4 ${isOpen ? "border-emerald-400/25 bg-emerald-500/[0.08]" : "border-amber-400/25 bg-amber-500/[0.08]"}`}>
@@ -70,19 +74,19 @@ export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
         <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{isOpen ? "Time remaining to request" : "Until withdrawals open"}</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-3 text-[11px] text-slate-300"><span>Opens <strong className="text-white">12:00 AM</strong></span><span>Closes <strong className="text-white">4:00 AM</strong></span><span className="text-slate-500">{windowStatus?.timezone ?? WITHDRAWAL_TIME_ZONE}</span></div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Withdrawal information"><span className="chip bg-white/[0.06] text-slate-300">Minimum GH₵10</span><span className="chip bg-white/[0.06] text-slate-300">Mobile Money</span><span className="chip bg-white/[0.06] text-slate-300">Admin approval required</span></div>
+      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Withdrawal information"><span className="chip bg-white/[0.06] text-slate-300">Minimum GH₵10</span><span className="chip bg-white/[0.06] text-slate-300">Mobile Money</span><span className="chip bg-white/[0.06] text-slate-300">12 AM–4 AM</span><span className="chip bg-white/[0.06] text-slate-300">Admin approval required</span></div>
       <p className="mt-4 text-sm font-extrabold text-white">Request a withdrawal</p>
       <div className="mt-4 space-y-4">
-        <label className="block"><span className="label">Amount (GHS)</span><input className="input" inputMode="decimal" type="number" min="10" step="0.01" value={amountCedis} onChange={(e) => setAmountCedis(e.target.value)} placeholder="e.g. 50" /><span className="mt-1 block text-xs text-brand-muted">Available profit: {formatGHC(availableMinor)}</span></label>
+        <label className="block"><span className="label">Amount (GHS)</span><input className="input" inputMode="decimal" type="number" min="10" max={(availableMinor / 100).toFixed(2)} step="0.01" value={amountCedis} onChange={(e) => setAmountCedis(e.target.value)} placeholder="e.g. 50" /><span className="mt-1 block text-xs text-brand-muted">Available balance: {formatGHC(availableMinor)}</span>{belowMinimum ? <span className="mt-1 block text-xs font-semibold text-amber-200">Earn {formatGHC(1000 - availableMinor)} more to reach the GH₵10 minimum.</span> : amountExceedsBalance ? <span className="mt-1 block text-xs font-semibold text-amber-200">Enter no more than your available balance of {formatGHC(availableMinor)}.</span> : null}</label>
         <label className="block"><span className="label">MoMo number</span><input className="input" inputMode="tel" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="e.g. 024 123 4567" /><span className="mt-1 block text-xs text-brand-muted">Network is detected automatically.</span></label>
         <label className="block"><span className="label">Account name (optional)</span><input className="input" value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="Name registered on MoMo" /></label>
-        <button onClick={() => void submit()} disabled={busy || !isOpen || !amountCedis || !momoPhone || Number(amountCedis) < 10} className="btn-gold w-full disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Submitting…" : isOpen ? "Request withdrawal" : "Available 12:00 AM–4:00 AM"}</button>
+        <button onClick={() => void submit()} disabled={!canSubmit} className="btn-gold w-full disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Submitting…" : !isOpen ? "Available 12:00 AM–4:00 AM" : belowMinimum ? "GH₵10 minimum required" : "Request withdrawal"}</button>
         {note ? <p role="status" className={`text-xs font-semibold ${note.ok ? "text-emerald-300" : "text-red-300"}`}>{note.text}</p> : null}
       </div>
     </section>
     <section className="admin-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3"><div><h2 className="font-extrabold text-white">Your requests</h2><p className="text-xs text-slate-400">{requests.length} most recent</p></div><button className="btn-outline-dark btn-sm" onClick={() => void load()} disabled={busy}>Refresh</button></div>
-      <div className="divide-y divide-white/10">{requests.map((r) => <div key={r.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="text-sm font-bold text-white">{formatGHC(r.amountMinor)} <span className="font-normal text-slate-400">· {r.momoNetwork} · {r.recipientPhone}</span></p><p className="mt-1 text-xs text-slate-500">{new Date(r.createdAt).toLocaleString("en-GB")}{r.adminNote ? ` · ${r.adminNote}` : ""}</p></div><span className={`chip w-fit capitalize ${STATUS_STYLES[r.status] ?? "bg-white/10 text-slate-300"}`}>{r.status}{r.status === "pending" ? " · awaiting admin" : ""}</span></div>)}{!requests.length ? <p className="px-4 py-8 text-center text-sm text-slate-400">No withdrawal requests yet.</p> : null}</div>
+      <div className="divide-y divide-white/10">{requests.map((r) => <div key={r.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><div><div className="flex flex-wrap items-baseline gap-x-2"><p className="text-sm font-bold text-white">{formatGHC(r.amountMinor)}</p><span className="text-xs text-slate-400">{r.momoNetwork} · {r.recipientName ? `${r.recipientName} · ` : ""}{r.recipientPhone}</span></div><p className="mt-1 text-xs text-slate-500">{new Date(r.createdAt).toLocaleString("en-GB", { timeZone: WITHDRAWAL_TIME_ZONE })} Ghana time · Ref {r.payoutReference ?? r.id.slice(-8).toUpperCase()}</p>{r.adminNote ? <p className="mt-1 text-xs text-slate-300">Admin response: {r.adminNote}</p> : null}</div><span className={`chip w-fit capitalize ${STATUS_STYLES[r.status] ?? "bg-white/10 text-slate-300"}`}>{r.status === "pending" ? "Pending approval" : r.status}</span></div>)}{!requests.length ? <p className="px-4 py-8 text-center text-sm text-slate-400">No withdrawal requests yet.</p> : null}</div>
     </section>
   </div>;
 }

@@ -79,6 +79,17 @@ model MarketplaceConfig {
   updatedAt DateTime @updatedAt
 }
 
+model CommunityReply {
+  id          String   @id @default(cuid())
+  postId      String
+  storeScope  String
+  message     String
+  displayName String   @default("Community member")
+  createdAt   DateTime @default(now())
+
+  @@index([postId, createdAt])
+}
+
 // ---------------------------------------------------------------- suppliers
 
 model Supplier {

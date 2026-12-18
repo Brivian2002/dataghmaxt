@@ -23,7 +23,7 @@ function parseAmountMinor(value: string | number | undefined): number | null {
 
 /** GET: admin payout history and eligible reseller beneficiaries. */
 export const GET = withAuth(async () => {
-  const [payouts, resellers] = await Promise.all([
+  const [payouts, resellers, groupedTotals] = await Promise.all([
     db.adminPayout.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -34,8 +34,19 @@ export const GET = withAuth(async () => {
       orderBy: { storeName: "asc" },
       select: { id: true, storeName: true, username: true, code: true },
     }),
+    db.adminPayout.groupBy({ by: ["status"], _count: { _all: true }, _sum: { amountMinor: true } }),
   ]);
-  return ok({ payouts, resellers });
+  const sum = (statuses: string[], field: "_count" | "_sum") => groupedTotals
+    .filter((item) => statuses.includes(item.status))
+    .reduce((total, item) => total + (field === "_count" ? item._count._all : item._sum.amountMinor ?? 0), 0);
+  return ok({ payouts, resellers, summary: {
+    total: sum(groupedTotals.map((item) => item.status), "_count"),
+    pending: sum(["pending", "processing", "review"], "_count"),
+    paid: sum(["paid"], "_count"),
+    failed: sum(["failed", "rejected"], "_count"),
+    paidMinor: sum(["paid"], "_sum"),
+    awaitingMinor: sum(["pending", "processing", "review"], "_sum"),
+  } });
 }, ["super_admin", "admin"]);
 
 /** POST: create a manual record or dispatch one explicit DataMart wallet payout. */
@@ -47,6 +58,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
     amountGhs?: string | number;
     momoPhone?: string;
     recipientName?: string;
+    payoutReference?: string;
     note?: string;
     balanceOverride?: boolean;
     confirmDataMart?: boolean;
@@ -80,6 +92,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   const overrideUsed = kind === "reseller" && body.balanceOverride === true;
   const rawNote = typeof body.note === "string" ? body.note.trim() : "";
   const note = [rawNote, overrideUsed ? "Admin-authorized payout may exceed reseller balance." : null].filter(Boolean).join(" ").slice(0, 1000) || null;
+  const manualReference = method === "manual" && typeof body.payoutReference === "string" ? body.payoutReference.trim().slice(0, 180) || null : null;
   const creation = await db.$transaction(async (tx) => {
     let availableMinor: number | null = null;
     if (reseller) {
@@ -95,6 +108,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
         momoNetwork: network,
         recipientPhone: `0${phone.slice(4)}`,
         recipientName: typeof body.recipientName === "string" ? body.recipientName.trim().slice(0, 120) || null : null,
+        payoutReference: manualReference,
         status: method === "datamart" ? "processing" : "pending",
         adminNote: note,
         createdByUserId: user.id,

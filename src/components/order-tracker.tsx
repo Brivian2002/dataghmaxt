@@ -52,7 +52,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
 
-  /** Re-initialize Paystack hosted checkout for an unpaid order and redirect. */
+  /** Resume the saved provider checkout for an unpaid order and redirect. */
   async function resumePayment() {
     setResuming(true);
     try {
@@ -75,8 +75,18 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
 
   useEffect(() => {
     if (TERMINAL.includes(order.stage) || order.fourStage?.terminal) return;
+    let lastPaymentVerificationAt = 0;
     const timer = setInterval(async () => {
       try {
+        if (
+          order.stage === "awaiting_payment" &&
+          order.trackingSource !== "current_store" &&
+          order.trackingSource !== "mashup" &&
+          Date.now() - lastPaymentVerificationAt >= 20_000
+        ) {
+          lastPaymentVerificationAt = Date.now();
+          await fetch(`/api/checkout/${encodeURIComponent(order.reference)}/status`, { cache: "no-store" });
+        }
         const res = order.trackingSource === "current_store"
           ? await fetch("/api/current-store/track", {
               method: "POST",
@@ -218,9 +228,9 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
-          {order.paymentStatus === "awaiting_payment" && order.trackingSource !== "current_store" && order.trackingSource !== "mashup" ? (
+          {order.stage === "awaiting_payment" && order.trackingSource !== "current_store" && order.trackingSource !== "mashup" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
-              {resuming ? "Opening Paystack…" : "Resume payment"}
+              {resuming ? "Opening checkout…" : "Resume payment"}
             </button>
           ) : null}
         </div>

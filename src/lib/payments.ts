@@ -27,6 +27,7 @@ export interface PaymentAdapter {
     email: string;
     amountMinor: number;
     currency: "GHS";
+    callbackUrl?: string;
     metadata?: Record<string, string | number | null>;
   }): Promise<CheckoutSessionResult>;
   verify(providerReference: string): Promise<VerifyResult>;
@@ -55,7 +56,7 @@ const paystackAdapter: PaymentAdapter = {
         currency: input.currency,
         reference: input.providerReference,
         metadata: input.metadata,
-        callback_url: `${env.baseUrl}/orders/${input.orderReference}`,
+        callback_url: input.callbackUrl ?? `${env.baseUrl}/orders/${input.orderReference}`,
       }),
       signal: AbortSignal.timeout(15000),
     });

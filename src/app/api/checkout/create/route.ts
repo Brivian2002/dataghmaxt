@@ -6,6 +6,8 @@ import { getCurrentStoreProduct } from "@/lib/current-store";
 import { activeResellerByCode, effectiveResellerPriceMinor, resellerBasePriceMinor } from "@/lib/storefront-pricing";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { getPaymentAdapter } from "@/lib/payments";
+import { env } from "@/lib/env";
+import { originCheckoutPath } from "@/lib/finance";
 
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -20,14 +22,14 @@ function newOrderReference(): string {
 
 /**
  * POST /api/checkout/create
- * Hands the guest to the existing DataGHmart shop checkout. The payment is
- * initialized by the current store's Paystack account; this app never uses its
- * own Paystack credentials or creates a second payment intent.
+ * Main-store orders retain the DataMat storefront's Paystack checkout. Reseller
+ * storefronts use this platform's Paystack adapter so the charge is the exact
+ * reseller-published price, not the catalog item's admin-store price.
  *
- * Platform order record: every handoff sale now creates a real InternalOrder +
- * PaymentIntent (DGH- reference) so tracking, admin dashboards and agent
- * profit sharing work end-to-end. Agent storefronts charge the agent's
- * published price (ResellerPrice) - validated against the quote snapshot.
+ * Both paths persist a single order/payment intent. A paid reseller order is
+ * fulfilled through the supplier adapter after server-side Paystack verification;
+ * DataMat main-store orders are verified and fulfilled through DataMat's store
+ * transaction flow.
  */
 export const POST = withPublic(async (req: NextRequest) => {
   const body = await readJson<{ quoteId?: string; phone?: string; email?: string; resellerCode?: string; recipientName?: string }>(req);
@@ -52,19 +54,25 @@ export const POST = withPublic(async (req: NextRequest) => {
     return err("The current customer-store price is temporarily unavailable. Please try again shortly.", 503, "price_unavailable");
   }
 
-  // Attribution + agent pricing: the agent's storefront price (when set for
-  // this SKU) replaces the base store price and must match the quote exactly.
-  const reseller = await activeResellerByCode(body.resellerCode);
-  const orderBasePriceMinor = reseller ? await resellerBasePriceMinor(quote.sku, currentProduct.priceMinor) : currentProduct.priceMinor;
-  const expectedPriceMinor =
-    reseller
-      ? (await effectiveResellerPriceMinor(reseller.code, quote.sku, currentProduct.priceMinor)) ?? currentProduct.priceMinor
-      : currentProduct.priceMinor;
-  if (quote.sellingPriceMinor !== expectedPriceMinor) {
+  const requestedResellerCode = body.resellerCode?.trim() ?? "";
+  const reseller = await activeResellerByCode(requestedResellerCode);
+  if (requestedResellerCode && !reseller) {
+    return err("This reseller storefront is unavailable. Please return to the store and try again.", 404, "reseller_unavailable");
+  }
+
+  // Re-resolve the amount from server-owned pricing at checkout. Never trust a
+  // browser-supplied amount, and never let a reseller fall back to main-store
+  // pricing if its attribution code is missing or inactive.
+  const orderBasePriceMinor = reseller
+    ? await resellerBasePriceMinor(quote.sku, currentProduct.priceMinor)
+    : currentProduct.priceMinor;
+  const expectedPriceMinor = reseller
+    ? (await effectiveResellerPriceMinor(reseller.code, quote.sku, currentProduct.priceMinor)) ?? null
+    : currentProduct.priceMinor;
+  if (expectedPriceMinor == null || quote.sellingPriceMinor !== expectedPriceMinor) {
     return err("The bundle price has changed. Please refresh the page and review the current price.", 409, "price_changed");
   }
 
-  // Customer + platform order record (tracking, dashboards, profit sharing).
   const customer = await db.customer.upsert({
     where: { normalizedPhone: phone },
     create: { normalizedPhone: phone, resellerId: reseller?.id ?? null },
@@ -72,21 +80,74 @@ export const POST = withPublic(async (req: NextRequest) => {
   });
   const publicReference = newOrderReference();
 
+  let provider: "paystack" | "datamart_store";
+  let providerReference = publicReference;
+  let checkoutUrl: string;
   try {
-    const checkout = await getPaymentAdapter("paystack").createCheckout({
-      orderReference: publicReference,
-      providerReference: publicReference,
-      email: body.email ?? `customer_${phone.replace(/\D/g, "")}@dataghmart.customer`,
-      amountMinor: quote.sellingPriceMinor,
-      currency: "GHS",
-      metadata: {
-        product: quote.sku,
-        network: quote.product.network,
-        recipient: phone,
-        resellerId: reseller?.id ?? null,
-        storefront: reseller?.username ?? "main",
-      },
-    });
+    if (reseller) {
+      // Paystack accepts pesewas. quote.sellingPriceMinor is the validated
+      // reseller storefront amount in pesewas, not the upstream/admin price.
+      const checkout = await getPaymentAdapter("paystack").createCheckout({
+        orderReference: publicReference,
+        providerReference,
+        email: body.email ?? `customer_${phone.replace(/\D/g, "")}@dataghmart.customer`,
+        amountMinor: quote.sellingPriceMinor,
+        currency: "GHS",
+        callbackUrl: `${req.nextUrl.origin}${originCheckoutPath(reseller.username, publicReference)}`,
+        metadata: {
+          product: quote.sku,
+          network: quote.product.network,
+          recipient: phone,
+          resellerId: reseller.id,
+          storefront: reseller.username,
+          sellingPriceMinor: quote.sellingPriceMinor,
+          basePriceMinor: orderBasePriceMinor,
+        },
+      });
+      provider = "paystack";
+      checkoutUrl = checkout.checkoutUrl;
+    } else {
+      // Main-store checkout deliberately remains with DataMat, whose storefront
+      // owns the catalog price. Do not use this route for reseller custom prices.
+      const meta = supplier.meta
+        ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string })
+        : {};
+      if (meta.checkoutProvider !== "current_store") return err("DataMat storefront checkout is not configured", 503, "checkout_unavailable");
+
+      const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
+      const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
+      const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
+      const returnUrl = `${req.nextUrl.origin}${originCheckoutPath(null, publicReference)}`;
+      const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
+        body: JSON.stringify({
+          productId: currentProduct.upstreamProductId,
+          phoneNumber: recipient,
+          customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
+          customerName: body.recipientName ?? "DataGHmart customer",
+          quantity: 1,
+          callback_url: returnUrl,
+          return_url: returnUrl,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: { authorizationUrl?: string; authorization_url?: string; checkoutUrl?: string; transactionId?: string; reference?: string };
+      };
+      const data = result.data;
+      const dataMatCheckoutUrl = data?.authorizationUrl ?? data?.authorization_url ?? data?.checkoutUrl;
+      if (!response.ok || result.status !== "success" || !dataMatCheckoutUrl) {
+        console.error("[checkout/create] DataMat checkout initialization rejected:", response.status, result.message ?? "unknown error");
+        return err("Could not initialize the DataMat main-store checkout. Please try again shortly.", 502, "checkout_unavailable");
+      }
+      provider = "datamart_store";
+      providerReference = data?.transactionId ?? data?.reference ?? publicReference;
+      checkoutUrl = dataMatCheckoutUrl;
+    }
+
     const order = await db.internalOrder.create({
       data: {
         publicReference,
@@ -97,8 +158,8 @@ export const POST = withPublic(async (req: NextRequest) => {
         capacityGb: quote.product.capacityGb,
         recipient: phone,
         sellingPriceMinor: quote.sellingPriceMinor,
-        // Price snapshots at sale time: the admin's (main-store) price and the
-        // upstream cost. Reseller profit = selling - base; admin margin = base - cost.
+        // For reseller orders, base is the admin-assigned agent price. For
+        // main-store orders, base is the customer price captured at checkout.
         basePriceMinor: orderBasePriceMinor,
         costPriceMinor: currentProduct.costMinor,
         paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING,
@@ -109,21 +170,26 @@ export const POST = withPublic(async (req: NextRequest) => {
     await db.paymentIntent.create({
       data: {
         internalOrderId: order.id,
-        provider: "paystack",
-        providerReference: publicReference,
+        provider,
+        providerReference,
         amountMinor: quote.sellingPriceMinor,
         currency: "GHS",
         status: "payment_pending",
-        checkoutUrl: checkout.checkoutUrl,
+        checkoutUrl,
       },
     });
     await db.quote.update({ where: { id: quote.id }, data: { status: "consumed" } });
     return ok(
-      { reference: publicReference, checkoutUrl: checkout.checkoutUrl, provider: "paystack", amountMinor: quote.sellingPriceMinor },
+      {
+        reference: publicReference,
+        checkoutUrl,
+        provider: provider === "datamart_store" ? "datamart_store_paystack" : "paystack",
+        amountMinor: quote.sellingPriceMinor,
+      },
       201
     );
   } catch (e) {
-    console.error("[checkout/create] current store handoff failed:", e instanceof Error ? e.message : e);
+    console.error("[checkout/create] checkout initialization failed:", e instanceof Error ? e.message : e);
     return err("Secure payment checkout is temporarily unavailable. Please try again shortly.", 502, "payment_unavailable");
   }
 });

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
-import { loadResellerPrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
+import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -58,13 +58,21 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const [products, mashupPackages, resellerPrices] = await Promise.all([
+  const [products, mashupPackages, resellerPrices, basePrices] = await Promise.all([
     getStorefrontCatalogue(),
     fetchMashupPackages(),
     loadResellerPrices(store.id),
+    loadResellerBasePrices(),
   ]);
-  // The agent's published prices win over the base catalogue price.
-  const pricedProducts = products.map((p) => applyResellerPrice(p, resellerPrices));
+  // Quote and checkout use the admin-assigned agent price as the reseller's
+  // floor; render that same base before applying this reseller's selling price.
+  const baseProducts = products.map((p) => ({
+    ...p,
+    priceMinor: basePrices.get(p.sku) ?? p.priceMinor,
+    originalPriceMinor: null,
+    isOnSale: false,
+  }));
+  const pricedProducts = baseProducts.map((p) => applyResellerPrice(p, resellerPrices));
   const pricedMashupPackages = mashupPackages.map((p) => applyResellerMashupPrice(p, resellerPrices));
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");

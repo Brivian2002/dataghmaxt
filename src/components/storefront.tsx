@@ -19,6 +19,18 @@ export function SiteHeader() {
   return <SiteHeaderClient />;
 }
 
+/** Consistent, always-visible navigation for a reseller's separate store areas. */
+export function ResellerStoreNav({ username, active }: { username: string; active: "store" | "marketplace" | "blog" }) {
+  const links = [
+    { key: "store", href: `/${username}`, label: "Store" },
+    { key: "marketplace", href: `/${username}/marketplace`, label: "Marketplace" },
+    { key: "blog", href: `/${username}/blog`, label: "Journal" },
+  ] as const;
+  return <nav aria-label="Store sections" className="flex w-full items-center gap-1 overflow-x-auto rounded-2xl border border-brand-line bg-brand-cloud p-1 sm:w-auto">
+    {links.map((link) => <Link key={link.key} href={link.href} aria-current={active === link.key ? "page" : undefined} className={`shrink-0 rounded-xl px-4 py-2 text-sm font-bold transition ${active === link.key ? "bg-white text-brand-navy shadow-sm" : "text-brand-muted hover:bg-white/70 hover:text-brand-navy"}`}>{link.label}</Link>)}
+  </nav>;
+}
+
 function WhatsAppIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -138,6 +150,8 @@ export function ResellerSiteFooter({
           <p className="text-xs font-bold uppercase tracking-wider text-brand-goldLight">Store links</p>
           <ul className="mt-3 space-y-2 text-sm text-brand-fog">
             <li><Link href={`/${username}#buy`} className="hover:text-white">Shop bundles</Link></li>
+            <li><Link href={`/${username}/marketplace`} className="hover:text-white">Marketplace</Link></li>
+            <li><Link href={`/${username}/blog`} className="hover:text-white">Journal</Link></li>
             <li><Link href={`/${username}#about`} className="hover:text-white">About {storeName}</Link></li>
             <li><Link href={`/${username}#faq`} className="hover:text-white">FAQ</Link></li>
             <li><Link href={`/${username}#contact`} className="hover:text-white">Contact</Link></li>

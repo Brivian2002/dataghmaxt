@@ -9,9 +9,16 @@ import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export const metadata = { title: "Orders" };
 
-export default async function AdminOrdersPage() {
+const PAYMENT_FILTERS = ["created", "awaiting_payment", "payment_verified", "payment_failed", "abandoned"] as const;
+const FULFILMENT_FILTERS = ["none", "queued", "submitted", "completed", "supplier_failed", "manual_review", "cancelled"] as const;
+
+export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string }> }) {
+  const params = await searchParams;
+  const payment = PAYMENT_FILTERS.includes(params?.payment as typeof PAYMENT_FILTERS[number]) ? params?.payment : undefined;
+  const fulfilment = FULFILMENT_FILTERS.includes(params?.fulfilment as typeof FULFILMENT_FILTERS[number]) ? params?.fulfilment : undefined;
+  const store = ["main", "reseller"].includes(params?.store ?? "") ? params?.store : undefined;
   const orders = await db.internalOrder.findMany({
-    where: { adminDeletedAt: null },
+    where: { adminDeletedAt: null, ...(payment ? { paymentStatus: payment } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}) },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
@@ -30,6 +37,12 @@ export default async function AdminOrdersPage() {
 
   return (
     <div className="space-y-5">
+      <form className="admin-card flex flex-wrap items-end gap-3 p-3" action="/admin/orders">
+        <label className="text-xs text-slate-400">Payment <select name="payment" defaultValue={payment ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All payment states</option>{PAYMENT_FILTERS.map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+        <label className="text-xs text-slate-400">Fulfilment <select name="fulfilment" defaultValue={fulfilment ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All fulfilment states</option>{FULFILMENT_FILTERS.map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
+        <label className="text-xs text-slate-400">Store <select name="store" defaultValue={store ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All stores</option><option value="main">Main store</option><option value="reseller">Reseller stores</option></select></label>
+        <button className="btn-gold btn-sm">Apply filters</button><Link href="/admin/orders" className="btn-outline-dark btn-sm">Reset</Link><span className="ml-auto text-xs text-slate-500">Latest {orders.length} matching orders</span>
+      </form>
       <div className="admin-card border border-amber-300/20 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-sm font-extrabold text-amber-200">Orders on hold</p><p className="mt-1 text-xs text-slate-400">Manual-review orders are kept visible for both direct and reseller storefront sales until an operator releases or reconciles them.</p></div>
@@ -38,7 +51,7 @@ export default async function AdminOrdersPage() {
         {heldOrders.length ? <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{heldOrders.slice(0, 12).map((o) => <Link key={o.id} href={`/orders/${o.publicReference}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 transition-colors hover:border-amber-300/30"><div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-white">{o.publicReference}</span><span className="text-[10px] font-bold uppercase tracking-wider text-amber-200">held</span></div><p className="mt-1 text-xs text-slate-400">{o.network} · {o.capacityGb}GB · {o.resellerId ? "reseller storefront" : "main store"}</p><p className="mt-1 text-[10px] text-slate-500">Updated {new Date(o.updatedAt).toLocaleString("en-GB")}</p></Link>)}</div> : <p className="mt-4 text-xs text-slate-500">No orders are currently held for manual review.</p>}
       </div>
       <div className="admin-card overflow-x-auto">
-        <table className="w-full min-w-[1240px]">
+        <table className="w-full min-w-[1040px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Reference</th>
@@ -50,7 +63,7 @@ export default async function AdminOrdersPage() {
               <th className="th">Admin profit</th>
               <th className="th">Payment</th>
               <th className="th">Fulfilment</th>
-              <th className="th">Routed</th>
+              <th className="th hidden 2xl:table-cell">Routed</th>
               <th className="th">Attempts</th>
               <th className="th">Reconcile</th>
               <th className="th">Payment check</th>
@@ -120,7 +133,7 @@ export default async function AdminOrdersPage() {
                     {latestIntent ? <p className="mt-1 font-mono text-[10px] text-slate-400">{latestIntent.providerReference}</p> : null}
                   </td>
                   <td className="td"><SupplierPill status={o.supplierStatus} /></td>
-                  <td className="td text-xs">
+                  <td className="td hidden text-xs 2xl:table-cell">
                     <p>Home: {o.homeSupplier?.displayName ?? "—"}</p>
                     <p>Actual: {o.actualSupplier?.displayName ?? "—"}</p>
                   </td>

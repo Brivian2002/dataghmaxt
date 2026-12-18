@@ -50,8 +50,8 @@ export default async function ResellerWithdrawPage() {
       <div>
         <h1 className="text-2xl font-extrabold text-white">Withdraw earnings</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Every completed sale credits your balance instantly. Request a payout to your MoMo number whenever you like;
-          approved payouts are marked paid with a reference you can verify.
+          Your profit is credited automatically after a completed sale. Request a MoMo payout of GHS 10 or more daily
+          between 12:00 AM and 4:00 AM Ghana time. Each request stays pending until an admin approves it.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

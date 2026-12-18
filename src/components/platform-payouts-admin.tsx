@@ -43,11 +43,13 @@ export function PlatformPayoutsAdmin() {
   const [noteText, setNoteText] = useState("");
   const [balanceOverride, setBalanceOverride] = useState(false);
   const [confirmDataMart, setConfirmDataMart] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const normalizedPhone = useMemo(() => normalizeGhanaPhone(momoPhone), [momoPhone]);
   const detectedNetwork = normalizedPhone ? detectNetwork(normalizedPhone) : null;
+  const visiblePayouts = rows.filter((row) => historyFilter === "all" || (historyFilter === "pending" ? ["pending", "processing", "review"].includes(row.status) : historyFilter === "manual" || historyFilter === "datamart" ? row.method === historyFilter : row.status === historyFilter));
 
   async function load() {
     try {
@@ -219,15 +221,16 @@ export function PlatformPayoutsAdmin() {
         </section>
 
         <section className="admin-card overflow-x-auto p-0">
-          <div className="border-b border-white/10 px-4 py-3">
-            <h2 className="font-extrabold text-white">Payout history</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+            <div><h2 className="font-extrabold text-white">Payout history</h2><p className="text-[11px] text-slate-400">{visiblePayouts.length} of {rows.length} records</p></div>
+            <select aria-label="Filter payout history" className="input-dark !w-auto !py-2" value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)}><option value="all">All records</option><option value="pending">Open / processing</option><option value="paid">Paid</option><option value="rejected">Rejected</option><option value="manual">Manual</option><option value="datamart">DataMart API</option></select>
           </div>
-          <table className="w-full min-w-[780px] text-left">
+          <table className="w-full min-w-[700px] text-left">
             <thead className="border-b border-white/10 bg-white/5">
               <tr><th className="th">Date / beneficiary</th><th className="th">Amount</th><th className="th">Recipient</th><th className="th">Method / status</th><th className="th">Action</th></tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {rows.map((row) => {
+              {visiblePayouts.map((row) => {
                 const canResolve = row.status === "pending" || row.status === "review";
                 return (
                   <tr key={row.id} className="align-top hover:bg-white/5">
@@ -254,7 +257,7 @@ export function PlatformPayoutsAdmin() {
                   </tr>
                 );
               })}
-              {rows.length === 0 ? <tr><td className="td text-slate-400" colSpan={5}>No admin payouts recorded.</td></tr> : null}
+              {visiblePayouts.length === 0 ? <tr><td className="td text-slate-400" colSpan={5}>No payouts match this filter.</td></tr> : null}
             </tbody>
           </table>
         </section>

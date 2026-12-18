@@ -3,13 +3,25 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { fetchMarketplaceItems } from "@/lib/marketplace";
 import { MarketplaceSection } from "@/components/marketplace-section";
-import { ResellerSiteFooter } from "@/components/storefront";
+import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 
 export const dynamic = "force-dynamic";
 export default async function ResellerMarketplacePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   const store = await db.reseller.findUnique({ where: { username: username.toLowerCase() }, include: { user: { select: { status: true } } } });
   if (!store || store.status !== "active" || store.user.status !== "active") notFound();
-  const name = store.storeName ?? `@${store.username}`; const items = await fetchMarketplaceItems(store.username);
-  return <div className="min-h-screen"><header className="border-b border-brand-line bg-white"><div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><nav className="flex items-center gap-2"><Link href={`/${store.username}/blog`} className="btn-outline btn-sm">Blog</Link><Link href={`/${store.username}`} className="btn-gold btn-sm">Buy data</Link></nav></div></header><main className="mx-auto max-w-6xl px-4 py-10"><div className="mb-6"><p className="section-eyebrow">{name} marketplace</p><h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Products from this store</h1></div><MarketplaceSection items={items} storeName={name} pageHref={`/${store.username}/marketplace`} /><p className="py-12 text-center text-sm text-brand-muted">{items.length ? "" : "New listings will appear here when this store publishes them."}</p></main><ResellerSiteFooter storeName={name} username={store.username} logoUrl={store.storeLogoUrl} tagline={store.storeTagline} whatsapp={store.storeWhatsApp} supportPhone={store.storeSupportPhone} /></div>;
+  const name = store.storeName ?? `@${store.username}`;
+  const items = await fetchMarketplaceItems(store.username);
+  return <div className="min-h-screen">
+    <header className="sticky top-0 z-40 border-b border-brand-line bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><Link href={`/${store.username}#buy`} className="btn-gold btn-sm">Buy data</Link></div>
+      <div className="mx-auto max-w-6xl px-4 pb-3"><ResellerStoreNav username={store.username} active="marketplace" /></div>
+    </header>
+    <main className="mx-auto min-h-[45vh] max-w-6xl px-4 py-10">
+      <div className="mb-5"><p className="section-eyebrow">{name} marketplace</p><h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Products from this store</h1><p className="mt-2 max-w-2xl text-sm text-brand-muted">Browse individual listings and contact each seller directly. Data bundles are kept in the Store section.</p></div>
+      <MarketplaceSection items={items} storeName={name} pageHref={`/${store.username}/marketplace`} />
+      {!items.length ? <div className="card mt-6 rounded-3xl p-10 text-center"><p className="font-extrabold text-brand-navy">No marketplace listings yet</p><p className="mt-2 text-sm text-brand-muted">New product listings will appear here when this store publishes them.</p></div> : null}
+    </main>
+    <ResellerSiteFooter storeName={name} username={store.username} logoUrl={store.storeLogoUrl} tagline={store.storeTagline} whatsapp={store.storeWhatsApp} supportPhone={store.storeSupportPhone} />
+  </div>;
 }

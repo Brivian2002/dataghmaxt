@@ -79,7 +79,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   }
 
   if (body.action === "autopay") {
-    if (request.status !== "pending") return err(`Request is ${request.status} - only pending requests can be auto-paid`, 409, "wrong_state");
+    if (request.status !== "approved") return err("Approve the request first - only approved withdrawals can be auto-paid", 409, "wrong_state");
     const { createWithdrawal } = await import("@/lib/datamart");
     const result = await createWithdrawal({
       amount: request.amountMinor / 100,

@@ -5,6 +5,7 @@ import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
+import { withdrawalWindowStatus } from "@/lib/withdrawal-window";
 
 /**
  * GET|POST /api/reseller/withdrawals
@@ -23,12 +24,15 @@ export const GET = withAuth(async (_req, { user }) => {
       take: 50,
     }),
   ]);
-  return ok({ availableMinor, requests });
+  return ok({ availableMinor, requests, withdrawalWindow: withdrawalWindowStatus() });
 }, ["reseller"]);
 
 export const POST = withAuth(async (req: NextRequest, { user }) => {
   const reseller = await requireResellerProfile(user);
   if (!reseller) return resellerForbidden();
+
+  const window = withdrawalWindowStatus();
+  if (!window.open) return err("Withdrawal requests are available daily from 12:00 AM to 4:00 AM Ghana time (Africa/Accra).", 403, "withdrawal_window_closed");
 
   const body = await readJson<{ amountMinor?: number; amountCedis?: number; momoPhone?: string; momoNetwork?: string; recipientName?: string }>(req);
   const amountMinor = Number.isFinite(Number(body.amountMinor))

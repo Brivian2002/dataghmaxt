@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { StatCard, HealthPill, PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
+import { AdminDeveloperWallet } from "@/components/admin-developer-wallet";
 
 export default async function AdminOverview() {
   const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders, agentSide, directSide, owedWithdrawals, owedPayouts] = await Promise.all([
@@ -54,6 +55,8 @@ export default async function AdminOverview() {
         </div>
         <Link href="/admin/resellers" className="btn-gold shrink-0">View reseller accounts →</Link>
       </section>
+
+      <AdminDeveloperWallet />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} hint="All identified recipients" />

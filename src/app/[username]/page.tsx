@@ -5,13 +5,11 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 import { loadResellerPrices, applyResellerPrice } from "@/lib/storefront-pricing";
-import { ResellerSiteFooter } from "@/components/storefront";
+import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BuyFlow } from "@/components/buy-flow";
 import { ConnectivityHero } from "@/components/connectivity-hero";
-import { fetchMarketplaceItems } from "@/lib/marketplace";
-import { MarketplaceSection } from "@/components/marketplace-section";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -59,11 +57,10 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const [products, mashupPackages, resellerPrices, marketplaceItems] = await Promise.all([
+  const [products, mashupPackages, resellerPrices] = await Promise.all([
     getStorefrontCatalogue(),
     fetchMashupPackages(),
     loadResellerPrices(store.id),
-    fetchMarketplaceItems(store.username),
   ]);
   // The agent's published prices win over the base catalogue price.
   const pricedProducts = products.map((p) => applyResellerPrice(p, resellerPrices));
@@ -91,8 +88,6 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href="/track" className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Track order</Link>
-            <Link href={`/${store.username}/marketplace`} className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Marketplace</Link>
-            <Link href={`/${store.username}/blog`} className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Blog</Link>
             {waNumber ? (
               <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="hidden rounded-xl border border-brand-line px-3 py-1.5 text-sm font-semibold text-brand-navy hover:border-brand-gold sm:inline-flex">WhatsApp</a>
             ) : null}
@@ -102,6 +97,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             </a>
           </div>
         </div>
+        <div className="mx-auto max-w-6xl px-4 pb-3"><ResellerStoreNav username={store.username} active="store" /></div>
       </header>
 
       <main className="w-full flex-1">
@@ -159,8 +155,6 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
             </Suspense>
           </div>
         </section>
-
-        <MarketplaceSection items={marketplaceItems} storeName={storeName} pageHref={`/${store.username}/marketplace`} />
 
         {/* How it works */}
         <section className="mt-14">

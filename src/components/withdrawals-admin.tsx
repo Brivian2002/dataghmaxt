@@ -29,6 +29,8 @@ export function WithdrawalsAdminClient() {
   const [rows, setRows] = useState<Request[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const visibleRows = rows.filter((row) => statusFilter === "all" || row.status === statusFilter);
 
   async function load() {
     setBusy(true);
@@ -66,9 +68,13 @@ export function WithdrawalsAdminClient() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+        <div className="flex flex-wrap gap-2 text-xs">{["pending", "approved", "paid", "rejected"].map((status) => <span key={status} className="chip bg-white/5 text-slate-300">{status}: {rows.filter((row) => row.status === status).length}</span>)}</div>
+        <label className="text-xs text-slate-400">Show <select className="input-dark ml-2 !w-auto !py-2" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All requests</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="paid">Paid</option><option value="rejected">Rejected</option></select></label>
+      </div>
       {note ? <p className="text-xs font-semibold text-brand-goldHover">{note}</p> : null}
-      <div className="card overflow-hidden p-0">
-        <table className="w-full min-w-[860px] text-sm">
+      <div className="admin-card overflow-x-auto p-0">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-brand-line bg-brand-mist/60 text-left text-xs uppercase tracking-wider text-brand-muted">
               <th className="px-4 py-3">Agent</th>
@@ -80,7 +86,7 @@ export function WithdrawalsAdminClient() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {visibleRows.map((r) => (
               <tr key={r.id} className="border-b border-brand-line/70">
                 <td className="px-4 py-3">
                   <p className="font-bold text-brand-navy">{r.reseller.storeName ?? `@${r.reseller.username}`}</p>
@@ -98,13 +104,13 @@ export function WithdrawalsAdminClient() {
                     {r.status === "pending" ? (
                       <>
                         <button onClick={() => act(r.id, "approve")} disabled={busy} className="btn-gold btn-sm">Approve</button>
-                        <button onClick={() => act(r.id, "autopay")} disabled={busy} className="btn-outline btn-sm" title="Pay automatically through the DataMart withdrawal API (needs the signing secret)">Auto-pay</button>
                         <button onClick={() => act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject</button>
                       </>
                     ) : null}
                     {r.status === "approved" ? (
                       <>
                         <button onClick={() => act(r.id, "mark_paid")} disabled={busy} className="btn-gold btn-sm">Mark paid</button>
+                        <button onClick={() => act(r.id, "autopay")} disabled={busy} className="btn-outline btn-sm" title="Dispatch an approved payout through the DataMart withdrawal API">Auto-pay</button>
                         <button onClick={() => act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject</button>
                       </>
                     ) : null}
@@ -113,7 +119,7 @@ export function WithdrawalsAdminClient() {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && !busy ? (
+            {visibleRows.length === 0 && !busy ? (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-brand-muted">No withdrawal requests yet.</td></tr>
             ) : null}
           </tbody>

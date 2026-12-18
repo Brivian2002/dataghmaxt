@@ -28,6 +28,9 @@ export function PaymentsAdminClient() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [verifying, setVerifying] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [providerFilter, setProviderFilter] = useState("all");
+  const visibleRows = rows.filter((row) => (statusFilter === "all" || row.status === statusFilter) && (providerFilter === "all" || row.provider === providerFilter));
 
   async function load() {
     setBusy(true);
@@ -89,10 +92,12 @@ export function PaymentsAdminClient() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={syncStore} disabled={busy} className="btn-gold btn-sm">Sync store transactions</button>
+        <label className="text-xs text-slate-400">Status <select className="input-dark ml-2 !w-auto !py-2" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option>{[...new Set(rows.map((row) => row.status))].map((status) => <option key={status} value={status}>{status.replace(/_/g, " ")}</option>)}</select></label>
+        <label className="text-xs text-slate-400">Provider <select className="input-dark ml-2 !w-auto !py-2" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}><option value="all">All providers</option>{[...new Set(rows.map((row) => row.provider))].map((provider) => <option key={provider} value={provider}>{provider.replace(/_/g, " ")}</option>)}</select></label>
         {note ? <p className="text-xs font-semibold text-brand-goldHover">{note}</p> : null}
       </div>
       <div className="admin-card overflow-x-auto">
-        <table className="w-full min-w-[920px]">
+        <table className="w-full min-w-[760px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Provider reference</th>
@@ -106,7 +111,7 @@ export function PaymentsAdminClient() {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/10">
-            {rows.map((p) => (
+            {visibleRows.map((p) => (
               <tr key={p.id} className="hover:bg-white/5">
                 <td className="td font-mono text-xs">{p.providerReference}</td>
                 <td className="td font-semibold">{p.reference}</td>
@@ -126,7 +131,7 @@ export function PaymentsAdminClient() {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && !busy ? (
+            {visibleRows.length === 0 && !busy ? (
               <tr><td className="td text-slate-400" colSpan={8}>No payment intents recorded yet.</td></tr>
             ) : null}
           </tbody>

@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 
 export type MarketplaceScope = "main" | string;
 export type MarketplaceItem = { id: string; title: string; price: string; description: string; url: string; whatsapp: string; imageUrl?: string; seller?: string };
-export type BlogItem = { id: string; title: string; excerpt: string; content: string; url: string; published: string; labels: string[]; imageUrl?: string };
+export type BlogItem = { id: string; title: string; excerpt: string; content: string; url: string; published: string; labels: string[]; imageUrl?: string; author?: string };
 export type StorePost = { id: string; title: string; content: string; url?: string; published?: string; labels?: string[] };
 const BLOGGER_BASE = "https://www.googleapis.com/blogger/v3";
 
@@ -103,7 +103,8 @@ export async function fetchBlogPosts(scope: MarketplaceScope = "main"): Promise<
   return (await fetchScopedPosts(scope, "blog")).map((post) => {
     const raw = post.content ?? "";
     const content = raw.replace(/(?:<p>\s*)?(?:Image|Author)\s*[:\-]\s*[^<\n]+(?:<\/p>)?/gi, "").trim();
-    return { id: post.id, title: post.title?.trim() || "Untitled post", excerpt: stripHtml(content).slice(0, 220), content, url: post.url || "#", published: post.published || "", labels: post.labels ?? [], imageUrl: extractImage(raw) };
+    const storePath = scope === "main" ? "" : `${encodeURIComponent(scope)}/`;
+    return { id: post.id, title: post.title?.trim() || "Untitled post", excerpt: stripHtml(content).slice(0, 220), content, url: `/${storePath}blog/${encodeURIComponent(post.id)}`, published: post.published || "", labels: post.labels ?? [], imageUrl: extractImage(raw), author: extract(stripHtml(raw), "author") || undefined };
   });
 }
 

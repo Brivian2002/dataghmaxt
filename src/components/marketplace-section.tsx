@@ -17,11 +17,12 @@ export function MarketplaceSection({ items, storeName = "DataGHmart", pageHref =
 
   if (!items.length) return null;
   function productUrl(item: MarketplaceItem) {
-    return `${window.location.origin}${pageHref.replace(/\/$/, "")}#product-${encodeURIComponent(item.id)}`;
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    return `${origin}${pageHref.replace(/\/$/, "")}#product-${encodeURIComponent(item.id)}`;
   }
   function whatsappUrl(item: MarketplaceItem) {
     const message = `Hello, I am interested in purchasing ${item.title} listed on ${storeName} for GHS ${item.price}. Is this product currently available? Product page: ${productUrl(item)}`;
-    return `https://wa.me/${item.whatsapp}?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/${item.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(message)}`;
   }
 
   return (
@@ -33,7 +34,7 @@ export function MarketplaceSection({ items, storeName = "DataGHmart", pageHref =
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => <article id={`product-${item.id}`} key={item.id} className="card flex min-w-0 flex-col overflow-hidden">
           {item.imageUrl ? <button type="button" onClick={() => setDialog({ kind: "image", item })} className="group relative block h-48 w-full overflow-hidden bg-brand-cloud text-left" aria-label={`Enlarge image of ${item.title}`}><img src={item.imageUrl} alt={item.title} className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]" loading="lazy" /><span className="absolute bottom-3 right-3 rounded-full bg-brand-navy/85 px-3 py-1.5 text-xs font-bold text-white">View image</span></button> : <div className="flex h-28 items-center justify-center bg-brand-cloud text-sm font-bold text-brand-muted">Product listing</div>}
-          <div className="flex flex-1 flex-col p-5"><div className="flex items-start justify-between gap-3"><h3 className="min-w-0 font-extrabold text-brand-navy">{item.title}</h3><span className="shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-extrabold text-brand-goldHover">{item.price}</span></div><p className="mt-1 text-xs font-semibold text-brand-muted">Seller: {item.seller || "Community seller"}</p><p className="mt-3 line-clamp-3 text-sm leading-relaxed text-brand-muted">{item.description}</p><button type="button" onClick={() => setDialog({ kind: "details", item })} className="btn-outline mt-5 w-full">View product</button></div>
+          <div className="flex flex-1 flex-col p-5"><div className="flex items-start justify-between gap-3"><h3 className="min-w-0 font-extrabold text-brand-navy">{item.title}</h3><span className="shrink-0 rounded-full bg-brand-gold/15 px-2.5 py-1 text-xs font-extrabold text-brand-goldHover">{item.price}</span></div><p className="mt-1 text-xs font-semibold text-brand-muted">Seller: {item.seller || "Community seller"}</p><p className="mt-3 line-clamp-3 text-sm leading-relaxed text-brand-muted">{item.description}</p><div className="mt-5 grid grid-cols-2 gap-2"><button type="button" onClick={() => setDialog({ kind: "details", item })} className="btn-outline w-full">View product</button><a href={whatsappUrl(item)} target="_blank" rel="noopener noreferrer" aria-label={`Buy ${item.title} on WhatsApp`} className="btn-gold flex w-full items-center justify-center">Buy</a></div></div>
         </article>)}
       </div>
 

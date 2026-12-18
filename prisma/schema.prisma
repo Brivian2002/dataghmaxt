@@ -99,6 +99,17 @@ model StorePost {
   @@index([scope, kind, active, publishedAt])
 }
 
+// Email followers are scoped to the main journal or an individual reseller blog.
+model BlogSubscriber {
+  id        String   @id @default(cuid())
+  scope     String   // main | reseller username
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([scope, email])
+  @@index([scope, createdAt])
+}
+
 model CommunityReply {
   id          String   @id @default(cuid())
   postId      String

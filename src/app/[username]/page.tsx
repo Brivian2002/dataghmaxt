@@ -91,6 +91,8 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href="/track" className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Track order</Link>
+            <Link href={`/${store.username}/marketplace`} className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Marketplace</Link>
+            <Link href={`/${store.username}/blog`} className="hidden text-sm font-semibold text-brand-navy hover:text-brand-goldHover sm:inline-flex">Blog</Link>
             {waNumber ? (
               <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noopener noreferrer" className="hidden rounded-xl border border-brand-line px-3 py-1.5 text-sm font-semibold text-brand-navy hover:border-brand-gold sm:inline-flex">WhatsApp</a>
             ) : null}
@@ -117,6 +119,19 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
         <div className="mx-auto max-w-6xl px-4 pb-10">
         <section className="mt-5">
           <DeliveryTrackerPanel compact />
+        </section>
+
+        <section className="mt-6 grid gap-3 sm:grid-cols-2">
+          <Link href={`/${store.username}/marketplace`} className="card group border-l-4 border-l-brand-gold p-4 transition hover:-translate-y-0.5 hover:shadow-card">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-goldHover">Store marketplace</p>
+            <p className="mt-1 font-extrabold text-brand-navy">Browse products from {storeName}</p>
+            <p className="mt-1 text-sm text-brand-muted">View listings and contact sellers directly.</p>
+          </Link>
+          <Link href={`/${store.username}/blog`} className="card group border-l-4 border-l-brand-navy p-4 transition hover:-translate-y-0.5 hover:shadow-card">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-goldHover">Store journal</p>
+            <p className="mt-1 font-extrabold text-brand-navy">Read {storeName} updates</p>
+            <p className="mt-1 text-sm text-brand-muted">Stories, announcements and community replies.</p>
+          </Link>
         </section>
 
         {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}

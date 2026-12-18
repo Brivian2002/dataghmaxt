@@ -90,17 +90,30 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                 </div>
                 {total ? (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    {bundles.map((bundle) => <Link key={bundle.sku} href={`/${encodeURIComponent(username)}?sku=${encodeURIComponent(bundle.sku)}#buy`} className="card flex min-w-0 flex-col p-4 transition hover:-translate-y-0.5 hover:border-brand-gold hover:shadow-card">
-                      <span className="flex items-center gap-2"><NetworkDot network={bundle.network} /><span className="text-xs font-semibold text-brand-muted">{NETWORK_NAMES[bundle.network] ?? bundle.network}</span></span>
-                      <span className="mt-3 text-xl font-extrabold text-brand-navy">{bundle.capacityGb}GB</span>
-                      <span className="mt-1 text-xs text-brand-muted">No-expiry data bundle</span>
-                      <span className="mt-3 flex items-center justify-between gap-2"><strong className="text-sm text-brand-goldHover">{formatGHC(bundle.priceMinor)}</strong><span className="rounded-lg bg-brand-gold px-2.5 py-1 text-[10px] font-extrabold text-brand-navy">View</span></span>
-                    </Link>)}
-                    {mashups.map((offer) => <Link key={`mashup-${offer.dataMb}`} href={`/${encodeURIComponent(username)}?mashup=${offer.dataMb}#buy`} className="card flex min-w-0 flex-col p-4 transition hover:-translate-y-0.5 hover:border-brand-gold hover:shadow-card">
-                      <span className="flex items-center gap-2"><span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-gold text-[10px] font-black text-brand-navy">M+</span><span className="text-xs font-semibold text-brand-muted">MTN MashUp</span></span>
-                      <span className="mt-3 line-clamp-2 text-base font-extrabold text-brand-navy">{offer.title}</span>
-                      <span className="mt-1 text-xs text-brand-muted">{offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other mins · {offer.sms} SMS</span>
-                      <span className="mt-3 flex items-center justify-between gap-2"><strong className="text-sm text-brand-goldHover">{formatGHC(offer.priceMinor)}</strong><span className="rounded-lg bg-brand-gold px-2.5 py-1 text-[10px] font-extrabold text-brand-navy">View</span></span>
+                    {bundles.map((bundle) => {
+                      const discount = bundle.originalPriceMinor && bundle.originalPriceMinor > bundle.priceMinor
+                        ? Math.round(((bundle.originalPriceMinor - bundle.priceMinor) / bundle.originalPriceMinor) * 100)
+                        : 0;
+                      return <Link key={bundle.sku} href={`/${encodeURIComponent(username)}?sku=${encodeURIComponent(bundle.sku)}#buy`} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
+                        {discount > 0 ? <span className="absolute right-3 top-3 rounded-full bg-brand-danger px-2 py-0.5 text-[10px] font-extrabold text-white">-{discount}%</span> : null}
+                        <NetworkDot network={bundle.network} />
+                        <span className="text-2xl font-extrabold text-brand-navy">{bundle.capacityGb}GB</span>
+                        <span className="text-xs text-brand-muted">{NETWORK_NAMES[bundle.network] ?? bundle.network} Bundle</span>
+                        <span className="text-lg font-extrabold text-brand-goldHover">
+                          {discount > 0 && bundle.originalPriceMinor ? <span className="mr-2 text-xs font-semibold text-brand-muted line-through">{formatGHC(bundle.originalPriceMinor)}</span> : null}
+                          {formatGHC(bundle.priceMinor)}
+                        </span>
+                        <span className="chip bg-brand-success/15 text-emerald-700">No Expiry</span>
+                        <span className="btn-gold btn-sm mt-1.5 w-full">Buy now</span>
+                      </Link>;
+                    })}
+                    {mashups.map((offer) => <Link key={`mashup-${offer.dataMb}`} href={`/${encodeURIComponent(username)}?mashup=${offer.dataMb}#buy`} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-gold text-[11px] font-extrabold text-white">M+</span>
+                      <span className="mt-1 text-sm font-extrabold text-brand-navy">{offer.title}</span>
+                      <span className="text-xs leading-relaxed text-brand-muted">{offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} data · {offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other mins · {offer.sms} SMS · {offer.validityDays} days</span>
+                      <span className="text-lg font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</span>
+                      <span className="chip bg-brand-gold/15 text-brand-goldHover">MTN numbers only</span>
+                      <span className="btn-gold btn-sm mt-1.5 w-full">Buy now</span>
                     </Link>)}
                   </div>
                 ) : <p className="rounded-2xl border border-dashed border-brand-line px-4 py-6 text-sm text-brand-muted">There are no {network.label} offers available right now.</p>}

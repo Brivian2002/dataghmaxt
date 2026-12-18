@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatGHC } from "@/lib/money";
+import { withdrawalCountdown, WITHDRAWAL_TIME_ZONE } from "@/lib/withdrawal-window";
 
 interface Request { id: string; amountMinor: number; momoNetwork: string; recipientPhone: string; recipientName: string | null; status: string; adminNote: string | null; payoutReference: string | null; createdAt: string; }
-interface WindowStatus { open: boolean; localTime: string; timezone: string; opensAt: string; closesAt: string; }
+interface WindowStatus { open: boolean; localTime: string; timezone: string; opensAt: string; closesAt: string; serverTime: string; }
 const STATUS_STYLES: Record<string, string> = { pending: "bg-amber-500/15 text-amber-300", approved: "bg-sky-500/15 text-sky-300", paid: "bg-emerald-500/15 text-emerald-300", rejected: "bg-red-500/15 text-red-300" };
+const formatCountdown = (seconds: number) => [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 
 export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
   const router = useRouter();
@@ -17,13 +19,31 @@ export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [requests, setRequests] = useState<Request[]>([]);
   const [windowStatus, setWindowStatus] = useState<WindowStatus | null>(null);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   async function load() {
+    const requestStartedAt = Date.now();
     const res = await fetch("/api/reseller/withdrawals", { cache: "no-store" });
     const data = await res.json();
-    if (res.ok) { setRequests(data.requests ?? []); setWindowStatus(data.withdrawalWindow ?? null); }
+    const responseReceivedAt = Date.now();
+    if (res.ok) {
+      setRequests(data.requests ?? []);
+      setWindowStatus(data.withdrawalWindow ?? null);
+      const serverEpoch = Date.parse(data.withdrawalWindow?.serverTime ?? "");
+      if (Number.isFinite(serverEpoch)) {
+        const offset = serverEpoch - (requestStartedAt + responseReceivedAt) / 2;
+        setClockOffsetMs(offset);
+        setNowMs(responseReceivedAt + offset);
+      }
+    }
   }
   useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 60_000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    setNowMs(Date.now() + clockOffsetMs);
+    const timer = window.setInterval(() => setNowMs(Date.now() + clockOffsetMs), 1000);
+    return () => window.clearInterval(timer);
+  }, [clockOffsetMs]);
 
   async function submit() {
     setBusy(true); setNote(null);
@@ -37,15 +57,21 @@ export function WithdrawClient({ availableMinor }: { availableMinor: number }) {
     finally { setBusy(false); }
   }
 
-  const isOpen = windowStatus?.open === true;
+  const countdown = nowMs === null ? null : withdrawalCountdown(new Date(nowMs));
+  const isOpen = countdown?.open === true;
   return <div className="grid gap-5 xl:grid-cols-[minmax(280px,360px)_1fr]">
-    <section className="admin-card p-5 sm:p-6">
-      <div className={`rounded-2xl border p-3 ${isOpen ? "border-emerald-400/25 bg-emerald-500/10" : "border-amber-400/25 bg-amber-500/10"}`}>
-        <div className="flex items-center justify-between gap-3"><p className="text-sm font-bold text-white">{isOpen ? "Withdrawal requests open" : "Request window closed"}</p><span className={`chip ${isOpen ? "bg-emerald-400/10 text-emerald-200" : "bg-amber-400/10 text-amber-200"}`}>{windowStatus?.localTime ?? "--:--"} Ghana time</span></div>
-        <p className="mt-1 text-xs leading-relaxed text-slate-300">Open daily from 12:00 AM to 4:00 AM (Africa/Accra). All requests stay pending until the admin approves them.</p>
+    <section className="admin-card p-4 sm:p-5">
+      <div className={`rounded-2xl border p-4 ${isOpen ? "border-emerald-400/25 bg-emerald-500/[0.08]" : "border-amber-400/25 bg-amber-500/[0.08]"}`}>
+        <div className="flex items-center justify-between gap-3">
+          <span className={`inline-flex items-center gap-2 text-xs font-extrabold tracking-[0.16em] ${isOpen ? "text-emerald-300" : "text-amber-200"}`}><span className={`h-2 w-2 rounded-full ${isOpen ? "bg-emerald-400" : "bg-amber-300"}`} />{isOpen ? "OPEN" : "CLOSED"}</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ghana time · {countdown?.localTime ?? "--:--:--"}</span>
+        </div>
+        <p className="mt-4 font-mono text-4xl font-black tracking-tight text-white tabular-nums sm:text-5xl" role="timer" aria-label={countdown ? `${formatCountdown(countdown.remainingSeconds)} ${isOpen ? "remaining until the withdrawal window closes" : "until withdrawals open"}` : "Loading withdrawal countdown"}>{countdown ? formatCountdown(countdown.remainingSeconds) : "--:--:--"}</p>
+        <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">{isOpen ? "Time remaining to request" : "Until withdrawals open"}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-3 text-[11px] text-slate-300"><span>Opens <strong className="text-white">12:00 AM</strong></span><span>Closes <strong className="text-white">4:00 AM</strong></span><span className="text-slate-500">{windowStatus?.timezone ?? WITHDRAWAL_TIME_ZONE}</span></div>
       </div>
-      <p className="mt-5 text-sm font-extrabold text-white">Request a withdrawal</p>
-      <p className="mt-1 text-xs text-slate-400">Paid to your MoMo number. Minimum GHS 10.00.</p>
+      <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Withdrawal information"><span className="chip bg-white/[0.06] text-slate-300">Minimum GH₵10</span><span className="chip bg-white/[0.06] text-slate-300">Mobile Money</span><span className="chip bg-white/[0.06] text-slate-300">Admin approval required</span></div>
+      <p className="mt-4 text-sm font-extrabold text-white">Request a withdrawal</p>
       <div className="mt-4 space-y-4">
         <label className="block"><span className="label">Amount (GHS)</span><input className="input" inputMode="decimal" type="number" min="10" step="0.01" value={amountCedis} onChange={(e) => setAmountCedis(e.target.value)} placeholder="e.g. 50" /><span className="mt-1 block text-xs text-brand-muted">Available profit: {formatGHC(availableMinor)}</span></label>
         <label className="block"><span className="label">MoMo number</span><input className="input" inputMode="tel" value={momoPhone} onChange={(e) => setMomoPhone(e.target.value)} placeholder="e.g. 024 123 4567" /><span className="mt-1 block text-xs text-brand-muted">Network is detected automatically.</span></label>

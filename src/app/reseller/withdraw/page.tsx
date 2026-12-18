@@ -49,10 +49,7 @@ export default async function ResellerWithdrawPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-white">Withdraw earnings</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Your profit is credited automatically after a completed sale. Request a MoMo payout of GHS 10 or more daily
-          between 12:00 AM and 4:00 AM Ghana time. Each request stays pending until an admin approves it.
-        </p>
+        <p className="mt-1 text-sm text-slate-400">Request a payout from your available reseller earnings.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Available now" value={formatGHS(availableMinor)} accent />
@@ -63,11 +60,6 @@ export default async function ResellerWithdrawPage() {
         <StatCard label="Completed payouts" value={formatGHS(completedPayouts._sum.amountMinor ?? 0)} hint={`${completedPayouts._count} paid to your MoMo`} />
       </div>
       <WithdrawClient availableMinor={availableMinor} />
-      <p className="text-xs text-slate-400">
-        Customer payments on your storefront are collected by the platform, so you never owe the admin anything here — the platform holds the sales money and
-        owes you your markup profit, which is exactly what this balance shows. Every amount above corresponds to verified transactions (see My Orders and
-        Earnings for the per-order references).
-      </p>
     </div>
   );
 }

@@ -10,6 +10,8 @@ const NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/buy", label: "Buy Data" },
   { href: "/track", label: "Track Order" },
+  { href: "/marketplace", label: "Marketplace" },
+  { href: "/blog", label: "Blog" },
   { href: "/resellers", label: "Resellers" },
   { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },

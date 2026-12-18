@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
-  const [products, mashupPackages, promoPosts, marketplaceItems] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages(), getActivePromoPosts(), fetchMarketplaceItems()]);
+  const [products, mashupPackages, promoPosts, marketplaceItems] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages(), getActivePromoPosts(), fetchMarketplaceItems("main")]);
   const bundles = products.map((p) => ({ sku: p.sku, network: p.network, capacityGb: p.capacityGb, displayName: p.displayName, priceMinor: p.priceMinor, originalPriceMinor: p.originalPriceMinor, isOnSale: p.isOnSale }));
   const ads = promoPosts.filter((p) => p.kind === "ad").slice(0, 3);
   const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;

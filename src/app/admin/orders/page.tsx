@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { PaymentPill, SupplierPill, Badge } from "@/components/ui";
+import { PaymentPill, SupplierPill, Badge, StatCard } from "@/components/ui";
 import { ReconcileButton } from "@/components/admin-actions";
 import { DeleteUnverifiedOrderButton, VerifyOrderPaymentButton } from "@/components/admin-payment-actions";
 import { formatGHS } from "@/lib/money";
@@ -9,16 +9,23 @@ import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export const metadata = { title: "Orders" };
 
-const PAYMENT_FILTERS = ["created", "awaiting_payment", "payment_verified", "payment_failed", "abandoned"] as const;
-const FULFILMENT_FILTERS = ["none", "queued", "submitted", "completed", "supplier_failed", "manual_review", "cancelled"] as const;
+const PAYMENT_FILTERS = ["created", "awaiting_payment", "payment_pending", "payment_verified", "payment_failed", "abandoned"] as const;
+const FULFILMENT_FILTERS = ["none", "dispatch_pending", "supplier_processing", "completed", "supplier_failed", "manual_review", "cancelled"] as const;
 
-export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string }> }) {
+export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string; network?: string; reference?: string; from?: string; to?: string }> }) {
   const params = await searchParams;
   const payment = PAYMENT_FILTERS.includes(params?.payment as typeof PAYMENT_FILTERS[number]) ? params?.payment : undefined;
   const fulfilment = FULFILMENT_FILTERS.includes(params?.fulfilment as typeof FULFILMENT_FILTERS[number]) ? params?.fulfilment : undefined;
   const store = ["main", "reseller"].includes(params?.store ?? "") ? params?.store : undefined;
+  const network = ["MTN", "TELECEL", "AIRTELTIGO"].includes(params?.network ?? "") ? params?.network : undefined;
+  const reference = params?.reference?.trim().slice(0, 80) || undefined;
+  const from = params?.from && /^\d{4}-\d{2}-\d{2}$/.test(params.from) ? new Date(`${params.from}T00:00:00.000Z`) : null;
+  const toDate = params?.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to) ? new Date(`${params.to}T00:00:00.000Z`) : null;
+  const to = toDate && Number.isFinite(toDate.getTime()) ? new Date(toDate.getTime() + 24 * 60 * 60 * 1000) : null;
+  const createdAt = from || to ? { ...(from && Number.isFinite(from.getTime()) ? { gte: from } : {}), ...(to ? { lt: to } : {}) } : undefined;
+  const baseWhere = { adminDeletedAt: null };
   const orders = await db.internalOrder.findMany({
-    where: { adminDeletedAt: null, ...(payment ? { paymentStatus: payment } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}) },
+    where: { ...baseWhere, ...(payment ? { paymentStatus: payment } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}), ...(network ? { network } : {}), ...(reference ? { publicReference: { contains: reference } } : {}), ...(createdAt ? { createdAt } : {}) },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
@@ -29,6 +36,15 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
       intents: { orderBy: { createdAt: "desc" }, select: { provider: true, providerReference: true, status: true } },
     },
   });
+  const [totalOrders, paymentVerified, paymentPending, processing, delivered, failed, attention] = await Promise.all([
+    db.internalOrder.count({ where: baseWhere }),
+    db.internalOrder.count({ where: { ...baseWhere, paymentStatus: "payment_verified" } }),
+    db.internalOrder.count({ where: { ...baseWhere, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } } }),
+    db.internalOrder.count({ where: { ...baseWhere, supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } }),
+    db.internalOrder.count({ where: { ...baseWhere, supplierStatus: "completed" } }),
+    db.internalOrder.count({ where: { ...baseWhere, OR: [{ paymentStatus: "payment_failed" }, { supplierStatus: "supplier_failed" }] } }),
+    db.internalOrder.count({ where: { ...baseWhere, OR: [{ supplierStatus: "manual_review" }, { attempts: { some: { status: { in: ["ambiguous", "duplicate_pending", "submitted"] } } } }] } }),
+  ]);
   // InternalOrder carries no reseller relation - resolve store names by id map.
   const resellerRows = await db.reseller.findMany({ select: { id: true, username: true, storeName: true } });
   const resellerById = new Map(resellerRows.map((r) => [r.id, r]));
@@ -37,10 +53,23 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
 
   return (
     <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total orders" value={String(totalOrders)} />
+        <StatCard label="Payment verified" value={String(paymentVerified)} accent />
+        <StatCard label="Payment pending" value={String(paymentPending)} />
+        <StatCard label="Orders processing" value={String(processing)} />
+        <StatCard label="Delivered" value={String(delivered)} />
+        <StatCard label="Failed" value={String(failed)} />
+        <StatCard label="Requiring attention" value={String(attention)} hint="Manual review or unresolved supplier attempt" />
+      </div>
       <form className="admin-card flex flex-wrap items-end gap-3 p-3" action="/admin/orders">
         <label className="text-xs text-slate-400">Payment <select name="payment" defaultValue={payment ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All payment states</option>{PAYMENT_FILTERS.map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
         <label className="text-xs text-slate-400">Fulfilment <select name="fulfilment" defaultValue={fulfilment ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All fulfilment states</option>{FULFILMENT_FILTERS.map((value) => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}</select></label>
         <label className="text-xs text-slate-400">Store <select name="store" defaultValue={store ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All stores</option><option value="main">Main store</option><option value="reseller">Reseller stores</option></select></label>
+        <label className="text-xs text-slate-400">Network <select name="network" defaultValue={network ?? ""} className="input-dark mt-1 !w-auto !py-2"><option value="">All networks</option><option value="MTN">MTN</option><option value="TELECEL">Telecel</option><option value="AIRTELTIGO">AirtelTigo</option></select></label>
+        <label className="text-xs text-slate-400">From <input type="date" name="from" defaultValue={params?.from ?? ""} className="input-dark mt-1 !w-auto !py-2" /></label>
+        <label className="text-xs text-slate-400">To <input type="date" name="to" defaultValue={params?.to ?? ""} className="input-dark mt-1 !w-auto !py-2" /></label>
+        <label className="text-xs text-slate-400">Order reference <input name="reference" defaultValue={reference ?? ""} maxLength={80} placeholder="Search reference" className="input-dark mt-1 !w-48 !py-2" /></label>
         <button className="btn-gold btn-sm">Apply filters</button><Link href="/admin/orders" className="btn-outline-dark btn-sm">Reset</Link><span className="ml-auto text-xs text-slate-500">Latest {orders.length} matching orders</span>
       </form>
       <div className="admin-card border border-amber-300/20 p-5">

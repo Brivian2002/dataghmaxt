@@ -33,6 +33,10 @@ export async function POST(req: NextRequest) {
     scope = reseller.username.toLowerCase().replace(/[^a-z0-9_-]/g, "");
   }
   if (kind === "marketplace" && (!body.price?.trim() || !body.whatsapp?.trim())) return NextResponse.json({ error: "Price and seller WhatsApp are required for products." }, { status: 422 });
+  if (body.imageUrl?.trim()) {
+    try { if (new URL(body.imageUrl).protocol !== "https:") throw new Error("https required"); }
+    catch { return NextResponse.json({ error: "Enter a valid HTTPS image URL." }, { status: 422 }); }
+  }
   const post = await publishBloggerPost({ scope, kind, title, author: body.author, imageUrl: body.imageUrl, price: body.price, whatsapp: body.whatsapp, description });
   if (!post) return NextResponse.json({ error: "Publishing is not available right now." }, { status: 503 });
   return NextResponse.json({ ok: true, id: post.id, url: post.url });

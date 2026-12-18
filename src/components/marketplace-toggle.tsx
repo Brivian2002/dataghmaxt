@@ -22,8 +22,8 @@ export function MarketplaceToggle({ initialEnabled }: { initialEnabled: boolean 
       <button onClick={toggle} disabled={busy} className={enabled ? "btn-gold btn-sm" : "btn-outline-dark btn-sm"}>{busy ? "Saving…" : enabled ? "ON" : "OFF"}</button>
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-3 text-xs">
-      <span className="text-slate-400">Publishing service <b className="text-emerald-300">Ready · built-in</b></span>
-      <span className="text-slate-500">Posts save directly to the platform; Blogger keys are optional for legacy posts.</span>
+      <span className="text-slate-400">Publishing service <b className="text-brand-goldLight">Blogger · server-side</b></span>
+      <span className="text-slate-500">OAuth credentials stay on the server. Publishing requires valid Blogger environment settings.</span>
       {message ? <span className="text-brand-goldLight">{message}</span> : null}
     </div>
   </div>;

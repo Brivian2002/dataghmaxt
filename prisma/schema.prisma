@@ -82,9 +82,10 @@ model MarketplaceConfig {
 // Native storefront publishing. Public products and blog posts are stored in
 // the platform database; Blogger remains an optional source for legacy posts.
 model StorePost {
-  id          String   @id @default(cuid())
-  scope       String   // main | reseller username
-  kind        String   // marketplace | blog
+  id            String   @id @default(cuid())
+  bloggerPostId String?  @unique // stable external mapping; null for older native-only posts
+  scope         String   // main | reseller username
+  kind          String   // marketplace | blog
   title       String
   content     String
   imageUrl    String?

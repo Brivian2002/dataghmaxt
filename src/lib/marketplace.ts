@@ -1,23 +1,40 @@
 import { db } from "@/lib/db";
 
 export type MarketplaceScope = "main" | string;
-export type MarketplaceItem = { id: string; title: string; price: string; description: string; url: string; whatsapp: string; imageUrl?: string };
+export type MarketplaceItem = { id: string; title: string; price: string; description: string; url: string; whatsapp: string; imageUrl?: string; seller?: string };
 export type BlogItem = { id: string; title: string; excerpt: string; content: string; url: string; published: string; labels: string[]; imageUrl?: string };
 export type StorePost = { id: string; title: string; content: string; url?: string; published?: string; labels?: string[] };
 const BLOGGER_BASE = "https://www.googleapis.com/blogger/v3";
 
 type BloggerPost = StorePost;
 function blogId() { return process.env.BLOGGER_BLOG_ID?.trim() ?? ""; }
-function stripHtml(value: string) { return value.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim(); }
+function stripHtml(value: string) { return value.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim(); }
 function extract(content: string, label: string) { return content.match(new RegExp(`${label}\\s*[:\\-]\\s*([^<\\n|]+)`, "i"))?.[1]?.trim() ?? ""; }
-function extractImage(content: string) { return content.match(/(?:image|photo|imageurl)\s*[:\-]\s*(https?:\/\/\S+)/i)?.[1]?.trim(); }
+function extractImage(content: string) { return content.match(/(?:image|photo|imageurl)\s*[:\-]\s*(https?:\/\/[^<\s]+)/i)?.[1]?.trim(); }
 export function postHtml(content: string) {
-  // Store posts are plain text. Escape before adding line breaks so public
-  // storefronts never interpret user-authored markup as executable HTML.
   return content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br />");
 }
-function normalizeWhatsApp(raw: string) { const digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) return `233${digits.slice(1)}`; return digits.startsWith("233") ? digits : ""; }
+function escapeAttribute(content: string) { return postHtml(content).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+function safeImageUrl(raw?: string) {
+  if (!raw?.trim()) return "";
+  try { const url = new URL(raw.trim()); return url.protocol === "https:" ? url.toString() : ""; } catch { return ""; }
+}
+function normalizeWhatsApp(raw: string) { const digits = raw.replace(/\D/g, ""); if (digits.startsWith("0") && digits.length === 10) return `233${digits.slice(1)}`; if (digits.startsWith("233") && digits.length === 12) return digits; return ""; }
 function storeLabel(scope: MarketplaceScope) { return `store:${scope}`; }
+function kindLabels(kind: "marketplace" | "blog") { return kind === "blog" ? ["BLOG"] : ["MARKETPLACE", "PRODUCT"]; }
+function labelsFor(kind: "marketplace" | "blog", scope: MarketplaceScope, id: string) { return [...kindLabels(kind), storeLabel(scope), `app:${id}`]; }
+
+function contentFor(input: { kind: "marketplace" | "blog"; title: string; description: string; author?: string | null; imageUrl?: string | null; price?: string | null; whatsapp?: string | null }) {
+  const safeImage = safeImageUrl(input.imageUrl ?? undefined);
+  const author = input.author?.trim() ?? "";
+  const imageHtml = safeImage ? `<p>Image: ${postHtml(safeImage)}</p><img src="${escapeAttribute(safeImage)}" alt="${escapeAttribute(input.title)}" />` : "";
+  const authorHtml = author ? `<p>Author: ${postHtml(author)}</p>` : "";
+  if (input.kind === "marketplace") {
+    const phone = normalizeWhatsApp(input.whatsapp ?? "");
+    return `${authorHtml}<p>Price: ${postHtml(input.price?.trim() || "Ask seller")}</p><p>WhatsApp: ${phone}</p>${imageHtml}<div>${postHtml(input.description.trim())}</div>`;
+  }
+  return `${authorHtml}${imageHtml}<div>${postHtml(input.description.trim())}</div>`;
+}
 
 async function accessToken(forceRefresh = false): Promise<string> {
   const direct = process.env.BLOGGER_ACCESS_TOKEN?.trim();
@@ -42,10 +59,12 @@ async function bloggerFetch<T>(path: string, init?: RequestInit): Promise<T | nu
     let response = await request(token);
     if (response.status === 401 && process.env.BLOGGER_REFRESH_TOKEN && process.env.BLOGGER_CLIENT_ID && process.env.BLOGGER_CLIENT_SECRET) {
       const refreshed = await accessToken(true);
-      if (refreshed && refreshed !== token) response = await request(refreshed);
+      if (refreshed) response = await request(refreshed);
     }
     if (!response.ok) return null;
-    if (response.status === 204) return null;
+    if (response.status === 204) return {} as T;
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.includes("json")) return {} as T;
     return (await response.json()) as T;
   } catch { return null; }
 }
@@ -58,17 +77,24 @@ export async function fetchScopedPosts(scope: MarketplaceScope, kind: "marketpla
   if (kind === "marketplace" && !(await marketplaceEnabled())) return [];
   const local = await db.storePost.findMany({ where: { scope, kind, active: true }, orderBy: { publishedAt: "desc" }, take: 50 });
   const localPosts: BloggerPost[] = local.map((post) => ({ id: post.id, title: post.title, content: `${post.imageUrl ? `Image: ${post.imageUrl}\n` : ""}${post.author ? `Author: ${post.author}\n` : ""}${kind === "marketplace" ? `Price: ${post.price ?? "Ask seller"}\nWhatsApp: ${post.whatsapp ?? ""}\n\n` : ""}${post.content}`, published: post.publishedAt.toISOString(), labels: [kind, storeLabel(scope)] }));
-  // Continue to show legacy Blogger posts, but publishing no longer relies on
-  // Blogger tokens being present or currently valid.
-  const legacy = blogId() ? await bloggerFetch<{ items?: BloggerPost[] }>(`/blogs/${encodeURIComponent(blogId())}/posts?fetchBodies=true&maxResults=50&labels=${encodeURIComponent(kind)}`) : null;
-  const legacyPosts = (legacy?.items ?? []).filter((post) => (post.labels ?? []).includes(storeLabel(scope)));
-  const ids = new Set(localPosts.map((post) => post.id));
-  return [...localPosts, ...legacyPosts.filter((post) => !ids.has(post.id))].slice(0, 50);
+  const bloggerId = encodeURIComponent(blogId());
+  const [canonical, legacy] = bloggerId ? await Promise.all([
+    bloggerFetch<{ items?: BloggerPost[] }>(`/blogs/${bloggerId}/posts?fetchBodies=true&maxResults=50&labels=${encodeURIComponent(kind === "blog" ? "BLOG" : "MARKETPLACE")}`),
+    bloggerFetch<{ items?: BloggerPost[] }>(`/blogs/${bloggerId}/posts?fetchBodies=true&maxResults=50&labels=${encodeURIComponent(kind)}`),
+  ]) : [null, null];
+  const mappedBloggerIds = new Set(local.map((post) => post.bloggerPostId).filter((id): id is string => Boolean(id)));
+  const byId = new Map<string, BloggerPost>();
+  for (const post of [...(canonical?.items ?? []), ...(legacy?.items ?? [])]) {
+    const labels = (post.labels ?? []).map((label) => label.toLowerCase());
+    const rightKind = labels.includes(kind) || labels.includes(kindLabels(kind)[0].toLowerCase());
+    if (rightKind && labels.includes(storeLabel(scope).toLowerCase()) && !mappedBloggerIds.has(post.id)) byId.set(post.id, post);
+  }
+  return [...localPosts, ...byId.values()].slice(0, 50);
 }
 
 export async function fetchMarketplaceItems(scope: MarketplaceScope = "main"): Promise<MarketplaceItem[]> {
   const posts = await fetchScopedPosts(scope, "marketplace");
-  return posts.map((post) => { const raw = post.content ?? ""; const text = stripHtml(raw); return { id: post.id, title: post.title?.trim() || "Marketplace item", price: extract(text, "price") || "Ask seller", description: (text.split(/(?:price|whatsapp|image|photo)\s*[:\-]/i)[0] || text).slice(0, 160), url: post.url || "#", whatsapp: normalizeWhatsApp(extract(text, "whatsapp")), imageUrl: extractImage(raw) }; }).filter((item) => item.whatsapp);
+  return posts.map((post) => { const raw = post.content ?? ""; const text = stripHtml(raw); return { id: post.id, title: post.title?.trim() || "Marketplace item", price: extract(text, "price") || "Ask seller", description: (text.split(/(?:price|whatsapp|image|photo|author)\s*[:\-]/i).filter(Boolean).at(-1) || text).slice(0, 600), url: post.url || "#", whatsapp: normalizeWhatsApp(extract(text, "whatsapp")), imageUrl: extractImage(raw), seller: extract(text, "author") || "Community seller" }; }).filter((item) => item.whatsapp);
 }
 
 export async function fetchBlogPosts(scope: MarketplaceScope = "main"): Promise<BlogItem[]> {
@@ -79,40 +105,66 @@ export async function fetchOwnedPost(id: string, scope: MarketplaceScope) {
   const local = await db.storePost.findFirst({ where: { id, scope, active: true } });
   if (local) return { id: local.id, scope, kind: local.kind, title: local.title, content: local.content, labels: [local.kind, storeLabel(scope)] };
   const post = blogId() ? await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(id)}?fetchBodies=true`) : null;
-  return post && (post.labels ?? []).includes(storeLabel(scope)) ? { ...post, scope } : null;
+  return post && (post.labels ?? []).some((label) => label.toLowerCase() === storeLabel(scope).toLowerCase()) ? { ...post, scope } : null;
 }
 
 export async function publishBloggerPost(input: { scope: MarketplaceScope; kind: "marketplace" | "blog"; title: string; price?: string; whatsapp?: string; description: string; imageUrl?: string; author?: string }) {
+  if (!bloggerConfigured()) return null;
+  const normalizedPhone = input.kind === "marketplace" ? normalizeWhatsApp(input.whatsapp ?? "") : "";
+  if (input.kind === "marketplace" && !normalizedPhone) return null;
+  const imageUrl = safeImageUrl(input.imageUrl);
+  if (input.imageUrl?.trim() && !imageUrl) return null;
   const saved = await db.storePost.create({ data: {
-    scope: input.scope,
-    kind: input.kind,
-    title: input.title.trim(),
-    content: input.description.trim(),
-    imageUrl: input.imageUrl?.trim() || null,
-    author: input.author?.trim() || null,
-    price: input.kind === "marketplace" ? input.price?.trim() || null : null,
-    whatsapp: input.kind === "marketplace" ? input.whatsapp?.trim() || null : null,
+    scope: input.scope, kind: input.kind, title: input.title.trim(), content: input.description.trim(), imageUrl: imageUrl || null,
+    author: input.author?.trim() || null, price: input.kind === "marketplace" ? input.price?.trim() || null : null,
+    whatsapp: input.kind === "marketplace" ? normalizedPhone : null, active: false,
   } });
-  return { id: saved.id, title: saved.title, content: saved.content, url: `/${input.scope === "main" ? "" : `${encodeURIComponent(input.scope)}/`}${input.kind === "marketplace" ? "marketplace" : "blog"}`, published: saved.publishedAt.toISOString(), labels: [saved.kind, storeLabel(saved.scope)] };
+  const external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify({ kind: "blogger#post", title: saved.title, content: contentFor({ ...saved, kind: input.kind, description: saved.content }), labels: labelsFor(saved.kind as "marketplace" | "blog", saved.scope, saved.id), isDraft: false }) });
+  if (!external?.id) {
+    await db.storePost.delete({ where: { id: saved.id } }).catch(() => undefined);
+    return null;
+  }
+  const published = await db.storePost.update({ where: { id: saved.id }, data: { bloggerPostId: external.id, active: true } });
+  return { id: published.id, title: published.title, content: published.content, url: `/${input.scope === "main" ? "" : `${encodeURIComponent(input.scope)}/`}${input.kind === "marketplace" ? "marketplace" : "blog"}#post-${published.id}`, published: published.publishedAt.toISOString(), labels: labelsFor(input.kind, input.scope, published.id) };
 }
 
 export async function updateOwnedPost(id: string, scope: MarketplaceScope, input: { title: string; content: string }) {
   const local = await db.storePost.findFirst({ where: { id, scope, active: true } });
-  if (local) return db.storePost.update({ where: { id }, data: { title: input.title.trim(), content: input.content.trim() } });
+  if (local) {
+    if (!bloggerConfigured()) return null;
+    const labels = labelsFor(local.kind as "marketplace" | "blog", scope, local.id);
+    const payload = { kind: "blogger#post", title: input.title.trim(), content: contentFor({ ...local, kind: local.kind as "marketplace" | "blog", title: input.title, description: input.content }), labels, isDraft: false };
+    let external: BloggerPost | null;
+    if (local.bloggerPostId) {
+      external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(local.bloggerPostId)}`, { method: "PUT", body: JSON.stringify(payload) });
+    } else {
+      external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify(payload) });
+    }
+    if (!external) return null;
+    const data = { title: input.title.trim(), content: input.content.trim(), ...(external?.id ? { bloggerPostId: external.id } : {}) };
+    return db.storePost.update({ where: { id }, data });
+  }
   const legacy = await fetchOwnedPost(id, scope);
-  if (!legacy || !blogId()) return null;
-  return bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ kind: "blogger#post", title: input.title.trim(), content: input.content.trim() }) });
+  if (!legacy || !bloggerConfigured()) return null;
+  return bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ kind: "blogger#post", title: input.title.trim(), content: postHtml(input.content.trim()), labels: legacy.labels ?? [] }) });
 }
 
 export async function deleteOwnedPost(id: string, scope: MarketplaceScope) {
   const local = await db.storePost.findFirst({ where: { id, scope, active: true } });
-  if (local) { await db.storePost.update({ where: { id }, data: { active: false } }); return true; }
+  if (local) {
+    if (local.bloggerPostId) {
+      const deleted = await bloggerFetch<Record<string, unknown>>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(local.bloggerPostId)}`, { method: "DELETE" });
+      if (!deleted) return false;
+    }
+    await db.storePost.update({ where: { id }, data: { active: false } });
+    return true;
+  }
   const legacy = await fetchOwnedPost(id, scope);
-  if (!legacy || !blogId()) return false;
-  const token = await accessToken();
-  if (!token) return false;
-  try { const response = await fetch(`${BLOGGER_BASE}/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` }, cache: "no-store" }); return response.ok || response.status === 204; } catch { return false; }
+  if (!legacy || !bloggerConfigured()) return false;
+  const deleted = await bloggerFetch<Record<string, unknown>>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return Boolean(deleted);
 }
 
-/** Native posts are database-backed; no external publishing keys are required. */
-export function bloggerConfigured() { return true; }
+export function bloggerConfigured() {
+  return Boolean(blogId() && process.env.BLOGGER_REFRESH_TOKEN?.trim() && process.env.BLOGGER_CLIENT_ID?.trim() && process.env.BLOGGER_CLIENT_SECRET?.trim());
+}

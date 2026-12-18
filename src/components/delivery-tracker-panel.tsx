@@ -64,7 +64,7 @@ export function DeliveryTrackerPanel({ compact = false }: { compact?: boolean })
 
       {error ? <div className="mt-4 rounded-xl border border-amber-300/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">{error} <button onClick={refresh} className="ml-2 font-bold underline">Retry</button></div> : null}
 
-      <div className="mt-4 grid grid-cols-5 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {metrics.map(([label, value, color]) => <div key={label} className="tracker-metric"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className={`mt-1 text-lg font-extrabold ${color}`}>{value}</p></div>)}
       </div>
 

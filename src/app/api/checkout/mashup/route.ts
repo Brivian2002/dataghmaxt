@@ -4,7 +4,6 @@ import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { fetchMashupPackages } from "@/lib/current-store";
 import { newMashupReference } from "@/lib/mashup";
-import { env } from "@/lib/env";
 
 /**
  * POST /api/checkout/mashup
@@ -84,7 +83,9 @@ export const POST = withPublic(async (req: NextRequest) => {
         amount: offer.priceMinor, // pesewas
         currency: "GHS",
         reference,
-        callback_url: `${env.baseUrl}/track?ref=${encodeURIComponent(reference)}`,
+        // Keep the Paystack return on the same DataGHmart host that started
+        // this checkout, even if APP_BASE_URL still points at an old domain.
+        callback_url: `${req.nextUrl.origin}/track?ref=${encodeURIComponent(reference)}`,
         channels: ["card", "mobile_money"],
         metadata: { product: "mtn_mashup", dataMb: offer.dataMb, recipient: phone },
       }),

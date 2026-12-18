@@ -68,6 +68,10 @@ export default async function StoreOrderStatusPage({ params }: { params: Promise
         <h1 className="mt-4 text-3xl font-extrabold text-brand-navy">Track your order</h1>
         <p className="mt-2 text-sm text-brand-muted">Your purchase from {storeName} - payment and delivery update live on this page.</p>
         <div className="underline-bar" />
+        <div className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${order.paymentStatus === "payment_verified" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-brand-gold/30 bg-brand-goldLight/30 text-brand-navy"}`}>
+          <p className="font-extrabold">{order.paymentStatus === "payment_verified" ? "Payment successful — congratulations." : "Payment received — we are confirming your checkout."}</p>
+          <p className="mt-1 text-xs opacity-80">Your order stays on this DataGHmart storefront while payment verification and delivery updates are completed.</p>
+        </div>
         <div className="mt-8">
           <OrderTracker
             initial={{

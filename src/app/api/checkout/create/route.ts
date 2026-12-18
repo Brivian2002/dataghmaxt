@@ -85,7 +85,9 @@ export const POST = withPublic(async (req: NextRequest) => {
     // storefront purchase goes back to that storefront's own order-status page,
     // a main-store purchase to the platform tracker (user requirement 1).
     const returnPath = originCheckoutPath(reseller?.username ?? null, publicReference);
-    const returnUrl = `${env.baseUrl}${returnPath}`;
+    // Use the host that received this checkout request. This prevents a stale
+    // APP_BASE_URL from returning customers to the migrated/previous website.
+    const returnUrl = `${req.nextUrl.origin}${returnPath}`;
     const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },

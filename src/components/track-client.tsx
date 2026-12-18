@@ -1,27 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { OrderTracker } from "@/components/order-tracker";
 
 type TrackerOrder = Parameters<typeof OrderTracker>[0]["initial"];
 
 /** Client lookup form for public order tracking. */
-export function TrackClient() {
+export function TrackClient({ initialQuery = "" }: { initialQuery?: string }) {
   const [reference, setReference] = useState("");
   const [order, setOrder] = useState<TrackerOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function lookup() {
+  async function lookup(value = reference) {
     setError(null);
     setOrder(null);
-    if (!reference.trim()) return;
+    if (!value.trim()) return;
+    setReference(value);
     setBusy(true);
     try {
       const res = await fetch("/api/current-store/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: reference.trim() }),
+        body: JSON.stringify({ query: value.trim() }),
         cache: "no-store",
       });
       const data = await res.json();
@@ -35,6 +36,12 @@ export function TrackClient() {
     }
   }
 
+  useEffect(() => {
+    if (initialQuery.trim()) lookup(initialQuery);
+    // The callback reference is intentionally read once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery]);
+
   return (
     <>
       <div className="card mt-6 flex max-w-xl flex-col gap-3 p-5 sm:flex-row">
@@ -45,7 +52,7 @@ export function TrackClient() {
           onChange={(e) => setReference(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && lookup()}
         />
-        <button onClick={lookup} disabled={busy} className="btn-gold">{busy ? "Searching…" : "Track order"}</button>
+        <button onClick={() => lookup()} disabled={busy} className="btn-gold">{busy ? "Searching…" : "Track order"}</button>
       </div>
 
       {error ? (

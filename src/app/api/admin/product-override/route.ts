@@ -17,7 +17,18 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
 
   const existing = await db.productOverride.findUnique({ where: { sku } });
   const product = await db.product.findUnique({ where: { sku }, select: { sellingPriceMinor: true, agentPriceMinor: true } });
-  const customerPriceMinor = existing?.priceOverrideMinor && existing.priceOverrideMinor > 0 ? existing.priceOverrideMinor : product?.sellingPriceMinor ?? 0;
+  // The admin screen can be showing a live customer-store price that is newer
+  // than Product.sellingPriceMinor. Agent-rate saves carry that displayed
+  // customer price as the override, so validate against it instead of a stale
+  // synced value.
+  const requestedCustomerPrice = typeof body.priceOverrideMinor === "number" && body.priceOverrideMinor > 0
+    ? Math.round(body.priceOverrideMinor)
+    : null;
+  const customerPriceMinor = requestedCustomerPrice
+    ?? (existing?.priceOverrideMinor && existing.priceOverrideMinor > 0 ? existing.priceOverrideMinor : product?.sellingPriceMinor ?? 0);
+  if (requestedCustomerPrice !== null && requestedCustomerPrice > 10000000) {
+    return err("Customer price is outside the allowed range.", 400);
+  }
   if (Object.prototype.hasOwnProperty.call(body, "agentPriceMinor") && body.agentPriceMinor !== null && (typeof body.agentPriceMinor !== "number" || !Number.isFinite(body.agentPriceMinor) || body.agentPriceMinor <= 0 || body.agentPriceMinor > customerPriceMinor)) {
     return err("Agent price must be greater than zero and no higher than the current customer price.", 400);
   }

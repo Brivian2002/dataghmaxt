@@ -4,7 +4,8 @@ import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 
 export const metadata = { title: "Track Order" };
 
-export default function TrackPage() {
+export default async function TrackPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
+  const params = await searchParams;
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader />
@@ -15,7 +16,7 @@ export default function TrackPage() {
         <p className="mt-4 max-w-xl text-sm text-brand-muted">
           Enter your order reference, transaction ID or the recipient phone number from checkout. No account is required.
         </p>
-        <TrackClient />
+        <TrackClient initialQuery={params.ref ?? ""} />
         <div className="mt-12">
           <DeliveryTrackerPanel />
         </div>

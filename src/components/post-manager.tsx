@@ -1,0 +1,12 @@
+"use client";
+import { useEffect, useState } from "react";
+
+type Post = { id: string; title?: string; content?: string; published?: string };
+export function PostManager({ kind }: { kind: "marketplace" | "blog" }) {
+  const [posts, setPosts] = useState<Post[]>([]); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
+  async function load() { const response = await fetch(`/api/marketplace/posts?kind=${kind}`, { cache: "no-store" }); const data = await response.json(); if (response.ok) setPosts(data.posts ?? []); }
+  useEffect(() => { void load(); }, [kind]);
+  async function edit(post: Post) { const title = window.prompt("Post title", post.title ?? ""); if (!title?.trim()) return; const content = window.prompt("Post content", post.content ?? ""); if (!content?.trim()) return; setBusy(true); const response = await fetch(`/api/marketplace/posts/${post.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, content }) }); setMessage(response.ok ? "Updated" : "Could not update"); await load(); setBusy(false); }
+  async function remove(post: Post) { if (!window.confirm(`Delete “${post.title ?? "this post"}”?`)) return; setBusy(true); const response = await fetch(`/api/marketplace/posts/${post.id}`, { method: "DELETE" }); setMessage(response.ok ? "Deleted" : "Could not delete"); await load(); setBusy(false); }
+  return <div className="admin-card p-4 sm:p-5"><div className="flex items-center justify-between"><p className="font-extrabold text-white">Published {kind === "marketplace" ? "products" : "articles"}</p><span className="text-xs text-slate-400">{posts.length} total</span></div><div className="mt-3 divide-y divide-white/10">{posts.map((post) => <div key={post.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-bold text-white">{post.title}</p><p className="truncate text-xs text-slate-400">{post.published ? new Date(post.published).toLocaleDateString("en-GB") : "Published"}</p></div><div className="flex shrink-0 gap-2"><button disabled={busy} onClick={() => void edit(post)} className="btn-outline-dark btn-sm">Edit</button><button disabled={busy} onClick={() => void remove(post)} className="btn-ghost-dark btn-sm">Delete</button></div></div>)}{!posts.length ? <p className="py-4 text-xs text-slate-400">No posts yet.</p> : null}</div>{message ? <p className="mt-3 text-xs font-semibold text-brand-goldLight">{message}</p> : null}</div>;
+}

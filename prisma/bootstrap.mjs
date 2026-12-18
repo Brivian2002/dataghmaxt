@@ -35,7 +35,7 @@ if (!resolvedUrl && !sqliteLocal) {
   // Soft failure: a missing/unreachable connection string must never block a
   // deployment. Bootstrap already ran in earlier builds (idempotent upserts);
   // a later redeploy with a healthy DATABASE_URL finishes any pending step.
-  console.error("[bootstrap] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED) - continuing the deployment; bootstrap is skipped this build.");
+  console.warn("[bootstrap] WARN: no usable PostgreSQL connection string; bootstrap skipped for this build.");
   process.exit(0);
 }
 if (resolvedUrl) {

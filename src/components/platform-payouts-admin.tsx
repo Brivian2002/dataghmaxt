@@ -152,11 +152,10 @@ export function PlatformPayoutsAdmin() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <section className="admin-card p-5 sm:p-6">
+    <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <section className="admin-card p-4 sm:p-5">
           <h2 className="text-base font-extrabold text-white">Create an admin payout</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">Manual records accept any positive GHS amount. DataMart payouts are real transfers from the developer wallet and remain subject to provider fees, wallet balance and limits.</p>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <label className="block">
@@ -220,9 +219,8 @@ export function PlatformPayoutsAdmin() {
         </section>
 
         <section className="admin-card overflow-x-auto p-0">
-          <div className="border-b border-white/10 px-5 py-4">
+          <div className="border-b border-white/10 px-4 py-3">
             <h2 className="font-extrabold text-white">Payout history</h2>
-            <p className="mt-1 text-xs text-slate-400">This ledger is separate from reseller-submitted withdrawal requests.</p>
           </div>
           <table className="w-full min-w-[780px] text-left">
             <thead className="border-b border-white/10 bg-white/5">
@@ -261,7 +259,6 @@ export function PlatformPayoutsAdmin() {
           </table>
         </section>
       </div>
-      <p className="text-xs leading-relaxed text-slate-400">Manual entries only record and track transfers; they do not move funds. A DataMart payout is a real external action. Ambiguous provider responses are held for review and should be reconciled before retrying.</p>
     </div>
   );
 }

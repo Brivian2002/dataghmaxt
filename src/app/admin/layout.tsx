@@ -17,7 +17,7 @@ const GROUPS = [
   {
     group: "Catalogue",
     items: [
-      { href: "/admin/catalogue", label: "Product Comparison", icon: "layers" },
+      { href: "/admin/catalogue", label: "Catalogue", icon: "layers" },
       { href: "/admin/suppliers", label: "Suppliers", icon: "store" },
       { href: "/admin/wallets", label: "Supplier Wallets", icon: "wallet" },
       { href: "/admin/routing", label: "Routing", icon: "route" },
@@ -29,7 +29,7 @@ const GROUPS = [
       { href: "/admin/orders", label: "Orders", icon: "bag" },
       { href: "/admin/payments", label: "Transactions", icon: "cash" },
       { href: "/admin/withdrawals", label: "Agent Withdrawals", icon: "coin" },
-      { href: "/admin/platform-payouts", label: "Platform Payouts", icon: "wallet" },
+      { href: "/admin/platform-payouts", label: "Payouts", icon: "wallet" },
     ],
   },
   {

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { UPSTREAM_NETWORK } from "@/lib/phone";
 
-export const metadata = { title: "Product Comparison" };
+export const metadata = { title: "Catalogue" };
 
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 

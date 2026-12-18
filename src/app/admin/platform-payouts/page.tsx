@@ -1,14 +1,11 @@
 import { PlatformPayoutsAdmin } from "@/components/platform-payouts-admin";
 
-export const metadata = { title: "Platform Payouts" };
+export const metadata = { title: "Payouts" };
 
 export default function AdminPlatformPayoutsPage() {
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="admin-head">Platform payouts</h1>
-        <p className="admin-sub mt-1">Record manual company payouts, dispatch a DataMart wallet payout, or initiate a tracked payout for an active reseller.</p>
-      </div>
+      <div><h1 className="admin-head">Payouts</h1><p className="admin-sub mt-1">Create and reconcile platform or reseller payouts.</p></div>
       <PlatformPayoutsAdmin />
     </div>
   );

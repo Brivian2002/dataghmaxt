@@ -22,20 +22,13 @@ export default async function AdminSuppliersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="admin-card p-4 text-sm text-slate-400">
-        Adapter mode: <span className="chip bg-brand-gold/15 text-brand-goldHover">Live DataMart Store API</span>{" "}
-        · API keys stay server-side and are referenced by environment-variable name only ({suppliers.map((s) => s.apiKeyRef).join(", ")}).
-      </div>
-
       <div className="grid gap-5 lg:grid-cols-2">
         {cards.map(({ s, snapshot, assigned, orderCount, failed24 }) => (
           <div key={s.id} className="admin-card p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-extrabold text-white">{s.displayName}</p>
-                <p className="text-xs text-slate-400">
-                  {s.storeType} store · {s.internalCode} · key ref {s.apiKeyRef}
-                </p>
+                  <p className="text-xs text-slate-400">{s.storeType} store · {s.internalCode}</p>
               </div>
               <HealthPill status={s.healthStatus} />
             </div>

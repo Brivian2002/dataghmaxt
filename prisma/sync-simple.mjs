@@ -15,8 +15,10 @@ const rawDbUrl = (process.env.DATABASE_URL ?? "").trim();
 const sqliteLocal = rawDbUrl.startsWith("file:");
 const resolvedUrl = resolveDatabaseUrl();
 if (!resolvedUrl && !sqliteLocal) {
-  console.error("[sync-simple] ERROR: no usable PostgreSQL connection string (DATABASE_URL / POSTGRES_URL / DATABASE_URL_POOLED).");
-  process.exit(1);
+  console.warn("[sync-simple] WARN: no usable PostgreSQL connection string; catalogue sync skipped for this build.");
+  // A build without a database must remain deployable; production environments
+  // with a configured database continue through the live catalogue sync below.
+  process.exit(0);
 }
 if (resolvedUrl) {
   process.env.DATABASE_URL = resolvedUrl.url;

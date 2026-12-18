@@ -82,7 +82,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: `mashup_${emailLocal}@dataghmart.customer`,
+        email: `mashup_${emailLocal}@dataghmart.com`,
         amount: sellingPriceMinor, // pesewas
         currency: "GHS",
         reference,

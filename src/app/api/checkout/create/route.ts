@@ -90,7 +90,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       const checkout = await getPaymentAdapter("paystack").createCheckout({
         orderReference: publicReference,
         providerReference,
-        email: body.email ?? `customer_${phone.replace(/\D/g, "")}@dataghmart.customer`,
+        email: body.email?.trim() || `customer_${phone.replace(/\D/g, "")}@dataghmart.com`,
         amountMinor: quote.sellingPriceMinor,
         currency: "GHS",
         callbackUrl: `${req.nextUrl.origin}${originCheckoutPath(reseller.username, publicReference)}`,

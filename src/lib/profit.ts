@@ -120,9 +120,9 @@ export async function creditResellerForSale(input: {
   };
 }
 
-/** Available balance in pesewas: credits minus held/paid debits and pending holds.
- *  Approved, queued, and processing requests have a held ledger debit; pending
- *  requests reserve funds through the request table until admin approval. */
+/** Available balance in pesewas: credits minus paid/held debits and pending holds.
+ *  Pending manual requests reserve funds through the request table until marked
+ *  paid or rejected; legacy approved/queued/processing rows use held ledger debits. */
 type BalanceReader = Pick<typeof db, "resellerEarningsLedger" | "withdrawalRequest" | "adminPayout">;
 
 export async function resellerAvailableBalanceMinor(resellerId: string, client: BalanceReader = db): Promise<number> {

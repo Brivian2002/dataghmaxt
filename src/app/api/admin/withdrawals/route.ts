@@ -5,9 +5,8 @@ import { writeAudit } from "@/lib/audit";
 
 /**
  * GET|PATCH /api/admin/withdrawals
- * Payouts require admin approval. DataMart Auto-pay is idempotent per request;
- * in-flight or ambiguous payouts are held for provider reconciliation rather
- * than being retried or released as if no transfer happened.
+ * Reseller payouts are manual: request funds stay reserved while queued, and
+ * admins record the payout only after they have sent it.
  */
 export const GET = withAuth(async () => {
   const [requests, summary] = await Promise.all([
@@ -29,7 +28,7 @@ export const GET = withAuth(async () => {
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   const body = await readJson<{
     id?: string;
-    action?: "approve" | "mark_paid" | "reject" | "autopay" | "refresh";
+    action?: "mark_paid" | "reject" | "refresh";
     note?: string;
     payoutReference?: string;
     confirmNoTransfer?: boolean;
@@ -39,36 +38,12 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   const request = await db.withdrawalRequest.findUnique({ where: { id }, include: { reseller: true } });
   if (!request) return err("Withdrawal request not found", 404);
 
-  if (body.action === "approve") {
-    const approved = await db.$transaction(async (tx) => {
-      const changed = await tx.withdrawalRequest.updateMany({
-        where: { id, status: "pending" },
-        data: { status: "approved", adminNote: body.note?.trim() || null, reviewedAt: new Date(), reviewedBy: user.id },
-      });
-      if (changed.count !== 1) return false;
-      const reference = `withdrawal:${request.id}`;
-      const debit = await tx.resellerEarningsLedger.findFirst({ where: { resellerId: request.resellerId, reference } });
-      if (!debit) {
-        await tx.resellerEarningsLedger.create({
-          data: { resellerId: request.resellerId, creditMinor: 0, debitMinor: request.amountMinor, status: "held", reference },
-        });
-      } else if (debit.status !== "held") {
-        await tx.resellerEarningsLedger.update({ where: { id: debit.id }, data: { status: "held" } });
-      }
-      return true;
-    });
-    if (!approved) return err("This request has already been reviewed", 409, "wrong_state");
-    await writeAudit({ actorId: user.id, action: "withdrawal.approved", entityType: "withdrawal_request", entityId: id, newValue: { amountMinor: request.amountMinor } });
-    const updated = await db.withdrawalRequest.findUnique({ where: { id } });
-    return ok({ request: updated, detail: "Approved; the reseller balance is held. Choose manual payment or DataMart Auto-pay." });
-  }
-
   if (body.action === "mark_paid") {
     const suppliedReference = body.payoutReference?.trim().slice(0, 180) || null;
-    const manualApproved = ["approved", "queued"].includes(request.status) && !request.payoutReference;
+    const manualQueueRequest = ["pending", "approved", "queued"].includes(request.status) && !request.payoutReference;
     const confirmedReview = request.status === "review" && body.confirmProviderPaid === true && Boolean(suppliedReference || request.payoutReference);
-    if (!manualApproved && !confirmedReview) {
-      return err("Only an approved/queued manual payout or a provider-confirmed review payout can be marked paid", 409, "wrong_state");
+    if (!manualQueueRequest && !confirmedReview) {
+      return err("Only a queued manual payout or a provider-confirmed review payout can be marked paid", 409, "wrong_state");
     }
     const updated = await db.$transaction(async (tx) => {
       const reviewedAt = new Date();
@@ -96,7 +71,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     });
     if (!updated) return err("This request changed while it was being reviewed", 409, "wrong_state");
     await writeAudit({ actorId: user.id, action: "withdrawal.paid", entityType: "withdrawal_request", entityId: id, newValue: { payoutReference: updated.payoutReference, providerConfirmed: confirmedReview } });
-    return ok({ request: updated, detail: confirmedReview ? "Marked paid after explicit provider confirmation" : "Manual payout marked paid" });
+    return ok({ request: updated, detail: confirmedReview ? "Marked paid after explicit provider confirmation" : "Manual payout recorded as paid; the withdrawal is now deducted from the reseller balance" });
   }
 
   if (body.action === "reject") {
@@ -109,7 +84,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
       const reviewedAt = new Date();
       const changed = await tx.withdrawalRequest.updateMany({
         where: { id, status: request.status, payoutReference: request.payoutReference, reviewedAt: request.reviewedAt },
-        data: { status: "rejected", adminNote: body.note?.trim() || (reviewedNoTransfer ? "DataMart confirmed no transfer; held balance released" : request.status === "queued" ? "Queued Auto-pay canceled before provider dispatch" : "Rejected by admin"), reviewedAt, reviewedBy: user.id },
+        data: { status: "rejected", adminNote: body.note?.trim() || (reviewedNoTransfer ? "DataMart confirmed no transfer; held balance released" : request.status === "queued" ? "Legacy queued request canceled before manual payout" : "Rejected by admin"), reviewedAt, reviewedBy: user.id },
       });
       if (changed.count !== 1) return null;
       if (request.status !== "pending") {
@@ -120,28 +95,6 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     if (!updated) return err("This request changed while it was being reviewed", 409, "wrong_state");
     await writeAudit({ actorId: user.id, action: "withdrawal.rejected", entityType: "withdrawal_request", entityId: id, newValue: { note: updated.adminNote, confirmedNoTransfer: reviewedNoTransfer } });
     return ok({ request: updated, detail: "Rejected; the held balance was released" });
-  }
-
-  if (body.action === "autopay") {
-    if (request.status !== "approved" || request.payoutReference) {
-      return err("Only an approved request with no existing DataMart payout can be auto-paid", 409, "wrong_state");
-    }
-    // Admin approval queues the payout; only the protected cron worker may
-    // submit it, and that worker checks the DataMart window before each send.
-    const reviewedAt = new Date();
-    const claim = await db.withdrawalRequest.updateMany({
-      where: { id, status: "approved", payoutReference: null, reviewedAt: request.reviewedAt },
-      data: {
-        status: "queued",
-        adminNote: "Auto-pay queued; DataMart dispatch is limited to 00:00–03:00 Africa/Accra",
-        reviewedAt,
-        reviewedBy: user.id,
-      },
-    });
-    if (claim.count !== 1) return err("This payout is already queued or has changed state", 409, "wrong_state");
-    const updated = await db.withdrawalRequest.findUnique({ where: { id } });
-    await writeAudit({ actorId: user.id, action: "withdrawal.autopay_queued", entityType: "withdrawal_request", entityId: id, newValue: { amountMinor: request.amountMinor, dispatchWindow: "00:00-03:00 Africa/Accra" } });
-    return ok({ request: updated, detail: "Auto-pay queued. The protected worker will send it only during 00:00–03:00 Africa/Accra; it remains queued until then and if DataMart credentials are missing." });
   }
 
   if (body.action === "refresh") {

@@ -51,7 +51,7 @@ export function WithdrawalsAdminClient() {
 
   async function act(
     id: string,
-    action: "approve" | "mark_paid" | "reject" | "autopay" | "refresh",
+    action: "mark_paid" | "reject" | "refresh",
     extra: Record<string, string | boolean> = {},
   ) {
     setBusy(true);
@@ -85,17 +85,22 @@ export function WithdrawalsAdminClient() {
     });
   }
 
+  function markManuallyPaid(request: Request) {
+    const payoutReference = window.prompt("Optional MoMo transfer reference or receipt number:", "");
+    if (payoutReference === null) return;
+    if (!window.confirm(`Have you already sent ${formatGHC(request.amountMinor)} to ${request.recipientPhone} on ${request.momoNetwork}? This records the request as paid and updates the reseller's withdrawn balance.`)) return;
+    void act(request.id, "mark_paid", {
+      note: "Manual MoMo transfer sent and confirmed by admin",
+      ...(payoutReference.trim() ? { payoutReference: payoutReference.trim() } : {}),
+    });
+  }
+
   function confirmReviewUnsent(request: Request) {
     if (!window.confirm(`Confirm with DataMart that no payout was made to ${request.recipientPhone}, and release the held ${formatGHC(request.amountMinor)} back to the reseller?`)) return;
     void act(request.id, "reject", {
       confirmNoTransfer: true,
       note: "DataMart confirmed no transfer; held balance released",
     });
-  }
-
-  function cancelQueued(request: Request) {
-    if (!window.confirm(`Cancel the queued Auto-pay for ${formatGHC(request.amountMinor)} to ${request.recipientPhone}? This releases the held amount; it is safe only if the request is still queued.`)) return;
-    void act(request.id, "reject", { note: "Queued Auto-pay canceled before provider dispatch" });
   }
 
   return (
@@ -111,9 +116,9 @@ export function WithdrawalsAdminClient() {
         <label className="text-xs text-slate-400">
           Show <select className="input-dark ml-2 !w-auto !py-2" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
             <option value="all">All requests</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="queued">Queued Auto-pay</option>
+            <option value="pending">Awaiting manual payout</option>
+            <option value="approved">Legacy approved</option>
+            <option value="queued">Legacy queued</option>
             <option value="processing">Processing</option>
             <option value="review">Needs review</option>
             <option value="paid">Paid</option>
@@ -146,27 +151,14 @@ export function WithdrawalsAdminClient() {
                   {r.momoNetwork} · {r.recipientPhone}
                   {r.recipientName ? <p className="text-brand-muted">{r.recipientName}</p> : null}
                 </td>
-                <td className="px-4 py-3"><span className={`chip ${STATUS_STYLES[r.status] ?? "bg-brand-mist text-brand-muted"}`}>{r.status}</span></td>
+                <td className="px-4 py-3"><span className={`chip ${STATUS_STYLES[r.status] ?? "bg-brand-mist text-brand-muted"}`}>{r.status === "pending" ? "Awaiting manual payout" : r.status === "approved" ? "Legacy approved" : r.status === "queued" ? "Legacy queued" : r.status}</span></td>
                 <td className="max-w-56 px-4 py-3 font-mono text-[11px] break-all">{r.payoutReference ?? r.adminNote ?? "—"}</td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap justify-end gap-2">
-                    {r.status === "pending" ? (
+                    {["pending", "approved", "queued"].includes(r.status) ? (
                       <>
-                        <button onClick={() => void act(r.id, "approve")} disabled={busy} className="btn-gold btn-sm">Approve</button>
-                        <button onClick={() => void act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject</button>
-                      </>
-                    ) : null}
-                    {r.status === "approved" ? (
-                      <>
-                        <button onClick={() => void act(r.id, "mark_paid")} disabled={busy} className="btn-gold btn-sm">Mark manually paid</button>
-                        <button onClick={() => void act(r.id, "autopay")} disabled={busy} className="btn-outline btn-sm" title="Queue this approved payout; the worker sends it only during the DataMart window">Queue Auto-pay</button>
-                        <button onClick={() => void act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject</button>
-                      </>
-                    ) : null}
-                    {r.status === "queued" ? (
-                      <>
-                        <button onClick={() => void act(r.id, "mark_paid", { note: "Manual payout confirmed by admin" })} disabled={busy} className="btn-gold btn-sm">Mark manually paid</button>
-                        <button onClick={() => cancelQueued(r)} disabled={busy} className="btn-outline btn-sm">Cancel queue & release</button>
+                        <button onClick={() => markManuallyPaid(r)} disabled={busy} className="btn-gold btn-sm">Mark paid (after sending)</button>
+                        <button onClick={() => void act(r.id, "reject")} disabled={busy} className="btn-outline btn-sm">Reject & release</button>
                       </>
                     ) : null}
                     {["processing", "review"].includes(r.status) ? (
@@ -192,7 +184,7 @@ export function WithdrawalsAdminClient() {
         </table>
       </div>
       <p className="text-xs text-brand-muted">
-        Resellers may request withdrawals from 00:00–04:00 Africa/Accra. Approval holds their earnings. Queue Auto-pay does not send immediately: the protected worker submits only from 00:00–03:00 Africa/Accra. Missing DataMart withdrawal credentials leave the request queued. Do not retry or release an in-flight or ambiguous transfer until DataMart confirms its outcome.
+        Reseller requests are accepted from 00:00–04:00 Africa/Accra and reserve the amount immediately. Send the MoMo payout yourself, then use “Mark paid (after sending)” to move it from the queue to withdrawn. Rejecting a request releases the reservation. Legacy provider-processing or review records remain held until their transfer outcome is confirmed; reseller Auto-pay is disabled.
       </p>
     </div>
   );

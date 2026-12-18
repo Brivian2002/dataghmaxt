@@ -56,7 +56,7 @@ export default async function ResellerWithdrawPage() {
         <StatCard label="Lifetime earnings" value={formatGHS(lifetimeMinor)} hint="Your profit on completed sales, before withdrawals" />
         <StatCard label="Withdrawn" value={formatGHS(withdrawnMinor)} hint={`${completedPayouts._count} completed payout(s)`} />
         <StatCard label="Total sales" value={formatGHS(totalSalesMinor)} hint="Customers paid on your completed orders" />
-        <StatCard label="Outstanding payouts" value={formatGHS(pendingPayouts._sum.amountMinor ?? 0)} hint={`${pendingPayouts._count} request(s) awaiting approval or payout`} />
+        <StatCard label="Outstanding payouts" value={formatGHS(pendingPayouts._sum.amountMinor ?? 0)} hint={`${pendingPayouts._count} request(s) in the manual payout queue`} />
       </div>
       <WithdrawClient availableMinor={availableMinor} />
     </div>

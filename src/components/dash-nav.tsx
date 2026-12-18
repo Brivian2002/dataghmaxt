@@ -2,30 +2,20 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
-export interface NavItem {
-  href: string;
-  label: string;
-  icon: string;
-}
-
-export interface NavGroup {
-  group: string;
-  items: NavItem[];
-}
+export interface NavItem { href: string; label: string; icon: string; }
+export interface NavGroup { group: string; items: NavItem[]; }
 
 /** White-label brand identity: agents see THEIR store, not the platform. */
 export interface DashboardBrand {
   name: string;
   logoUrl?: string | null;
   initials?: string;
-  /** Tiny attribution line under the sidebar brand ("Powered by DataGHmart"). */
   attribution?: string;
-  /** Where the brand mark links (storefront for agents, / for admin). */
   homeHref?: string;
 }
 
-/** SVG stroke paths per nav icon name (24x24 grid). */
 const ICON_PATHS: Record<string, string[]> = {
   grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
   activity: ["M3 12h4l3-8 4 16 3-8h4"],
@@ -44,137 +34,73 @@ const ICON_PATHS: Record<string, string[]> = {
 
 function NavIcon({ name }: { name: string }) {
   const paths = ICON_PATHS[name] ?? ICON_PATHS.grid;
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {paths.map((d) => (
-        <path key={d} d={d} />
-      ))}
-    </svg>
-  );
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths.map((d) => <path key={d} d={d} />)}</svg>;
 }
 
-/** Sidebar nav with gold active states; collapses to a horizontal scroll bar on mobile. */
-export function DashNav({ groups }: { groups: NavGroup[] }) {
+export function DashNav({ groups, collapsed = false, onNavigate }: { groups: NavGroup[]; collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-
-  return (
-    <nav className="dashboard-nav-scroll flex gap-1 overflow-x-auto pb-1">
-      {groups.map((g) => (
-        <div key={g.group} className="shrink-0">
-          <p className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/70">{g.group}</p>
-          <div className="flex gap-1">
-            {g.items.map((item) => {
-              const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href));
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
-                    active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <span className="text-base leading-none"><NavIcon name={item.icon} /></span>
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
+  return <nav className="dashboard-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4" aria-label="Dashboard navigation">
+    {groups.map((g) => <div key={g.group} className="mb-5">
+      <p className={`mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/50 ${collapsed ? "sr-only" : ""}`}>{g.group}</p>
+      <div className="space-y-1">{g.items.map((item) => {
+        const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href));
+        return <Link key={item.href} href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span></Link>;
+      })}</div>
+    </div>)}
+  </nav>;
 }
 
 export function SignOutButton() {
   const router = useRouter();
-  return (
-    <button
-      onClick={async () => {
-        await fetch("/api/auth/logout", { method: "POST" });
-        router.push("/");
-        router.refresh();
-      }}
-      className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-brand-fog transition-colors hover:bg-white/10 hover:text-white"
-    >
-      Sign out
-    </button>
-  );
+  return <button onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.push("/"); router.refresh(); }} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-brand-fog transition-colors hover:bg-white/10 hover:text-white">Sign out</button>;
 }
 
-function BrandMark({ brand }: { brand?: DashboardBrand }) {
+function BrandMark({ brand, collapsed = false }: { brand?: DashboardBrand; collapsed?: boolean }) {
   const name = brand?.name ?? "DataGHmart";
   const initials = brand?.initials ?? (brand ? name.slice(0, 2).toUpperCase() : "DG");
-  const mark = brand?.logoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element -- white-label logo can be any https host
-    <img src={brand.logoUrl} alt={`${name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover" />
-  ) : (
-    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">{initials}</span>
-  );
-  return (
-    <div className="flex items-center gap-2.5">
-      {mark}
-      <span className="text-base font-extrabold tracking-tight text-white">{name}</span>
-    </div>
-  );
+  const mark = brand?.logoUrl ? <img src={brand.logoUrl} alt={`${name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">{initials}</span>;
+  return <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>{mark}<span className={collapsed ? "sr-only" : "text-base font-extrabold tracking-tight text-white"}>{name}</span></div>;
 }
 
-/**
- * Datamart-style dark chrome around dashboard content: brand sidebar with
- * grouped nav on desktop, scrollable nav bar on mobile, page heading row with
- * the signed-in account and sign-out action. `brand` re-skins the chrome for
- * white-label agent dashboards (their name/logo/URL).
- */
-export function DashboardChrome({
-  user,
-  groups,
-  title,
-  subtitle,
-  brand,
-  children,
-}: {
-  user: { email: string; role: string };
-  groups: NavGroup[];
-  title: string;
-  subtitle?: string;
-  brand?: DashboardBrand;
-  children: React.ReactNode;
-}) {
+export function DashboardChrome({ user, groups, title, subtitle, brand, children }: { user: { email: string; role: string }; groups: NavGroup[]; title: string; subtitle?: string; brand?: DashboardBrand; children: React.ReactNode }) {
   const homeHref = brand?.homeHref ?? "/";
   const pathname = usePathname();
   const showResellerBackLink = Boolean(brand && pathname.startsWith("/reseller/") && pathname !== "/reseller");
-  return (
-    <div className="admin-content min-h-screen">
-      {/* fixed horizontal navigation bar */}
-      <aside className="sticky top-0 z-30 border-b border-white/5 bg-brand-navy/95 px-4 py-3 backdrop-blur">
-        <div>
-          <div className="flex items-center justify-between gap-4">
-          <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`} className="px-2">
-            <BrandMark brand={brand} />
-          </Link>
-          <div className="hidden items-center gap-3 sm:flex"><p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-fog/60">{title}</p><SignOutButton /></div>
-          </div>
-          {brand?.attribution ? <p className="mt-1 px-2 text-[10px] font-semibold text-brand-fog/60">{brand.attribution}</p> : null}
-          <div className="mt-3">
-            <DashNav groups={groups} />
-          </div>
-        </div>
-      </aside>
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-      {/* main column */}
-      <div className="min-w-0 flex-1 bg-[#0f1a2e]">
-        <main className="mx-auto min-h-screen w-full max-w-7xl bg-[#0f1a2e] px-4 py-6 sm:px-6 lg:py-8">
-          {showResellerBackLink ? (
-            <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">
-              <span aria-hidden="true">←</span> Back to reseller dashboard
-            </Link>
-          ) : null}
-          <div className="mb-6">
-            <h1 className="admin-head">{title}</h1>
-            {subtitle ? <p className="admin-sub mt-1">{subtitle}</p> : null}
-          </div>
-          {children}
-        </main>
+  useEffect(() => {
+    const stored = window.localStorage.getItem("dashboard-sidebar-collapsed");
+    if (stored === "true") setCollapsed(true);
+  }, []);
+  function toggleCollapsed() {
+    setCollapsed((value) => { const next = !value; window.localStorage.setItem("dashboard-sidebar-collapsed", String(next)); return next; });
+  }
+
+  return <div className="admin-content min-h-screen">
+    {mobileOpen ? <button aria-label="Close dashboard navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-black/60 lg:hidden" /> : null}
+    <aside className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-white/5 bg-brand-navy/98 shadow-2xl backdrop-blur transition-[transform,width] duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${collapsed ? "lg:w-20" : "lg:w-72"}`}>
+      <div className={`flex h-20 shrink-0 items-center border-b border-white/5 px-4 ${collapsed ? "justify-center" : "justify-between"}`}>
+        <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`}><BrandMark brand={brand} collapsed={collapsed} /></Link>
+        <button onClick={toggleCollapsed} aria-label={collapsed ? "Expand dashboard sidebar" : "Collapse dashboard sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="hidden rounded-lg border border-white/10 p-2 text-brand-fog hover:bg-white/10 hover:text-white lg:inline-flex">{collapsed ? "→" : "←"}</button>
+        <button onClick={() => setMobileOpen(false)} aria-label="Close dashboard navigation" className="rounded-lg border border-white/10 p-2 text-brand-fog hover:bg-white/10 hover:text-white lg:hidden">×</button>
       </div>
+      {brand?.attribution && !collapsed ? <p className="shrink-0 px-5 pt-3 text-[10px] font-semibold text-brand-fog/60">{brand.attribution}</p> : null}
+      <DashNav groups={groups} collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
+      <div className={`shrink-0 border-t border-white/5 p-3 ${collapsed ? "flex justify-center" : ""}`}><div className={collapsed ? "sr-only" : "mb-2 truncate text-[10px] text-brand-fog/60"}>{user.email}</div><SignOutButton /></div>
+    </aside>
+
+    <div className={`min-w-0 flex-1 bg-[#0f1a2e] transition-[margin] duration-200 ${collapsed ? "lg:ml-20" : "lg:ml-72"}`}>
+      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-white/5 bg-[#0f1a2e]/95 px-4 py-3 backdrop-blur lg:hidden">
+        <button onClick={() => setMobileOpen(true)} aria-label="Open dashboard navigation" className="rounded-lg border border-white/10 p-2 text-white hover:bg-white/10">☰</button>
+        <div className="min-w-0 text-center"><p className="truncate text-xs font-bold uppercase tracking-[0.16em] text-brand-fog/60">{title}</p><p className="truncate text-[10px] text-brand-fog/50">{user.email}</p></div>
+        <SignOutButton />
+      </header>
+      <main className="mx-auto min-h-screen w-full max-w-7xl bg-[#0f1a2e] px-4 py-6 sm:px-6 lg:py-8">
+        {showResellerBackLink ? <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">← Back to reseller dashboard</Link> : null}
+        <div className="mb-6"><h1 className="admin-head">{title}</h1>{subtitle ? <p className="admin-sub mt-1">{subtitle}</p> : null}</div>
+        {children}
+      </main>
     </div>
-  );
+  </div>;
 }

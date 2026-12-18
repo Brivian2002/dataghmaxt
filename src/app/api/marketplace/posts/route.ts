@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   }
   const kind = new URL(req.url).searchParams.get("kind") === "blog" ? "blog" : "marketplace";
   const posts = await fetchScopedPosts(scope, kind);
-  return NextResponse.json({ posts: posts.map((post) => ({ id: post.id, title: post.title, content: post.content, published: post.published })) });
+  return NextResponse.json({ posts: posts.map((post) => ({ id: post.id, title: post.title, content: post.content, published: post.published, labels: post.labels ?? [] })) });
 }
 
 export async function POST(req: NextRequest) {
@@ -38,6 +38,6 @@ export async function POST(req: NextRequest) {
     catch { return NextResponse.json({ error: "Enter a valid HTTPS image URL." }, { status: 422 }); }
   }
   const post = await publishBloggerPost({ scope, kind, title, author: body.author, imageUrl: body.imageUrl, price: body.price, whatsapp: body.whatsapp, description });
-  if (!post) return NextResponse.json({ error: "Publishing is not available right now." }, { status: 503 });
-  return NextResponse.json({ ok: true, id: post.id, url: post.url });
+  if (!post) return NextResponse.json({ error: "Could not save this post. Check the product details and try again." }, { status: 503 });
+  return NextResponse.json({ ok: true, id: post.id, url: post.url, bloggerSynced: post.bloggerSynced });
 }

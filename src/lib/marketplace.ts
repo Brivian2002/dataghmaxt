@@ -74,9 +74,11 @@ export async function marketplaceEnabled() {
 }
 
 export async function fetchScopedPosts(scope: MarketplaceScope, kind: "marketplace" | "blog"): Promise<BloggerPost[]> {
-  if (kind === "marketplace" && !(await marketplaceEnabled())) return [];
   const local = await db.storePost.findMany({ where: { scope, kind, active: true }, orderBy: { publishedAt: "desc" }, take: 50 });
   const localPosts: BloggerPost[] = local.map((post) => ({ id: post.id, title: post.title, content: `${post.imageUrl ? `Image: ${post.imageUrl}\n` : ""}${post.author ? `Author: ${post.author}\n` : ""}${kind === "marketplace" ? `Price: ${post.price ?? "Ask seller"}\nWhatsApp: ${post.whatsapp ?? ""}\n\n` : ""}${post.content}`, published: post.publishedAt.toISOString(), labels: [kind, storeLabel(scope)] }));
+  // Native platform posts publish directly to their storefront. The visibility
+  // switch only gates optional legacy Blogger imports, never saved local posts.
+  if (kind === "marketplace" && !(await marketplaceEnabled())) return localPosts;
   const bloggerId = encodeURIComponent(blogId());
   const [canonical, legacy] = bloggerId ? await Promise.all([
     bloggerFetch<{ items?: BloggerPost[] }>(`/blogs/${bloggerId}/posts?fetchBodies=true&maxResults=50&labels=${encodeURIComponent(kind === "blog" ? "BLOG" : "MARKETPLACE")}`),
@@ -98,7 +100,11 @@ export async function fetchMarketplaceItems(scope: MarketplaceScope = "main"): P
 }
 
 export async function fetchBlogPosts(scope: MarketplaceScope = "main"): Promise<BlogItem[]> {
-  return (await fetchScopedPosts(scope, "blog")).map((post) => ({ id: post.id, title: post.title?.trim() || "Untitled post", excerpt: stripHtml(post.content ?? "").slice(0, 220), content: post.content ?? "", url: post.url || "#", published: post.published || "", labels: post.labels ?? [], imageUrl: extractImage(post.content ?? "") }));
+  return (await fetchScopedPosts(scope, "blog")).map((post) => {
+    const raw = post.content ?? "";
+    const content = raw.replace(/(?:<p>\s*)?(?:Image|Author)\s*[:\-]\s*[^<\n]+(?:<\/p>)?/gi, "").trim();
+    return { id: post.id, title: post.title?.trim() || "Untitled post", excerpt: stripHtml(content).slice(0, 220), content, url: post.url || "#", published: post.published || "", labels: post.labels ?? [], imageUrl: extractImage(raw) };
+  });
 }
 
 export async function fetchOwnedPost(id: string, scope: MarketplaceScope) {
@@ -109,7 +115,6 @@ export async function fetchOwnedPost(id: string, scope: MarketplaceScope) {
 }
 
 export async function publishBloggerPost(input: { scope: MarketplaceScope; kind: "marketplace" | "blog"; title: string; price?: string; whatsapp?: string; description: string; imageUrl?: string; author?: string }) {
-  if (!bloggerConfigured()) return null;
   const normalizedPhone = input.kind === "marketplace" ? normalizeWhatsApp(input.whatsapp ?? "") : "";
   if (input.kind === "marketplace" && !normalizedPhone) return null;
   const imageUrl = safeImageUrl(input.imageUrl);
@@ -117,32 +122,32 @@ export async function publishBloggerPost(input: { scope: MarketplaceScope; kind:
   const saved = await db.storePost.create({ data: {
     scope: input.scope, kind: input.kind, title: input.title.trim(), content: input.description.trim(), imageUrl: imageUrl || null,
     author: input.author?.trim() || null, price: input.kind === "marketplace" ? input.price?.trim() || null : null,
-    whatsapp: input.kind === "marketplace" ? normalizedPhone : null, active: false,
+    whatsapp: input.kind === "marketplace" ? normalizedPhone : null, active: true,
   } });
-  const external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify({ kind: "blogger#post", title: saved.title, content: contentFor({ ...saved, kind: input.kind, description: saved.content }), labels: labelsFor(saved.kind as "marketplace" | "blog", saved.scope, saved.id), isDraft: false }) });
-  if (!external?.id) {
-    await db.storePost.delete({ where: { id: saved.id } }).catch(() => undefined);
-    return null;
+  let bloggerSynced = false;
+  if (bloggerConfigured()) {
+    const external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify({ kind: "blogger#post", title: saved.title, content: contentFor({ ...saved, kind: input.kind, description: saved.content }), labels: labelsFor(saved.kind as "marketplace" | "blog", saved.scope, saved.id), isDraft: false }) });
+    if (external?.id) {
+      await db.storePost.update({ where: { id: saved.id }, data: { bloggerPostId: external.id } });
+      bloggerSynced = true;
+    }
   }
-  const published = await db.storePost.update({ where: { id: saved.id }, data: { bloggerPostId: external.id, active: true } });
-  return { id: published.id, title: published.title, content: published.content, url: `/${input.scope === "main" ? "" : `${encodeURIComponent(input.scope)}/`}${input.kind === "marketplace" ? "marketplace" : "blog"}#post-${published.id}`, published: published.publishedAt.toISOString(), labels: labelsFor(input.kind, input.scope, published.id) };
+  return { id: saved.id, title: saved.title, content: saved.content, url: `/${input.scope === "main" ? "" : `${encodeURIComponent(input.scope)}/`}${input.kind === "marketplace" ? "marketplace" : "blog"}#post-${saved.id}`, published: saved.publishedAt.toISOString(), labels: labelsFor(input.kind, input.scope, saved.id), bloggerSynced };
 }
 
 export async function updateOwnedPost(id: string, scope: MarketplaceScope, input: { title: string; content: string }) {
   const local = await db.storePost.findFirst({ where: { id, scope, active: true } });
   if (local) {
-    if (!bloggerConfigured()) return null;
-    const labels = labelsFor(local.kind as "marketplace" | "blog", scope, local.id);
-    const payload = { kind: "blogger#post", title: input.title.trim(), content: contentFor({ ...local, kind: local.kind as "marketplace" | "blog", title: input.title, description: input.content }), labels, isDraft: false };
-    let external: BloggerPost | null;
-    if (local.bloggerPostId) {
-      external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(local.bloggerPostId)}`, { method: "PUT", body: JSON.stringify(payload) });
-    } else {
-      external = await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify(payload) });
+    const updated = await db.storePost.update({ where: { id }, data: { title: input.title.trim(), content: input.content.trim() } });
+    if (bloggerConfigured()) {
+      const labels = labelsFor(local.kind as "marketplace" | "blog", scope, local.id);
+      const payload = { kind: "blogger#post", title: updated.title, content: contentFor({ ...local, kind: local.kind as "marketplace" | "blog", title: updated.title, description: updated.content }), labels, isDraft: false };
+      const external = local.bloggerPostId
+        ? await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/${encodeURIComponent(local.bloggerPostId)}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await bloggerFetch<BloggerPost>(`/blogs/${encodeURIComponent(blogId())}/posts/`, { method: "POST", body: JSON.stringify(payload) });
+      if (external?.id && !local.bloggerPostId) await db.storePost.update({ where: { id }, data: { bloggerPostId: external.id } });
     }
-    if (!external) return null;
-    const data = { title: input.title.trim(), content: input.content.trim(), ...(external?.id ? { bloggerPostId: external.id } : {}) };
-    return db.storePost.update({ where: { id }, data });
+    return updated;
   }
   const legacy = await fetchOwnedPost(id, scope);
   if (!legacy || !bloggerConfigured()) return null;

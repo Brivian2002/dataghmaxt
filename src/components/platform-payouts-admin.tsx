@@ -165,6 +165,24 @@ export function PlatformPayoutsAdmin() {
     }
   }
 
+  async function removePayout(payout: Payout) {
+    if (!["pending", "failed", "rejected"].includes(payout.status)) {
+      setMessage({ ok: false, text: "Paid or in-progress transfers cannot be deleted." });
+      return;
+    }
+    if (!window.confirm(`Delete this ${formatGHC(payout.amountMinor)} payout record for ${payout.recipientPhone}? It will be removed from this history view and retained in the audit log.`)) return;
+    setBusy(true); setMessage(null);
+    try {
+      const response = await fetch(`/api/admin/platform-payouts?id=${encodeURIComponent(payout.id)}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not delete payout record.");
+      setMessage({ ok: true, text: "Payout record deleted and audit snapshot retained." });
+      await load();
+    } catch (error) {
+      setMessage({ ok: false, text: error instanceof Error ? error.message : "Could not delete payout record." });
+    } finally { setBusy(false); }
+  }
+
   return (
     <div className="space-y-4">
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Payout overview">
@@ -244,47 +262,31 @@ export function PlatformPayoutsAdmin() {
           {message ? <p role="status" className={`mt-3 text-sm font-semibold ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</p> : null}
         </section>
 
-        <section className="admin-card overflow-x-auto p-0">
+        <section className="admin-card overflow-hidden p-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-            <div><h2 className="font-extrabold text-white">Payout history</h2><p className="text-[11px] text-slate-400">Showing {visiblePayouts.length} of the latest {rows.length} records</p></div>
+            <div><h2 className="font-extrabold text-white">Payout history</h2><p className="text-[11px] text-slate-400">{visiblePayouts.length} latest record{visiblePayouts.length === 1 ? "" : "s"}</p></div>
             <div className="flex items-center gap-2"><button type="button" disabled={busy} onClick={() => void load()} className="btn-outline-dark btn-sm">Refresh</button><select aria-label="Filter payout history" className="input-dark !w-auto !py-2" value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)}><option value="all">All records</option><option value="pending">Open / processing</option><option value="paid">Successful</option><option value="failed">Failed</option><option value="rejected">Cancelled / rejected</option><option value="manual">Manual</option><option value="datamart">DataMart API</option></select></div>
           </div>
-          <table className="w-full min-w-[920px] text-left">
-            <thead className="border-b border-white/10 bg-white/5">
-              <tr><th className="th">Date / beneficiary</th><th className="th">Reference</th><th className="th">Amount</th><th className="th">Recipient</th><th className="th">Method / status</th><th className="th">Action</th></tr>
-            </thead>
-            <tbody className="divide-y divide-white/10">
-              {visiblePayouts.map((row) => {
-                const canResolve = row.status === "pending" || row.status === "review";
-                return (
-                  <tr key={row.id} className="align-top hover:bg-white/5">
-                    <td className="td text-xs">
-                      <p>{new Date(row.createdAt).toLocaleString("en-GB")}</p>
-                      <p className="mt-1 font-semibold text-white">{row.kind === "reseller" ? row.reseller?.storeName ?? `@${row.reseller?.username ?? "reseller"}` : "Platform / company"}</p>
-                    </td>
-                    <td className="td max-w-36 break-all text-xs">{row.payoutReference || <span className="text-slate-500">—</span>}</td>
-                    <td className="td whitespace-nowrap font-bold text-brand-goldHover">{formatGHC(row.amountMinor)}</td>
-                    <td className="td text-xs">{row.momoNetwork} · {row.recipientPhone}{row.recipientName ? <span className="block text-slate-400">{row.recipientName}</span> : null}</td>
-                    <td className="td text-xs">
-                      <span className="block capitalize">{row.method === "datamart" ? "DataMart API" : "Manual"}</span>
-                      <span className={`chip mt-1 ${STATUS_STYLE[row.status] ?? "bg-white/10 text-slate-300"}`}>{STATUS_LABEL[row.status] ?? row.status}</span>
-                      {row.payoutReference ? <span className="mt-1 block break-all text-slate-400">Ref: {row.payoutReference}</span> : null}
-                      {row.adminNote ? <span className="mt-1 block max-w-48 text-slate-400">{row.status === "failed" || row.status === "review" ? "Reason: " : "Note: "}{row.adminNote}</span> : null}
-                    </td>
-                    <td className="td">
-                      <div className="flex flex-col items-start gap-2">
-                        {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "mark_paid")} className="btn-gold btn-sm">{row.method === "datamart" && row.status === "review" ? "Reconcile + confirm paid" : "Confirm paid"}</button> : null}
-                        {["processing", "review"].includes(row.status) && row.method === "datamart" && row.payoutReference ? <button disabled={busy} onClick={() => void act(row.id, "refresh")} className="btn-outline-dark btn-sm">Refresh status</button> : null}
-                        {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "reject")} className="btn-ghost-dark btn-sm">{row.method === "datamart" && row.status === "review" ? "Confirm no transfer" : "Reject / close"}</button> : null}
-                        {!canResolve && !(row.method === "datamart" && row.payoutReference && ["processing", "review"].includes(row.status)) ? <span className="text-xs text-slate-500">—</span> : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {visiblePayouts.length === 0 ? <tr><td className="td text-slate-400" colSpan={6}>No payouts match this filter.</td></tr> : null}
-            </tbody>
-          </table>
+          <div className="space-y-2 p-3 sm:p-4">
+            {visiblePayouts.map((row) => {
+              const canResolve = row.status === "pending" || row.status === "review";
+              const canDelete = ["pending", "failed", "rejected"].includes(row.status);
+              return <article key={row.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0"><p className="text-[11px] text-slate-400">{new Date(row.createdAt).toLocaleString("en-GB")}</p><h3 className="mt-0.5 truncate text-sm font-bold text-white">{row.kind === "reseller" ? row.reseller?.storeName ?? `@${row.reseller?.username ?? "reseller"}` : "Platform / company"}</h3><p className="mt-0.5 text-xs text-slate-300">{row.momoNetwork} · {row.recipientPhone}{row.recipientName ? ` · ${row.recipientName}` : ""}</p></div>
+                  <div className="shrink-0 text-right"><p className="text-lg font-extrabold text-brand-goldHover">{formatGHC(row.amountMinor)}</p><span className={`chip mt-1 ${STATUS_STYLE[row.status] ?? "bg-white/10 text-slate-300"}`}>{STATUS_LABEL[row.status] ?? row.status}</span></div>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-2 text-[11px] text-slate-400"><span>{row.method === "datamart" ? "DataMart API" : "Manual"}</span>{row.payoutReference ? <span className="break-all">Ref: {row.payoutReference}</span> : null}{row.adminNote ? <span className="max-w-full">{row.status === "failed" || row.status === "review" ? "Reason: " : "Note: "}{row.adminNote}</span> : null}</div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "mark_paid")} className="btn-gold btn-sm">{row.method === "datamart" && row.status === "review" ? "Reconcile + confirm paid" : "Confirm paid"}</button> : null}
+                  {["processing", "review"].includes(row.status) && row.method === "datamart" && row.payoutReference ? <button disabled={busy} onClick={() => void act(row.id, "refresh")} className="btn-outline-dark btn-sm">Refresh status</button> : null}
+                  {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "reject")} className="btn-ghost-dark btn-sm">{row.method === "datamart" && row.status === "review" ? "Confirm no transfer" : "Reject / close"}</button> : null}
+                  {canDelete ? <button disabled={busy} onClick={() => void removePayout(row)} className="btn-ghost-dark btn-sm text-red-300">Delete</button> : null}
+                </div>
+              </article>;
+            })}
+            {visiblePayouts.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-5 text-center text-xs text-slate-400">No payouts match this filter.</p> : null}
+          </div>
         </section>
       </div>
     </div>

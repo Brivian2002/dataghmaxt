@@ -18,12 +18,12 @@ export function MarketplaceToggle({ initialEnabled }: { initialEnabled: boolean 
   }
   return <div className="admin-card max-w-3xl p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="font-extrabold text-white">Marketplace visibility</p><p className="text-xs text-slate-400">Controls marketplace listings on the main and reseller storefronts</p></div>
+      <div><p className="font-extrabold text-white">Legacy Blogger imports</p><p className="text-xs text-slate-400">Native products publish to their store immediately; this switch controls older Blogger-sourced listings.</p></div>
       <button onClick={toggle} disabled={busy} className={enabled ? "btn-gold btn-sm" : "btn-outline-dark btn-sm"}>{busy ? "Saving…" : enabled ? "ON" : "OFF"}</button>
     </div>
     <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-3 text-xs">
-      <span className="text-slate-400">Publishing service <b className="text-brand-goldLight">Blogger · server-side</b></span>
-      <span className="text-slate-500">OAuth credentials stay on the server. Publishing requires valid Blogger environment settings.</span>
+      <span className="text-slate-400">Optional sync <b className="text-brand-goldLight">Blogger · server-side</b></span>
+      <span className="text-slate-500">Posts are saved to DataGHmart first. Blogger sync is attempted when OAuth settings are configured.</span>
       {message ? <span className="text-brand-goldLight">{message}</span> : null}
     </div>
   </div>;

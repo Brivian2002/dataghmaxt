@@ -267,3 +267,26 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   await writeAudit({ actorId: user.id, action: `admin_payout.${nextStatus}`, entityType: "admin_payout", entityId: current.id, oldValue: { status: current.status }, newValue: { status: nextStatus, payoutReference, note: reviewNote, confirmNoTransfer: body.confirmNoTransfer === true, confirmProviderPaid: body.confirmProviderPaid === true } });
   return ok({ id: current.id, status: nextStatus });
 }, ["super_admin", "admin"]);
+
+/** DELETE: remove only safely closed/manual records; retain an audit snapshot. */
+export const DELETE = withAuth(async (req: NextRequest, { user }) => {
+  const id = new URL(req.url).searchParams.get("id")?.trim();
+  if (!id) return err("A payout id is required", 422, "payout_id_required");
+  const current = await db.adminPayout.findUnique({ where: { id }, include: { reseller: { select: { storeName: true, username: true } } } });
+  if (!current) return err("Admin payout not found", 404, "payout_not_found");
+  if (!["pending", "failed", "rejected"].includes(current.status)) {
+    return err("Only pending manual requests or closed failed/cancelled records can be deleted. Paid and in-progress transfers must remain in history.", 409, "payout_not_deletable");
+  }
+  await db.$transaction(async (tx) => {
+    await tx.adminPayout.delete({ where: { id } });
+    await tx.auditLog.create({ data: {
+      actorId: user.id,
+      action: "admin_payout.deleted",
+      entityType: "admin_payout",
+      entityId: id,
+      oldValue: JSON.stringify(current),
+      newValue: JSON.stringify({ deletedAt: new Date().toISOString() }),
+    } });
+  });
+  return ok({ id, deleted: true });
+}, ["super_admin", "admin"]);

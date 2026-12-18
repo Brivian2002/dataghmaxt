@@ -1,13 +1,13 @@
 /**
- * Reseller storefront pricing: applies each agent's ResellerPrice overrides
- * on top of the live catalogue. A custom price can only RAISE the base price
- * (the margin the agent earns); lower values fall back to the base so a stale
- * row can never sell below platform cost.
+ * Reseller storefront pricing: the admin-assigned agent rate is the reseller's
+ * base cost. A reseller may publish a higher customer-facing price and keeps
+ * the difference as margin; the public retail price remains the main store's
+ * price and is never used as the reseller floor when an agent rate exists.
  */
 import { db } from "@/lib/db";
 import type { StorefrontProduct } from "@/lib/current-store";
 
-/** sku -> sellingPriceMinor for one reseller. */
+/** sku -> reseller storefront price for one reseller. */
 export async function loadResellerPrices(resellerId: string): Promise<Map<string, number>> {
   try {
     const rows = await db.resellerPrice.findMany({ where: { resellerId } });
@@ -17,7 +17,17 @@ export async function loadResellerPrices(resellerId: string): Promise<Map<string
   }
 }
 
-/** Apply the agent's price to one catalogue row (only raises the price). */
+/** sku -> admin agent/base price, falling back to canonical retail price. */
+export async function loadResellerBasePrices(): Promise<Map<string, number>> {
+  try {
+    const rows = await db.product.findMany({ where: { isActive: true }, select: { sku: true, sellingPriceMinor: true, agentPriceMinor: true } });
+    return new Map(rows.map((p) => [p.sku, p.agentPriceMinor != null && p.agentPriceMinor > 0 ? p.agentPriceMinor : p.sellingPriceMinor]));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Apply the reseller's customer price over the admin agent/base price. */
 export function applyResellerPrice<T extends { sku: string; priceMinor: number }>(product: T, prices: Map<string, number>): T & { originalPriceMinor: number | null } {
   const custom = prices.get(product.sku);
   if (custom == null || custom <= product.priceMinor) {
@@ -31,18 +41,24 @@ export function applyResellerPrice<T extends { sku: string; priceMinor: number }
 }
 
 /**
- * The price a checkout must charge for `sku` bought via `resellerCode`:
- * the agent's storefront price when set, otherwise the base price.
- * Returns null when the code is unknown/inactive (caller falls back to base).
+ * Resolve the admin agent/base price used for a reseller order snapshot.
  */
-export async function effectiveResellerPriceMinor(resellerCode: string, sku: string, basePriceMinor: number): Promise<number | null> {
+export async function resellerBasePriceMinor(sku: string, fallbackMinor: number): Promise<number> {
+  const product = await db.product.findUnique({ where: { sku }, select: { sellingPriceMinor: true, agentPriceMinor: true } });
+  return product?.agentPriceMinor != null && product.agentPriceMinor > 0
+    ? Math.round(product.agentPriceMinor)
+    : Math.round(product?.sellingPriceMinor ?? fallbackMinor);
+}
+
+/** The reseller storefront price for checkout, never below the admin agent/base price. */
+export async function effectiveResellerPriceMinor(resellerCode: string, sku: string, fallbackRetailPriceMinor: number): Promise<number | null> {
   const reseller = await db.reseller.findUnique({ where: { code: resellerCode.trim().toUpperCase() } });
   if (!reseller || reseller.status !== "active") return null;
+  const baseMinor = await resellerBasePriceMinor(sku, fallbackRetailPriceMinor);
   const row = await db.resellerPrice.findUnique({
     where: { resellerId_sku: { resellerId: reseller.id, sku } },
   });
-  if (!row) return null;
-  return Math.max(Math.round(row.sellingPriceMinor), basePriceMinor);
+  return row ? Math.max(Math.round(row.sellingPriceMinor), baseMinor) : baseMinor;
 }
 
 /** Resolve an active reseller row from an attribution code (or null). */

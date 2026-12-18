@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { getCurrentStoreProduct } from "@/lib/current-store";
-import { activeResellerByCode, effectiveResellerPriceMinor } from "@/lib/storefront-pricing";
+import { activeResellerByCode, effectiveResellerPriceMinor, resellerBasePriceMinor } from "@/lib/storefront-pricing";
 import { originCheckoutPath } from "@/lib/finance";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { env } from "@/lib/env";
@@ -56,6 +56,7 @@ export const POST = withPublic(async (req: NextRequest) => {
   // Attribution + agent pricing: the agent's storefront price (when set for
   // this SKU) replaces the base store price and must match the quote exactly.
   const reseller = await activeResellerByCode(body.resellerCode);
+  const orderBasePriceMinor = reseller ? await resellerBasePriceMinor(quote.sku, currentProduct.priceMinor) : currentProduct.priceMinor;
   const expectedPriceMinor =
     reseller
       ? (await effectiveResellerPriceMinor(reseller.code, quote.sku, currentProduct.priceMinor)) ?? currentProduct.priceMinor
@@ -121,7 +122,7 @@ export const POST = withPublic(async (req: NextRequest) => {
         sellingPriceMinor: quote.sellingPriceMinor,
         // Price snapshots at sale time: the admin's (main-store) price and the
         // upstream cost. Reseller profit = selling - base; admin margin = base - cost.
-        basePriceMinor: currentProduct.priceMinor,
+        basePriceMinor: orderBasePriceMinor,
         costPriceMinor: currentProduct.costMinor,
         paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING,
         supplierStatus: SUPPLIER_STATUS.SUPPLIER_PROCESSING,

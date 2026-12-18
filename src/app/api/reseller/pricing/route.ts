@@ -6,7 +6,7 @@ import { parseGHS } from "@/lib/money";
 
 /**
  * Reseller profit engine (Part 2): storefront price = base price + profit.
- * GET  -> every active bundle with its base price and this reseller's
+ * GET  -> every active bundle with its admin agent/base price and this reseller's
  *         storefront override + profit.
  * PUT  -> set or reset per-SKU storefront prices. A storefront price below
  *         the base price is rejected - the reseller's margin funds their
@@ -24,15 +24,16 @@ export const GET = withAuth(async (_req, { user }) => {
   return ok({
     commissionBp: reseller.commissionBp,
     rows: baseRows.map((p) => {
-      const storeMinor = bySku.get(p.sku) ?? p.sellingPriceMinor;
+      const baseMinor = p.agentPriceMinor != null && p.agentPriceMinor > 0 ? p.agentPriceMinor : p.sellingPriceMinor;
+      const storeMinor = Math.max(bySku.get(p.sku) ?? baseMinor, baseMinor);
       return {
         sku: p.sku,
         network: p.network,
         capacityGb: p.capacityGb,
         displayName: p.displayName,
-        baseMinor: p.sellingPriceMinor,
+        baseMinor,
         storeMinor,
-        profitMinor: storeMinor - p.sellingPriceMinor,
+        profitMinor: storeMinor - baseMinor,
         isCustom: bySku.has(p.sku),
       };
     }),
@@ -64,8 +65,9 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
     // Accept whole-cedi strings ("15") or decimal ("15.50") or pesewas ints.
     const minor = typeof item.price === "number" ? Math.round(item.price) : parseGHS(String(item.price));
     if (minor === null || minor <= 0) return err(`Invalid price for ${sku}`, 422, "invalid_price");
-    if (minor < product.sellingPriceMinor) {
-      return err(`${sku}: storefront price cannot be below the GHC ${(product.sellingPriceMinor / 100).toFixed(2)} base price`, 422, "below_base");
+    const baseMinor = product.agentPriceMinor != null && product.agentPriceMinor > 0 ? product.agentPriceMinor : product.sellingPriceMinor;
+    if (minor < baseMinor) {
+      return err(`${sku}: storefront price cannot be below the GHC ${(baseMinor / 100).toFixed(2)} agent/base price`, 422, "below_base");
     }
     await db.resellerPrice.upsert({
       where: { resellerId_sku: { resellerId: reseller.id, sku } },

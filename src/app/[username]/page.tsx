@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
-import { loadResellerPrices, applyResellerPrice } from "@/lib/storefront-pricing";
+import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -59,14 +59,15 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const store = await getStorefront(username);
   if (!store) notFound();
 
-  const [products, mashupPackages, resellerPrices, marketplaceItems] = await Promise.all([
+  const [products, mashupPackages, resellerPrices, resellerBasePrices, marketplaceItems] = await Promise.all([
     getStorefrontCatalogue(),
     fetchMashupPackages(),
     loadResellerPrices(store.id),
+    loadResellerBasePrices(),
     fetchMarketplaceItems(),
   ]);
   // The agent's published prices win over the base catalogue price.
-  const pricedProducts = products.map((p) => applyResellerPrice(p, resellerPrices));
+  const pricedProducts = products.map((p) => applyResellerPrice({ ...p, priceMinor: resellerBasePrices.get(p.sku) ?? p.priceMinor }, resellerPrices));
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const supportPhone = (store.storeSupportPhone ?? "").trim();

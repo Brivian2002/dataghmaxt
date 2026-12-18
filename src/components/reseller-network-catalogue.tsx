@@ -51,7 +51,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
         <div className="text-center">
           <p className="section-eyebrow">All networks</p>
           <h2 id="reseller-network-title" className="mt-1 text-2xl font-extrabold text-brand-navy">Choose your network</h2>
-          <div className="underline-bar" />
+          <div className="underline-bar mx-auto" />
           <p className="mt-2 text-sm text-brand-muted">Live Ghana network offers, clearly priced and ready for secure checkout.</p>
         </div>
         <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -79,7 +79,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
         <div className="text-center">
           <p className="section-eyebrow">Data bundles available</p>
           <h2 className="mt-1 text-2xl font-extrabold text-brand-navy">Pick your bundle</h2>
-          <div className="underline-bar" />
+          <div className="underline-bar mx-auto" />
           <p className="mt-2 text-sm text-brand-muted">Select a network, compare sizes and checkout with confidence.</p>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label="Filter bundles by network">

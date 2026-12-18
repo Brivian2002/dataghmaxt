@@ -42,7 +42,10 @@ const GROUPS = [
   },
   {
     group: "System",
-    items: [{ href: "/admin/audit", label: "Audit Logs", icon: "file" }],
+    items: [
+      { href: "/admin/audit", label: "Audit Logs", icon: "file" },
+      { href: "/admin/docs", label: "Admin Guide", icon: "file" },
+    ],
   },
 ];
 

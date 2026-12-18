@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { StatCard, HealthPill, PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
-import { AdminDeveloperWallet } from "@/components/admin-developer-wallet";
+import { AdminAgentEarnings } from "@/components/admin-agent-earnings";
 
 export default async function AdminOverview() {
   const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders, agentSide, directSide, owedWithdrawals, owedPayouts] = await Promise.all([
@@ -46,17 +46,16 @@ export default async function AdminOverview() {
   }
 
   return (
-    <div className="space-y-8">
-      <section className="dark-panel flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-5">
+      <section className="dark-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="section-eyebrow text-brand-goldLight">Dataghmaxt control panel</p>
-          <h2 className="mt-2 text-xl font-extrabold text-white">Manage stores, resellers, payments, and API-backed fulfilment</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-fog">Use the internal controls to review reseller accounts, reconcile payments, manage catalogue and routing, and process withdrawals. Credentials remain in Vercel’s server-side environment.</p>
+          <h2 className="mt-1 text-lg font-extrabold text-white">Store and finance overview</h2>
         </div>
-        <Link href="/admin/resellers" className="btn-gold shrink-0">View reseller accounts →</Link>
+        <div className="flex flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Admin guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
       </section>
 
-      <AdminDeveloperWallet />
+      <AdminAgentEarnings />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} hint="All identified recipients" />
@@ -77,9 +76,9 @@ export default async function AdminOverview() {
           <h2 className="text-lg font-extrabold text-brand-navy">Supplier health</h2>
           <Link href="/admin/suppliers" className="text-sm font-bold text-brand-goldHover hover:underline">Manage →</Link>
         </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
           {supplierCards.map(({ s, snapshot, assigned, orderCount }) => (
-            <div key={s.id} className="card p-5">
+            <div key={s.id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-extrabold text-brand-navy">{s.displayName}</p>

@@ -10,6 +10,8 @@ import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BuyFlow } from "@/components/buy-flow";
 import { ConnectivityHero } from "@/components/connectivity-hero";
+import { formatGHC } from "@/lib/money";
+import { NetworkDot } from "@/components/ui";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -117,17 +119,16 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <DeliveryTrackerPanel compact />
         </section>
 
-        <section className="mt-6 grid gap-3 sm:grid-cols-2">
-          <Link href={`/${store.username}/marketplace`} className="card group border-l-4 border-l-brand-gold p-4 transition hover:-translate-y-0.5 hover:shadow-card">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-goldHover">Store marketplace</p>
-            <p className="mt-1 font-extrabold text-brand-navy">Browse products from {storeName}</p>
-            <p className="mt-1 text-sm text-brand-muted">View listings and contact sellers directly.</p>
-          </Link>
-          <Link href={`/${store.username}/blog`} className="card group border-l-4 border-l-brand-navy p-4 transition hover:-translate-y-0.5 hover:shadow-card">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-goldHover">Store journal</p>
-            <p className="mt-1 font-extrabold text-brand-navy">Read {storeName} updates</p>
-            <p className="mt-1 text-sm text-brand-muted">Stories, announcements and community replies.</p>
-          </Link>
+        <section className="mt-6" aria-labelledby="store-bundles-title">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-2"><div><p className="section-eyebrow">Data catalogue</p><h2 id="store-bundles-title" className="mt-1 text-xl font-extrabold text-brand-navy">Choose a bundle</h2></div><a href="#buy" className="text-xs font-bold text-brand-goldHover hover:underline">All bundle options ↓</a></div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {pricedProducts.map((product) => <Link key={product.sku} href={`/${store.username}?sku=${encodeURIComponent(product.sku)}#buy`} className="card group p-3 transition hover:-translate-y-0.5 hover:border-brand-gold hover:shadow-card sm:p-4">
+              <div className="flex items-center justify-between gap-2"><NetworkDot network={product.network} /><span className="text-[10px] font-bold text-brand-muted">NO EXPIRY</span></div>
+              <p className="mt-3 text-lg font-extrabold text-brand-navy sm:text-xl">{product.capacityGb}GB</p>
+              <p className="mt-0.5 text-xs font-semibold text-brand-muted">{product.network}</p>
+              <div className="mt-3 flex items-center justify-between gap-2"><span className="text-sm font-extrabold text-brand-goldHover">{formatGHC(product.priceMinor)}</span><span className="rounded-lg bg-brand-gold px-2 py-1 text-[10px] font-extrabold text-brand-navy">Buy</span></div>
+            </Link>)}
+          </div>
         </section>
 
         {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}

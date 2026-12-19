@@ -20,7 +20,7 @@ export const POST = withAuth<{ params: Promise<{ id: string }> }>(async (_req, {
     if (order.paymentStatus === "payment_verified" && order.supplierStatus === "dispatch_pending") {
       const fulfilment = await fulfilPaidOrder(order.id);
       await writeAudit({ actorId: user.id, action: "order.dispatch_retry", entityType: "internal_order", entityId: id, newValue: fulfilment });
-      return ok({ processed: 1, note: `Dispatch retry: ${fulfilment.outcome}`, fulfilment });
+      return ok({ processed: 1, note: `Dispatch retry: ${fulfilment.outcome}${"reason" in fulfilment ? ` — ${fulfilment.reason}` : ""}`, fulfilment });
     }
     // Nothing unresolved on the supplier side: offer the refund path if applicable.
     return ok({ processed: 0, note: "No unresolved supplier attempts for this order" });

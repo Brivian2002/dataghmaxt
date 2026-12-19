@@ -229,6 +229,12 @@ export async function selectOrderSupplier(
       await healthCheckSupplier(s.id);
     }
   }
+  // Wallet snapshots normally come from the scheduled worker, but a paid
+  // order must not be blocked simply because that daily snapshot is missing or
+  // stale. Refresh the balance immediately before evaluating dispatch.
+  for (const s of suppliers) {
+    await snapshotWallet(s.id).catch(() => undefined);
+  }
   const fresh = await db.supplier.findMany({ where: { enabled: true } });
 
   const evaluations: CandidateEvaluation[] = [];
@@ -240,7 +246,13 @@ export async function selectOrderSupplier(
   const eligible = evaluations.filter((e) => e.eligible);
   if (eligible.length === 0) {
     await db.routingDecision.create({
-      data: { orderId: order.id, phase: options.phase ?? "per_order", candidates: JSON.stringify(evaluations), chosenSupplierId: null, reason: "No eligible supplier" },
+      data: {
+        orderId: order.id,
+        phase: options.phase ?? "per_order",
+        candidates: JSON.stringify(evaluations),
+        chosenSupplierId: null,
+        reason: `No eligible supplier: ${evaluations.map((e) => `${e.displayName}: ${e.reasons.join(", ") || "not eligible"}`).join("; ")}`,
+      },
     });
     return { none: true, evaluations };
   }
@@ -313,7 +325,10 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
         // Nothing was submitted to any store - release the claim so the ops
         // cron can retry this order once health/catalogue recovers.
         await db.fulfilmentClaim.delete({ where: { id: claim.id } }).catch(() => undefined);
-        return { outcome: "failed_no_eligible", reason: "No eligible supplier" };
+        return {
+          outcome: "failed_no_eligible",
+          reason: `No eligible supplier: ${selection.evaluations.map((e) => `${e.displayName}: ${e.reasons.join(", ") || "not eligible"}`).join("; ")}`,
+        };
       }
 
       const { supplier, costMinor } = selection;

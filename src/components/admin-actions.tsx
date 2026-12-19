@@ -16,7 +16,16 @@ function useAction() {
       const data = await res.json();
       if (!res.ok) setNote(data.error ?? "Action failed");
       else {
-        setNote(typeof data.detail === "string" ? data.detail : "Done");
+        const fulfilment = data.fulfilment as { outcome?: string } | undefined;
+        setNote(
+          typeof data.detail === "string"
+            ? data.detail
+            : typeof data.note === "string"
+              ? data.note
+              : fulfilment?.outcome
+                ? `Fulfilment: ${fulfilment.outcome}`
+                : "Done"
+        );
         onDone?.(data);
         router.refresh();
       }

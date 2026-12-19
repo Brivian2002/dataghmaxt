@@ -11,12 +11,9 @@
  * Local sandbox development (SQLite workflow, file: DATABASE_URL) skips this
  * step; run `npm run db:push:sqlite` there instead.
  *
- * `--accept-data-loss` is intentional: this platform is pre-launch and stores
- * no authoritative payment data (payments are handed off to the existing
- * shop's Paystack checkout). Catalogue and wallet rows are re-synced from the
- * live DataMart APIs on every build, so a dropped legacy table costs nothing;
- * without the flag, non-interactive CI builds fail on any schema drift and
- * the site keeps serving stale tables (P2022 errors) indefinitely.
+ * Schema sync is deliberately non-destructive: never accept a schema diff that
+ * Prisma identifies as requiring data loss. If schema sync fails, fail this
+ * deployment rather than serving code that expects columns absent in the DB.
  */
 import { execSync } from "node:child_process";
 import { resolveDdlUrl } from "./db-url.mjs";
@@ -54,7 +51,7 @@ const PUSH_TIMEOUT_MS = Number(process.env.SCHEMA_PUSH_TIMEOUT_MS ?? 90_000);
 function push(attempt) {
   console.log(`[deploy-sync] Syncing database schema (prisma db push, attempt ${attempt})...`);
   try {
-    execSync("npx prisma db push --skip-generate --accept-data-loss", {
+    execSync("npx prisma db push --skip-generate", {
       stdio: "inherit",
       env: process.env,
       timeout: PUSH_TIMEOUT_MS,
@@ -84,15 +81,8 @@ for (const attempt of [1, 2]) {
 }
 
 if (!succeeded) {
-  // Never leave a deployment hanging or failing on schema sync alone: the
-  // schema was already pushed successfully by earlier builds, so the live
-  // database is assumed current. Fail LOUDLY in the log, keep the deploy
-  // green, and surface the real fix (session-pooler/direct DDL connection).
+  // Fail closed: a green deployment with a stale schema can break live routes.
   console.error("[deploy-sync] ERROR: database schema could not be synced after retries.");
-  console.error(
-    "[deploy-sync] Continuing the build with the EXISTING database schema. " +
-      "If prisma/schema.prisma changed, fix the DDL connection " +
-      "(use the Supabase SESSION pooler :5432 or a direct connection for schema pushes) and redeploy."
-  );
-  process.exit(0);
+  console.error("[deploy-sync] Aborting deployment to protect data and prevent application/schema mismatch.");
+  process.exit(1);
 }

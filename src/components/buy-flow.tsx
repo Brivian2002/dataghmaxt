@@ -25,6 +25,10 @@ export function BuyFlow({
   mashupPackages = [],
   lockedResellerCode,
   lockedStoreName,
+  initialSku,
+  initialMashupDataMb,
+  compact = false,
+  onClose,
 }: {
   products: ProductLite[];
   /** Live MTN MashUp offers from the DataMart feed (synced fallback included). */
@@ -32,12 +36,16 @@ export function BuyFlow({
   /** Storefront attribution: set on /<username> storefronts, hidden from the customer. */
   lockedResellerCode?: string;
   lockedStoreName?: string;
+  initialSku?: string;
+  initialMashupDataMb?: number;
+  compact?: boolean;
+  onClose?: () => void;
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const preSku = params.get("sku") ?? "";
+  const preSku = initialSku || params.get("sku") || "";
   const preNetwork = params.get("network") ?? "";
-  const preMashupMb = Number(params.get("mashup") ?? "");
+  const preMashupMb = initialMashupDataMb ?? Number(params.get("mashup") ?? "");
   const viaUrl = params.get("via") ?? "";
 
   const preMashup = Number.isFinite(preMashupMb) && preMashupMb > 0 ? mashupPackages.find((p) => p.dataMb === preMashupMb) ?? null : null;
@@ -170,10 +178,10 @@ export function BuyFlow({
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+    <div className={compact ? "w-full" : "grid gap-8 lg:grid-cols-[1fr_320px]"}>
       <div>
         {/* Stepper */}
-        <ol className="mb-8 flex items-center gap-2">
+        {!compact ? <ol className="mb-8 flex items-center gap-2">
           {STEP_LABELS.map((label, i) => {
             const n = i + 1;
             const state = n < step ? "done" : n === step ? "active" : "todo";
@@ -195,7 +203,7 @@ export function BuyFlow({
               </li>
             );
           })}
-        </ol>
+        </ol> : null}
 
         {error ? (
           <div className="mb-6 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>
@@ -264,7 +272,7 @@ export function BuyFlow({
         ) : null}
 
         {step === 3 ? (
-          <div className="card max-w-lg p-6">
+          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
             {mashup ? (
               <div className="mb-5 rounded-2xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
                 <div className="flex items-center justify-between gap-3">
@@ -277,7 +285,8 @@ export function BuyFlow({
                 <p className="mt-1.5 text-xs text-brand-muted">MTN numbers only - MashUp combos do not work on Telecel or AirtelTigo lines.</p>
               </div>
             ) : null}
-            <p className="section-eyebrow">Almost done - just two details</p>
+            <p className="section-eyebrow">{compact ? "Complete this order" : "Almost done - just two details"}</p>
+            {compact && selected ? <p className="mt-1 text-sm font-bold text-brand-navy">{NETWORK_NAMES[selected.network]} {selected.capacityGb}GB bundle · {formatGHC(selected.priceMinor)}</p> : null}
             <div className="mt-4">
               <p className="label">Phone number to receive the data</p>
               <input
@@ -325,7 +334,7 @@ export function BuyFlow({
             ) : null}
 
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(2)} className="btn-outline">Back</button>
+              <button onClick={() => compact ? onClose?.() : setStep(2)} className="btn-outline">{compact ? "Choose another" : "Back"}</button>
               <button
                 onClick={validateAndQuote}
                 disabled={busy || phone.length < 9 || name.trim().length < 2}
@@ -338,7 +347,7 @@ export function BuyFlow({
         ) : null}
 
         {step === 4 && mashup ? (
-          <div className="card max-w-lg p-6">
+          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
             <p className="section-eyebrow">Order summary</p>
             <div className="mt-4 space-y-3">
               <Row label="Package" value={mashup.title} />
@@ -364,7 +373,7 @@ export function BuyFlow({
         ) : null}
 
         {step === 4 && selected && quote ? (
-          <div className="card max-w-lg p-6">
+          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
             <p className="section-eyebrow">Order summary</p>
             <div className="mt-4 space-y-3">
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
@@ -390,7 +399,7 @@ export function BuyFlow({
       </div>
 
       {/* Summary rail */}
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+      {!compact ? <aside className="lg:sticky lg:top-24 lg:self-start">
         <div className="card p-5">
           <p className="text-sm font-extrabold text-brand-navy">Your selection</p>
           <div className="mt-3 space-y-2 text-sm">
@@ -404,7 +413,7 @@ export function BuyFlow({
             <SummaryNote text="Delivery usually 10 min – 24 h" />
           </div>
         </div>
-      </aside>
+      </aside> : null}
     </div>
   );
 }

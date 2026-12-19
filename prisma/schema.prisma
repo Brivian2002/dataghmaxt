@@ -34,6 +34,7 @@ model Customer {
   userId          String?  @unique
   user            User?    @relation(fields: [userId], references: [id])
   normalizedPhone String   @unique // E.164-ish: +233XXXXXXXXX
+  name            String?  // optional name captured at checkout; never backfilled from guesses
   email           String?
   resellerId      String? // owning reseller, if acquired via referral
   status          String   @default("active")
@@ -364,6 +365,7 @@ model PaymentIntent {
   status            String    @default("created")
   checkoutUrl       String?
   verifiedAt        DateTime?
+  gatewayFeeMinor   Int?      // exact fee from Paystack verification when returned
   createdAt         DateTime  @default(now())
   events            PaymentEvent[]
   refunds           Refund[]

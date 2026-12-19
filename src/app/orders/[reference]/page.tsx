@@ -69,8 +69,8 @@ export default async function OrderPage({ params }: { params: Promise<{ referenc
               <Row label="Original cost price" value={order.costPriceMinor != null ? formatGHS(order.costPriceMinor) : "not recorded (legacy order)"} />
               <Row label="Admin price (base)" value={order.basePriceMinor != null ? formatGHS(order.basePriceMinor) : "not recorded (legacy order)"} />
               <Row label="Reseller profit" value={orderReseller ? (money.resellerProfitMinor > 0 || money.verified ? formatGHS(money.resellerProfitMinor) : "not yet credited") : "— (direct sale)"} />
-              {money.gatewayFeeMinor > 0 ? <Row label="Gateway fee" value={formatGHS(money.gatewayFeeMinor)} /> : null}
-              <Row label="Admin profit" value={money.verified ? formatGHS(money.adminProfitMinor) : "pending verification"} strong />
+              <Row label="Gateway fee" value={money.gatewayFeeKnown ? formatGHS(money.gatewayFeeMinor) : "not recorded"} />
+              <Row label="Admin profit" value={money.adminProfitMinor != null ? formatGHS(money.adminProfitMinor) : money.verified ? "unknown (fee/cost missing)" : "pending verification"} strong />
             </>
           ) : (
             <Row label="Your profit" value={money.verified ? formatGHS(money.resellerProfitMinor) : "credits when payment verifies"} strong />

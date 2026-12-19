@@ -7,7 +7,7 @@ static-only hosting. Recommended free tiers:
 | Host | Free tier | Notes |
 |------|-----------|-------|
 | **Netlify** | ✅ | `netlify.toml` included — import from Git works out of the box |
-| **Vercel** | ✅ | `vercel.json` included (auto-runs the 5-minute reconcile cron) |
+| **Vercel** | ✅ | `vercel.json` included. On the connected Hobby plan, scheduled cron runs at most once per day. |
 | **Render / Railway** | ✅ / trial | Build `npm run build`, Start `npm run start` |
 
 ## Step 0 — Free PostgreSQL database
@@ -66,6 +66,9 @@ Use a GitHub Personal Access Token as the password when prompted
 4. **Deploy site.** Each build runs the full deployment pipeline automatically:
    `prisma db push` (schema sync, `prisma/deploy-sync.mjs`) → bootstrap (store
    registry + routing + Super Admin) → live catalogue sync → `next build`.
+   Schema sync does not use `--accept-data-loss`; if Prisma detects a change
+   requiring data loss, or cannot synchronize the schema, the deployment stops
+   instead of risking existing users, reseller records, or transaction history.
 5. Manual alternative for hosts without build-time env injection, from your machine
    with the same `DATABASE_URL` in `.env`:
 
@@ -87,8 +90,8 @@ Use a GitHub Personal Access Token as the password when prompted
 - **DataMart store dashboard(s)** → register, per store:
   - `https://<your-domain>/api/webhooks/datamart/simple`
   - `https://<your-domain>/api/webhooks/datamart/full`
-- **Reconcile job**: Vercel runs it via `vercel.json`. On Netlify, create a free job at
-  cron-job.org → GET every 5 minutes → `https://<your-domain>/api/cron/reconcile`
+- **Reconcile job**: Vercel runs it via `vercel.json` (the connected Hobby plan allows one run per day, not every five minutes). Signed payment webhooks and checkout-return verification handle immediate Paystack events. On Netlify, create a job at
+  cron-job.org → GET at your desired interval → `https://<your-domain>/api/cron/reconcile`
   with header `x-cron-secret: <your CRON_SECRET>`.
 
 ## Step 4 — Controlled launch (per spec phases)

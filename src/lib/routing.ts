@@ -433,11 +433,11 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
 
 export async function markOrderCompleted(orderId: string, supplierId: string, costMinor: number, supplierReference: string): Promise<void> {
   const order = await db.internalOrder.findUnique({ where: { id: orderId }, include: { customer: true } });
-  if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED) return;
+  if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED || ![PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING].includes(order.paymentStatus as never)) return;
 
   // Atomic guard: simultaneous webhooks/polls must not duplicate ledger or profit entries.
   const claimed = await db.internalOrder.updateMany({
-    where: { id: orderId, supplierStatus: { not: SUPPLIER_STATUS.COMPLETED } },
+    where: { id: orderId, paymentStatus: { in: [PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING] }, supplierStatus: { not: SUPPLIER_STATUS.COMPLETED } },
     data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId },
   });
   if (claimed.count === 0) return;
@@ -450,26 +450,25 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
     data: { resolutionStatus: SUPPLIER_STATUS.COMPLETED },
   });
 
-  await db.platformLedgerEntry.create({
-    data: { orderId, entryType: "supplier_cost", amountMinor: -costMinor, currency: "GHS", reference: supplierReference },
-  });
-  await db.platformLedgerEntry.create({
-    data: { orderId, entryType: "gateway_fee", amountMinor: -Math.round(order.sellingPriceMinor * 0.0195), currency: "GHS", reference: "paystack-local-estimate" },
-  });
+  // Prefer a supplier-reported cost. If the provider omitted it, use only the
+  // immutable checkout snapshot; never record an unknown cost as zero.
+  const recordedCost = Number.isSafeInteger(costMinor) && costMinor > 0 ? costMinor : order.costPriceMinor;
+  if (recordedCost != null && Number.isSafeInteger(recordedCost) && recordedCost > 0) {
+    await db.platformLedgerEntry.create({
+      data: { orderId, entryType: "supplier_cost", amountMinor: -recordedCost, currency: "GHS", reference: costMinor > 0 ? supplierReference : `checkout-snapshot:${order.publicReference}` },
+    });
+  }
 
   // Profit sharing: reseller commission + parent override (company tree).
   if (order.resellerId) {
-    // Prefer the base price snapshotted at checkout; fall back to today's
-    // catalogue price only for orders created before snapshots existed.
-    const product = order.basePriceMinor != null
-      ? null
-      : await db.product.findUnique({ where: { sku: order.sku }, select: { sellingPriceMinor: true } });
     const { creditResellerForSale } = await import("@/lib/profit");
     await creditResellerForSale({
       resellerId: order.resellerId,
       reference: supplierReference || order.publicReference,
       sellingPriceMinor: order.sellingPriceMinor,
-      basePriceMinor: order.basePriceMinor ?? product?.sellingPriceMinor ?? null,
+      // Legacy orders without a base snapshot use the documented commission
+      // fallback; current catalogue prices must not rewrite historical profit.
+      basePriceMinor: order.basePriceMinor,
       orderId,
     });
   }
@@ -528,16 +527,33 @@ export async function refreshPaidOrderStatus(publicReference: string): Promise<{
 export async function markOrderRefunded(orderId: string, providerReference?: string): Promise<void> {
   const order = await db.internalOrder.findUnique({ where: { id: orderId } });
   if (!order || order.paymentStatus === PAYMENT_STATUS.REFUNDED) return;
-  await db.internalOrder.update({
-    where: { id: orderId },
-    data: { paymentStatus: PAYMENT_STATUS.REFUNDED, supplierStatus: SUPPLIER_STATUS.CANCELLED },
-  });
-  await db.fulfilmentClaim.updateMany({
-    where: { internalOrderId: orderId, status: "active" },
-    data: { status: "resolved", resolvedAt: new Date() },
-  });
-  await db.platformLedgerEntry.create({
-    data: { orderId, entryType: "refund", amountMinor: -order.sellingPriceMinor, currency: "GHS", reference: providerReference ?? "manual" },
+  await db.$transaction(async (tx) => {
+    const updated = await tx.internalOrder.updateMany({
+      where: { id: orderId, paymentStatus: { not: PAYMENT_STATUS.REFUNDED } },
+      data: { paymentStatus: PAYMENT_STATUS.REFUNDED, supplierStatus: SUPPLIER_STATUS.CANCELLED },
+    });
+    if (updated.count === 0) return;
+    await tx.fulfilmentClaim.updateMany({ where: { internalOrderId: orderId, status: "active" }, data: { status: "resolved", resolvedAt: new Date() } });
+    await tx.platformLedgerEntry.create({
+      data: { orderId, entryType: "refund", amountMinor: -order.sellingPriceMinor, currency: "GHS", reference: providerReference ?? "manual" },
+    });
+
+    // Reverse each reseller/parent commission once. This keeps available and
+    // lifetime earnings aligned with the refunded order while retaining history.
+    const earnedRows = await tx.resellerEarningsLedger.findMany({ where: { orderId, creditMinor: { gt: 0 } } });
+    for (const earned of earnedRows) {
+      const amount = earned.creditMinor - earned.debitMinor;
+      if (amount <= 0) continue;
+      const reference = `refund-reversal:${order.publicReference}:${earned.id}`;
+      const exists = await tx.resellerEarningsLedger.findFirst({ where: { resellerId: earned.resellerId, reference } });
+      if (!exists) await tx.resellerEarningsLedger.create({
+        data: { resellerId: earned.resellerId, orderId, creditMinor: 0, debitMinor: amount, status: "withdrawn", reference },
+      });
+      const platformReversal = await tx.platformLedgerEntry.findFirst({ where: { orderId, entryType: "commission", reference: `refund-reversal:${earned.id}` } });
+      if (!platformReversal) await tx.platformLedgerEntry.create({
+        data: { orderId, entryType: "commission", amountMinor: amount, currency: "GHS", reference: `refund-reversal:${earned.id}` },
+      });
+    }
   });
 }
 

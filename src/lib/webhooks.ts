@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { secretByRef } from "@/lib/env";
-import { confirmPaymentSuccess, getPaymentAdapter } from "@/lib/payments";
+import { confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
 import { ATTEMPT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { writeAudit } from "@/lib/audit";
 
@@ -243,10 +243,10 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
     await confirmPaymentSuccess(intent.id, {
       amountMinor: verified.amountMinor,
       currency: verified.currency,
+      gatewayFeeMinor: verified.feeMinor,
     });
   } else if (eventType === "charge.failed") {
-    await db.paymentIntent.updateMany({ where: { id: intent.id, status: { not: "payment_verified" } }, data: { status: "payment_failed" } });
-    await db.internalOrder.updateMany({ where: { id: intent.internalOrderId, paymentStatus: { not: "payment_verified" } }, data: { paymentStatus: "payment_failed" } });
+    await markPaymentFailed(intent.id);
   }
 
   await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "processed", processedAt: new Date() } });

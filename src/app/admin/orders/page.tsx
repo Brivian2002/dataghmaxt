@@ -21,7 +21,7 @@ function Detail({ label, value, emphasis = false }: { label: string; value: stri
   );
 }
 
-export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string; network?: string; reference?: string; from?: string; to?: string }> }) {
+export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string; network?: string; reference?: string; from?: string; to?: string; view?: string }> }) {
   const params = await searchParams;
   const payment = PAYMENT_FILTERS.includes(params?.payment as typeof PAYMENT_FILTERS[number]) ? params?.payment : undefined;
   const fulfilment = FULFILMENT_FILTERS.includes(params?.fulfilment as typeof FULFILMENT_FILTERS[number]) ? params?.fulfilment : undefined;
@@ -32,7 +32,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
   const toDate = params?.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to) ? new Date(`${params.to}T00:00:00.000Z`) : null;
   const to = toDate && Number.isFinite(toDate.getTime()) ? new Date(toDate.getTime() + 24 * 60 * 60 * 1000) : null;
   const createdAt = from || to ? { ...(from && Number.isFinite(from.getTime()) ? { gte: from } : {}), ...(to ? { lt: to } : {}) } : undefined;
-  const baseWhere = { adminDeletedAt: null };
+  const historyView = params?.view === "history";
+  const allWhere = { adminDeletedAt: null };
+  const baseWhere = { ...allWhere, ...(!historyView ? { paymentStatus: { in: ["payment_verified", "refund_pending", "refunded", "chargeback"] } } : {}) };
   const orders = await db.internalOrder.findMany({
     where: { ...baseWhere, ...(payment ? { paymentStatus: payment } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}), ...(network ? { network } : {}), ...(reference ? { publicReference: { contains: reference } } : {}), ...(createdAt ? { createdAt } : {}) },
     orderBy: { createdAt: "desc" },
@@ -46,15 +48,15 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
     },
   });
   const [totalOrders, paymentVerified, paymentPending, processing, delivered, failed, attention] = await Promise.all([
-    db.internalOrder.count({ where: baseWhere }),
-    db.internalOrder.count({ where: { ...baseWhere, paymentStatus: "payment_verified" } }),
-    db.internalOrder.count({ where: { ...baseWhere, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } } }),
-    db.internalOrder.count({ where: { ...baseWhere, supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } }),
-    db.internalOrder.count({ where: { ...baseWhere, supplierStatus: "completed" } }),
-    db.internalOrder.count({ where: { ...baseWhere, OR: [{ paymentStatus: "payment_failed" }, { supplierStatus: "supplier_failed" }] } }),
+    db.internalOrder.count({ where: allWhere }),
+    db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified" } }),
+    db.internalOrder.count({ where: { ...allWhere, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } } }),
+    db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified", supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } }),
+    db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified", supplierStatus: "completed" } }),
+    db.internalOrder.count({ where: { ...allWhere, OR: [{ paymentStatus: "payment_failed" }, { supplierStatus: "supplier_failed" }] } }),
     db.internalOrder.count({
       where: {
-        ...baseWhere,
+        ...allWhere,
         OR: [
           { supplierStatus: "manual_review" },
           { attempts: { some: { status: { in: ["ambiguous", "duplicate_pending", "submitted"] } } } },
@@ -91,7 +93,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         <StatCard label="Needs attention" value={String(attention)} hint="Manual review or unresolved supplier attempt" />
       </section>
 
+      <div className="flex gap-2"><Link href="/admin/orders" className={`btn-sm ${!historyView ? "btn-gold" : "btn-outline-dark"}`}>Verified orders</Link><Link href="/admin/orders?view=history" className={`btn-sm ${historyView ? "btn-gold" : "btn-outline-dark"}`}>Payment audit history</Link></div>
+
       <form className="admin-card p-4 sm:p-5" action="/admin/orders">
+        {historyView ? <input type="hidden" name="view" value="history" /> : null}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="text-sm font-extrabold text-white">Find orders</h2><p className="mt-1 text-xs text-slate-500">Combine filters to narrow the list.</p></div>
           <Link href="/admin/orders" className="text-xs font-semibold text-slate-400 underline decoration-white/20 underline-offset-4 hover:text-white">Clear all</Link>
@@ -137,11 +142,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
           const latestIntent = o.intents[0];
           const money = computeOrderMoney(o, ledger.get(o.id) ?? []);
           const reseller = o.resellerId ? resellerById.get(o.resellerId) : null;
-          // Show snapshot-based expectations before the ledger records verified amounts.
-          const resellerExpected = o.resellerId && o.basePriceMinor != null ? o.sellingPriceMinor - o.basePriceMinor : null;
-          const adminExpected = o.costPriceMinor != null ? (o.resellerId && o.basePriceMinor != null ? o.basePriceMinor : o.sellingPriceMinor) - o.costPriceMinor : null;
-          const resellerProfit = money.verified && (money.resellerProfitMinor > 0 || !o.resellerId) ? money.resellerProfitMinor : (money.resellerProfitMinor > 0 ? money.resellerProfitMinor : resellerExpected);
-          const adminProfit = money.verified ? money.adminProfitMinor : adminExpected;
+          const resellerProfit = money.verified ? money.resellerProfitMinor : null;
+          const adminProfit = money.adminProfitMinor;
           const storeName = reseller ? (reseller.storeName ?? `@${reseller.username}`) : "DataGHmart · Main store";
           const customerPhone = o.customer?.normalizedPhone ? maskPhone(o.customer.normalizedPhone) : "Not provided";
           return (
@@ -159,8 +161,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
 
                 <div className="grid grid-cols-2 gap-3 rounded-xl border border-white/[0.06] bg-slate-950/20 p-3 sm:grid-cols-3 xl:border-0 xl:bg-transparent xl:p-0">
                   <Detail label="Customer paid" value={formatGHS(o.sellingPriceMinor)} emphasis />
-                  <Detail label="Reseller profit" value={o.resellerId ? (resellerProfit != null ? `${formatGHS(resellerProfit)}${money.verified ? "" : " · est."}` : "—") : "Direct sale"} />
-                  <Detail label="Admin margin" value={adminProfit != null ? `${formatGHS(adminProfit)}${money.verified ? "" : " · est."}` : "—"} />
+                  <Detail label="Reseller profit" value={o.resellerId ? (resellerProfit != null ? formatGHS(resellerProfit) : "Unverified / not recorded") : "Direct sale"} />
+                  <Detail label="Admin profit" value={adminProfit != null ? formatGHS(adminProfit) : money.verified ? "Unknown fee/cost" : "Unverified"} />
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-stretch">
@@ -175,7 +177,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
                   <span className="text-[10px] uppercase tracking-wider text-slate-500 group-open:hidden">Show details +</span><span className="hidden text-[10px] uppercase tracking-wider text-slate-500 group-open:inline">Hide details −</span>
                 </summary>
                 <div className="grid gap-5 border-t border-white/[0.06] bg-slate-950/15 px-4 py-4 sm:grid-cols-2 sm:px-5 xl:grid-cols-4">
-                  <div className="space-y-3"><Detail label="Upstream cost" value={o.costPriceMinor != null ? formatGHS(o.costPriceMinor) : "Not recorded"} /><Detail label="Main-store base price" value={o.basePriceMinor != null ? formatGHS(o.basePriceMinor) : "—"} /></div>
+                  <div className="space-y-3"><Detail label="Upstream cost (ledger/snapshot)" value={money.costMinor != null ? formatGHS(money.costMinor) : "Not recorded"} /><Detail label="Main-store base price" value={o.basePriceMinor != null ? formatGHS(o.basePriceMinor) : "—"} /></div>
                   <div className="space-y-3"><Detail label="Payment reference" value={latestIntent?.providerReference ?? "No payment reference"} /><Detail label="Route selected" value={o.homeSupplier?.displayName ?? "Not assigned"} /><Detail label="Supplier used" value={o.actualSupplier?.displayName ?? "Not recorded"} /></div>
                   <div className="sm:col-span-2 xl:col-span-2"><p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Recent supplier attempts</p>{o.attempts.length === 0 ? <p className="mt-2 text-sm text-slate-400">No supplier attempts recorded.</p> : <div className="mt-2 space-y-2">{o.attempts.slice(0, 3).map((attempt) => <div key={attempt.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"><Badge tone={attempt.status === "accepted" || attempt.status === "reconciled" ? "success" : attempt.status === "failed" ? "danger" : "warn"}>{attempt.status}</Badge><span className="text-xs text-slate-400">{attempt.responseCode || "No response code"} · key {attempt.idempotencyKey.slice(0, 8)}…</span></div>)}</div>}</div>
                 </div>
@@ -192,7 +194,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         })}
       </section>
 
-      <p className="max-w-5xl text-xs leading-relaxed text-slate-500">Profit figures marked “est.” use checkout snapshots and are not confirmed ledger entries. Payment verification checks the provider transaction and exact amount before fulfilment; reconciliation retries the original supplier attempt with the same idempotency key.</p>
+      <p className="max-w-5xl text-xs leading-relaxed text-slate-500">Default view contains orders with verified payment, including refunded/chargeback records for audit. Use Payment audit history to inspect failed, pending, or otherwise unverifiable attempts. Profit is recognized only for verified orders; admin profit stays unknown when exact gateway-fee or cost data is unavailable.</p>
     </div>
   );
 }

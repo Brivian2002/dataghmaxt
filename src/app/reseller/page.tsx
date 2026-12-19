@@ -27,27 +27,32 @@ export default async function ResellerOverview() {
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
-  const [customers, orders, earningsAgg, availableMinor] = await Promise.all([
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const [customers, orders, verifiedOrderCount, completedCount, allOrderCount, monthSales, earningsRows, availableMinor] = await Promise.all([
     db.customer.count({ where: { resellerId: reseller.id } }),
     db.internalOrder.findMany({
-      where: { resellerId: reseller.id },
+      where: { resellerId: reseller.id, paymentStatus: "payment_verified" },
       orderBy: { createdAt: "desc" },
+      take: 8,
       include: { customer: { select: { normalizedPhone: true } } },
     }),
-    db.resellerEarningsLedger.aggregate({ where: { resellerId: reseller.id }, _sum: { creditMinor: true, debitMinor: true } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: "payment_verified" } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: "payment_verified", supplierStatus: "completed" } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id } }),
+    db.internalOrder.aggregate({ where: { resellerId: reseller.id, paymentStatus: "payment_verified", createdAt: { gte: monthStart } }, _sum: { sellingPriceMinor: true } }),
+    db.resellerEarningsLedger.findMany({ where: { resellerId: reseller.id, orderId: { not: null } }, select: { creditMinor: true, debitMinor: true } }),
     resellerAvailableBalanceMinor(reseller.id),
   ]);
-  const completed = orders.filter((o) => o.supplierStatus === "completed");
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const monthGross = completed.filter((o) => o.createdAt >= monthStart).reduce((a, o) => a + o.sellingPriceMinor, 0);
+  const totalEarningsMinor = earningsRows.reduce((sum, row) => sum + row.creditMinor - row.debitMinor, 0);
+  const monthGross = monthSales._sum.sellingPriceMinor ?? 0;
 
   return (
     <div className="space-y-7">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="My customers" value={String(customers)} hint="Linked by agent code" icon={ICONS.users} />
-        <StatCard label="Orders" value={String(orders.length)} hint={`${completed.length} completed`} icon={ICONS.bag} />
+        <StatCard label="Verified orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} />
         <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} />
-            <StatCard label="Total earnings" value={formatGHC(earningsAgg._sum.creditMinor ?? 0)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
+            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
       </div>
 
       {/* Balance card */}
@@ -72,9 +77,9 @@ export default async function ResellerOverview() {
         </div>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs font-bold text-brand-navy/80">
           <span>Commission rate: {(reseller.commissionBp / 100).toFixed(1)}%</span>
-          <span>{completed.length} completed orders</span>
-          <span>Withdrawn: {formatGHC(earningsAgg._sum.debitMinor ?? 0)}</span>
-          <span>{orders.length - completed.length} in progress</span>
+          <span>{completedCount} verified and delivered</span>
+          <span>Order-ledger earnings: {formatGHC(totalEarningsMinor)}</span>
+          <span>{Math.max(0, verifiedOrderCount - completedCount)} verified, not yet delivered</span>
         </div>
       </section>
 
@@ -98,7 +103,7 @@ export default async function ResellerOverview() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
-              {orders.slice(0, 8).map((o) => (
+              {orders.map((o) => (
                 <tr key={o.id} className="transition-colors hover:bg-white/5">
                   <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldLight">{o.publicReference}</Link></td>
                   <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>

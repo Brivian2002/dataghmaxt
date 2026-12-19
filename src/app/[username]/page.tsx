@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -8,7 +7,6 @@ import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice, applyRe
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { BuyFlow } from "@/components/buy-flow";
 import { ConnectivityHero } from "@/components/connectivity-hero";
 import { ResellerNetworkCatalogue } from "@/components/reseller-network-catalogue";
 
@@ -127,33 +125,9 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <DeliveryTrackerPanel compact />
         </section>
 
-        <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={pricedMashupPackages} username={store.username} storeName={storeName} />
+        <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={pricedMashupPackages} username={store.username} storeName={storeName} resellerCode={store.code} />
 
         {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}
-
-        {/* Buy flow - agent prices applied, MashUp selectable like a network */}
-        <section id="buy" className="mt-12 scroll-mt-24">
-          <p className="section-eyebrow">Shop bundles</p>
-          <h2 className="mt-1 text-2xl font-extrabold text-brand-navy sm:text-3xl">Buy a data bundle from {storeName}</h2>
-          <div className="underline-bar" />
-          <div className="mt-8">
-            <Suspense fallback={<p className="text-sm text-brand-muted">Loading bundles…</p>}>
-              <BuyFlow
-                products={pricedProducts.map((p) => ({
-                  sku: p.sku,
-                  network: p.network,
-                  capacityGb: p.capacityGb,
-                  displayName: p.displayName,
-                  priceMinor: p.priceMinor,
-                  originalPriceMinor: p.originalPriceMinor,
-                }))}
-                mashupPackages={pricedMashupPackages}
-                lockedResellerCode={store.code}
-                lockedStoreName={storeName}
-              />
-            </Suspense>
-          </div>
-        </section>
 
         {/* How it works */}
         <section className="mt-14">

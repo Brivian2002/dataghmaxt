@@ -4,7 +4,7 @@
  * The platform ledger is double-entry style per order:
  *   sale          +customer payment
  *   supplier_cost -upstream cost (what the fulfilment store/supplier charges)
- *   gateway_fee   -Paystack fee estimate (platform-Paystack orders only)
+ *   gateway_fee   -exact Paystack fee when the provider exposes it
  *   commission    -reseller profit (+ parent override), 0 for direct admin-store sales
  * The admin's profit is the net of these rows - never stored twice, always derivable.
  */
@@ -15,12 +15,14 @@ export interface OrderMoney {
   saleMinor: number;
   /** Upstream cost recorded for this order (null = not known/not yet recorded). */
   costMinor: number | null;
-  /** Gateway fee estimate recorded (platform-Paystack orders). */
+  /** Net gateway fee recorded; missing exact fees are not treated as zero. */
   gatewayFeeMinor: number;
-  /** Reseller profit recorded (commission + parent override ledger rows). */
+  /** True only when an exact gateway fee (including an exact zero) was recorded. */
+  gatewayFeeKnown: boolean;
+  /** Net reseller profit recorded (commission + parent override, less reversals). */
   resellerProfitMinor: number;
-  /** Admin profit = sale - cost - gateway fee - reseller profit. */
-  adminProfitMinor: number;
+  /** Net admin profit; null until verified sale, cost, and exact fee are known. */
+  adminProfitMinor: number | null;
   /** True when the sale row exists (payment verified). */
   verified: boolean;
 }
@@ -38,10 +40,16 @@ export function computeOrderMoney(snapshot: OrderSnapshot, entries: Array<{ entr
   let cost = 0;
   let costSeen = false;
   let fee = 0;
+  let feeSeen = false;
   let commission = 0;
+  let saleSeen = false;
   for (const e of entries) {
     switch (e.entryType) {
       case "sale":
+        sale += e.amountMinor;
+        saleSeen = true;
+        break;
+      case "refund":
         sale += e.amountMinor;
         break;
       case "supplier_cost":
@@ -50,6 +58,7 @@ export function computeOrderMoney(snapshot: OrderSnapshot, entries: Array<{ entr
         break;
       case "gateway_fee":
         fee += e.amountMinor;
+        feeSeen = true;
         break;
       case "commission":
         commission += e.amountMinor;
@@ -58,13 +67,18 @@ export function computeOrderMoney(snapshot: OrderSnapshot, entries: Array<{ entr
         break;
     }
   }
+  const costMinor = costSeen ? -cost : snapshot.costPriceMinor;
+  const adminProfitMinor = saleSeen && costMinor != null && feeSeen
+    ? sale - costMinor + fee + commission
+    : null;
   return {
     saleMinor: sale,
-    costMinor: costSeen ? Math.abs(cost) : null,
-    gatewayFeeMinor: Math.abs(fee),
-    resellerProfitMinor: Math.abs(commission),
-    adminProfitMinor: sale + cost + fee + commission,
-    verified: sale > 0,
+    costMinor,
+    gatewayFeeMinor: -fee,
+    gatewayFeeKnown: feeSeen,
+    resellerProfitMinor: -commission,
+    adminProfitMinor,
+    verified: saleSeen,
   };
 }
 

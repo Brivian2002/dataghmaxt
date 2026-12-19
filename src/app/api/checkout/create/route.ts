@@ -75,8 +75,11 @@ export const POST = withPublic(async (req: NextRequest) => {
 
   const customer = await db.customer.upsert({
     where: { normalizedPhone: phone },
-    create: { normalizedPhone: phone, resellerId: reseller?.id ?? null },
-    update: reseller ? { resellerId: reseller.id } : {},
+    create: { normalizedPhone: phone, resellerId: reseller?.id ?? null, name: body.recipientName?.trim() || null },
+    update: {
+      ...(reseller ? { resellerId: reseller.id } : {}),
+      ...(body.recipientName?.trim() ? { name: body.recipientName.trim().slice(0, 120) } : {}),
+    },
   });
   const publicReference = newOrderReference();
 

@@ -4,33 +4,37 @@ import { StatCard, HealthPill, PaymentPill, SupplierPill } from "@/components/ui
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { AdminAgentEarnings } from "@/components/admin-agent-earnings";
+import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export default async function AdminOverview() {
-  const [customers, orders, confirmedOrders, saleSum, ledgerSum, suppliers, recentOrders, agentSide, directSide, owedWithdrawals, owedPayouts] = await Promise.all([
+  const [customers, orders, confirmedOrders, suppliers, recentOrders, owedWithdrawals, owedPayouts] = await Promise.all([
     db.customer.count(),
     db.internalOrder.count(),
     db.internalOrder.count({ where: { paymentStatus: "payment_verified" } }),
-    db.platformLedgerEntry.aggregate({ where: { entryType: "sale" }, _sum: { amountMinor: true } }),
-    db.platformLedgerEntry.aggregate({ _sum: { amountMinor: true } }),
     db.supplier.findMany({ orderBy: { createdAt: "asc" } }),
     db.internalOrder.findMany({
       orderBy: { createdAt: "desc" },
       take: 6,
       include: { customer: { select: { normalizedPhone: true } }, actualSupplier: { select: { displayName: true } } },
     }),
-    // Profit split by store type: net of sale - cost - fees - commission,
-    // restricted to order-backed ledger rows (per store type).
-    db.platformLedgerEntry.aggregate({
-      where: { orderId: { not: null }, order: { resellerId: { not: null } } },
-      _sum: { amountMinor: true },
-    }),
-    db.platformLedgerEntry.aggregate({
-      where: { orderId: { not: null }, order: { resellerId: null } },
-      _sum: { amountMinor: true },
-    }),
     db.withdrawalRequest.aggregate({ where: { status: { in: ["pending", "approved", "queued", "processing", "review"] } }, _sum: { amountMinor: true } }),
     db.adminPayout.aggregate({ where: { status: { in: ["pending", "processing", "review"] } }, _sum: { amountMinor: true } }),
   ]);
+
+  const financialOrders = await db.internalOrder.findMany({
+    where: { adminDeletedAt: null, paymentStatus: { in: ["payment_verified", "refunded", "chargeback"] } },
+    select: { id: true, resellerId: true, sellingPriceMinor: true, basePriceMinor: true, costPriceMinor: true },
+  });
+  const financialLedger = await ledgerByOrder(financialOrders.map((o) => o.id));
+  let grossSalesMinor = 0; let knownProfitMinor = 0; let agentProfitMinor = 0; let directProfitMinor = 0; let unknownProfitOrders = 0;
+  for (const order of financialOrders) {
+    const money = computeOrderMoney(order, financialLedger.get(order.id) ?? []);
+    grossSalesMinor += money.saleMinor;
+    if (money.adminProfitMinor == null) { unknownProfitOrders++; continue; }
+    knownProfitMinor += money.adminProfitMinor;
+    if (order.resellerId) agentProfitMinor += money.adminProfitMinor;
+    else directProfitMinor += money.adminProfitMinor;
+  }
 
   const pending = await db.internalOrder.count({ where: { supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } });
   const unresolved = await db.supplierOrderAttempt.count({ where: { status: { in: ["ambiguous", "duplicate_pending", "submitted"] } } });
@@ -60,10 +64,10 @@ export default async function AdminOverview() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} hint="All identified recipients" />
         <StatCard label="Confirmed orders" value={String(confirmedOrders)} hint={`${orders} total created`} />
-        <StatCard label="Gross sales" value={formatGHS(saleSum._sum.amountMinor ?? 0)} accent />
-        <StatCard label="Platform profit" value={formatGHS(ledgerSum._sum.amountMinor ?? 0)} hint="Sales − costs − fees − commissions" />
-        <StatCard label="Profit — agent stores" value={formatGHS(agentSide._sum.amountMinor ?? 0)} hint="Net of reseller profit paid out" />
-        <StatCard label="Profit — direct sales" value={formatGHS(directSide._sum.amountMinor ?? 0)} hint="Main-store sales, no reseller profit" />
+        <StatCard label="Verified net sales" value={formatGHS(grossSalesMinor)} accent hint="Includes recorded refunds" />
+        <StatCard label="Platform profit" value={formatGHS(knownProfitMinor)} hint={`${unknownProfitOrders} verified orders lack exact cost or gateway-fee data`} />
+        <StatCard label="Profit — agent stores" value={formatGHS(agentProfitMinor)} hint="Verified orders with complete fee/cost ledger data" />
+        <StatCard label="Profit — direct sales" value={formatGHS(directProfitMinor)} hint="Verified orders with complete fee/cost ledger data" />
         <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Unsettled reseller withdrawals + admin payouts" />
         <StatCard label="Pending dispatch" value={String(pending)} />
         <StatCard label="Unresolved attempts" value={String(unresolved)} hint={unresolved > 0 ? "Run reconciliation" : "All clear"} />

@@ -18,6 +18,7 @@ export interface VerifyResult {
   amountMinor: number | null;
   currency: string | null;
   reference: string | null;
+  feeMinor: number | null;
 }
 
 export interface PaymentAdapter {
@@ -82,14 +83,15 @@ const paystackAdapter: PaymentAdapter = {
     });
     const body = (await res.json().catch(() => ({}))) as {
       status?: boolean;
-      data?: { status?: string; amount?: number; currency?: string; reference?: string };
+      data?: { status?: string; amount?: number; currency?: string; reference?: string; fees?: number | null };
     };
     const d = body.data ?? {};
     const reference = typeof d.reference === "string" ? d.reference : null;
     const exactReference = reference === providerReference;
-    if (res.ok && body.status === true && exactReference && d.status === "success") return { status: "payment_verified", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
-    if (res.ok && body.status === true && exactReference && (d.status === "failed" || d.status === "abandoned")) return { status: "payment_failed", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
-    return { status: "payment_pending", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
+    const feeMinor = typeof d.fees === "number" && Number.isSafeInteger(d.fees) && d.fees >= 0 ? d.fees : null;
+    if (res.ok && body.status === true && exactReference && d.status === "success") return { status: "payment_verified", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference, feeMinor };
+    if (res.ok && body.status === true && exactReference && (d.status === "failed" || d.status === "abandoned")) return { status: "payment_failed", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference, feeMinor };
+    return { status: "payment_pending", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference, feeMinor };
   },
 };
 
@@ -107,19 +109,33 @@ export function getPaymentAdapter(_provider?: string): PaymentAdapter {
  */
 export async function confirmPaymentSuccess(
   intentId: string,
-  verified: { amountMinor: number | null; currency: string | null }
+  verified: { amountMinor: number | null; currency: string | null; gatewayFeeMinor?: number | null }
 ): Promise<{ alreadyVerified: boolean; mismatch: boolean }> {
   const intent = await db.paymentIntent.findUnique({ where: { id: intentId }, include: { order: true } });
   if (!intent) throw new Error("Payment intent not found");
-  if (intent.status === PAYMENT_STATUS.PAYMENT_VERIFIED) return { alreadyVerified: true, mismatch: false };
+  const exactFee = verified.gatewayFeeMinor != null && Number.isSafeInteger(verified.gatewayFeeMinor) && verified.gatewayFeeMinor >= 0 ? verified.gatewayFeeMinor : null;
+  if ([PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING].includes(intent.status as never)) {
+    if (intent.provider === "paystack" && intent.gatewayFeeMinor == null && exactFee != null) {
+      await db.$transaction(async (tx) => {
+        const feeClaim = await tx.paymentIntent.updateMany({
+          where: { id: intentId, status: PAYMENT_STATUS.PAYMENT_VERIFIED, gatewayFeeMinor: null },
+          data: { gatewayFeeMinor: exactFee },
+        });
+        if (feeClaim.count > 0) await tx.platformLedgerEntry.create({
+          data: { orderId: intent.internalOrderId, entryType: "gateway_fee", amountMinor: -exactFee, currency: intent.currency, reference: `paystack-fee:${intent.providerReference}` },
+        });
+      });
+    }
+    return { alreadyVerified: true, mismatch: false };
+  }
 
   // Missing provider fields are not evidence of payment. Fail closed instead
   // of accepting an incomplete or malformed verification response.
   const amountMismatch = verified.amountMinor === null || verified.amountMinor !== intent.amountMinor;
   const currencyMismatch = verified.currency === null || verified.currency.toUpperCase() !== intent.currency.toUpperCase();
   if (amountMismatch || currencyMismatch) {
-    await db.paymentIntent.update({ where: { id: intentId }, data: { status: PAYMENT_STATUS.PAYMENT_PENDING } });
-    await db.internalOrder.update({ where: { id: intent.internalOrderId }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING } });
+    await db.paymentIntent.updateMany({ where: { id: intentId, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { status: PAYMENT_STATUS.PAYMENT_PENDING } });
+    await db.internalOrder.updateMany({ where: { id: intent.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING } });
     await writeAudit({
       action: "payment.mismatch",
       entityType: "payment_intent",
@@ -130,19 +146,26 @@ export async function confirmPaymentSuccess(
   }
 
   // Atomic guard: only the first transition writes the ledger entry.
-  const updated = await db.paymentIntent.updateMany({
-    where: { id: intentId, status: { not: PAYMENT_STATUS.PAYMENT_VERIFIED } },
-    data: { status: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date() },
+  const claimed = await db.$transaction(async (tx) => {
+    const updated = await tx.paymentIntent.updateMany({
+      where: { id: intentId, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } },
+      data: { status: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date(), ...(intent.provider === "paystack" && exactFee != null ? { gatewayFeeMinor: exactFee } : {}) },
+    });
+    if (updated.count === 0) return false;
+    const orderUpdated = await tx.internalOrder.updateMany({
+      where: { id: intent.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING] } },
+      data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED },
+    });
+    if (orderUpdated.count === 0) throw new Error("Order is no longer awaiting payment");
+    await tx.platformLedgerEntry.create({
+      data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: intent.currency, reference: intent.providerReference },
+    });
+    if (intent.provider === "paystack" && exactFee != null) await tx.platformLedgerEntry.create({
+      data: { orderId: intent.internalOrderId, entryType: "gateway_fee", amountMinor: -exactFee, currency: intent.currency, reference: `paystack-fee:${intent.providerReference}` },
+    });
+    return true;
   });
-  if (updated.count === 0) return { alreadyVerified: true, mismatch: false };
-
-  await db.internalOrder.update({
-    where: { id: intent.internalOrderId },
-    data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED },
-  });
-  await db.platformLedgerEntry.create({
-    data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: intent.currency, reference: intent.providerReference },
-  });
+  if (!claimed) return { alreadyVerified: true, mismatch: false };
 
   // Exactly one fulfilment workflow per paid order (fulfilment claim + state machine).
   const fulfil = await fulfilPaidOrder(intent.internalOrderId);
@@ -150,6 +173,26 @@ export async function confirmPaymentSuccess(
     await db.paymentIntent.update({ where: { id: intentId }, data: { status: PAYMENT_STATUS.REFUND_PENDING } });
   }
   return { alreadyVerified: false, mismatch: false };
+}
+
+/** Mark a provider-confirmed failure without overwriting a concurrently verified payment. */
+export async function markPaymentFailed(intentId: string): Promise<boolean> {
+  const intent = await db.paymentIntent.findUnique({ where: { id: intentId }, select: { internalOrderId: true } });
+  if (!intent) return false;
+  const changed = await db.$transaction(async (tx) => {
+    const updated = await tx.paymentIntent.updateMany({
+      where: { id: intentId, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } },
+      data: { status: PAYMENT_STATUS.PAYMENT_FAILED },
+    });
+    if (updated.count === 0) return false;
+    await tx.internalOrder.updateMany({
+      where: { id: intent.internalOrderId, paymentStatus: { in: ["created", "awaiting_payment", PAYMENT_STATUS.PAYMENT_PENDING] } },
+      data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED },
+    });
+    return true;
+  });
+  if (changed) await writeAudit({ action: "payment.provider_failed", entityType: "payment_intent", entityId: intentId, newValue: { status: PAYMENT_STATUS.PAYMENT_FAILED } });
+  return changed;
 }
 
 /** Mark an order abandoned when checkout expired without confirmed payment. */

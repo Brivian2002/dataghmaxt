@@ -10,7 +10,7 @@ import { ResellerOrdersRefresh } from "@/components/reseller-orders-refresh";
 export const metadata = { title: "My Orders" };
 export const dynamic = "force-dynamic";
 
-export default async function ResellerOrdersPage() {
+export default async function ResellerOrdersPage({ searchParams }: { searchParams?: Promise<{ view?: string }> }) {
   const user = await getSessionUser();
   if (!user) return null;
   const reseller = await db.reseller.findUnique({ where: { userId: user?.id ?? "" } });
@@ -20,27 +20,21 @@ export default async function ResellerOrdersPage() {
   // against the store's authenticated transaction feed before listing orders.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
+  const historyView = (await searchParams)?.view === "history";
   const orders = await db.internalOrder.findMany({
-    where: { resellerId: reseller.id },
+    where: { resellerId: reseller.id, ...(!historyView ? { paymentStatus: { in: ["payment_verified", "refund_pending", "refunded", "chargeback"] } } : {}) },
     orderBy: { createdAt: "desc" },
     take: 100,
-    include: { customer: { select: { normalizedPhone: true } } },
+    include: { customer: { select: { normalizedPhone: true, name: true } } },
   });
-  // What each order actually credited, plus the price snapshot so profit is
-  // never a fake zero: verified sales show the recorded credit, pending ones
-  // show the expected markup (selling price - admin base price).
-  const [ledgerRows, totalSales] = await Promise.all([
-    db.resellerEarningsLedger.findMany({
-      where: { resellerId: reseller.id, orderId: { in: orders.map((o) => o.id) } },
-      select: { orderId: true, creditMinor: true },
-    }),
-    db.internalOrder.aggregate({
-      where: { resellerId: reseller.id, supplierStatus: "completed" },
-      _sum: { sellingPriceMinor: true },
-    }),
+  const [ledgerRows, verifiedSales, allOrderCount] = await Promise.all([
+    db.resellerEarningsLedger.findMany({ where: { resellerId: reseller.id, orderId: { in: orders.map((o) => o.id) } }, select: { orderId: true, creditMinor: true, debitMinor: true } }),
+    db.internalOrder.aggregate({ where: { resellerId: reseller.id, paymentStatus: "payment_verified" }, _sum: { sellingPriceMinor: true } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id } }),
   ]);
-  const creditByOrder = new Map(ledgerRows.map((r) => [r.orderId, r.creditMinor]));
-  const totalSalesMinor = totalSales._sum.sellingPriceMinor ?? 0;
+  const creditByOrder = new Map<string, number>();
+  for (const row of ledgerRows) if (row.orderId) creditByOrder.set(row.orderId, (creditByOrder.get(row.orderId) ?? 0) + row.creditMinor - row.debitMinor);
+  const totalSalesMinor = verifiedSales._sum.sellingPriceMinor ?? 0;
 
   return (
     <div className="space-y-5">
@@ -52,6 +46,7 @@ export default async function ResellerOrdersPage() {
         </div>
         <ResellerOrdersRefresh />
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2"><Link href="/reseller/orders" className={`btn-sm ${!historyView ? "btn-gold" : "btn-outline-dark"}`}>Verified orders</Link><Link href="/reseller/orders?view=history" className={`btn-sm ${historyView ? "btn-gold" : "btn-outline-dark"}`}>Payment history</Link></div><span className="text-xs text-slate-400">{historyView ? `${allOrderCount} lifetime orders` : `${orders.length} verified records shown`}</span></div>
       <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[860px]">
           <thead className="border-b border-white/10 bg-white/5">
@@ -68,20 +63,17 @@ export default async function ResellerOrdersPage() {
           </thead>
           <tbody className="divide-y divide-white/10">
             {orders.map((o) => {
-              const credited = creditByOrder.get(o.id) ?? null;
-              const expected = o.basePriceMinor != null ? Math.max(0, o.sellingPriceMinor - o.basePriceMinor) : null;
-              const profit = credited ?? expected;
+              const profit = o.paymentStatus === "payment_verified" ? creditByOrder.get(o.id) ?? null : null;
               return (
                 <tr key={o.id} className="hover:bg-white/5">
                   <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldHover">{o.publicReference}</Link></td>
                   <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
-                  <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
+                  <td className="td">{o.customer.name ? <><span className="block">{o.customer.name}</span><span className="text-xs text-slate-400">{o.customer.normalizedPhone}</span></> : o.customer.normalizedPhone}</td>
                   <td className="td font-semibold">{formatGHS(o.sellingPriceMinor)}</td>
                   <td className="td font-bold text-brand-goldHover">
                     {profit != null ? (
                       <>
                         {formatGHS(profit)}
-                        {credited == null ? <span className="ml-1 text-[10px] font-semibold text-slate-400">(expected)</span> : null}
                       </>
                     ) : (
                       <span className="text-slate-400">—</span>
@@ -100,8 +92,8 @@ export default async function ResellerOrdersPage() {
         </table>
       </div>
       <p className="text-xs text-slate-400">
-        Your profit is your markup over the admin&apos;s base price, recorded when the payment verifies (base-priced referral sales earn the configured
-        {(reseller.commissionBp / 100).toFixed(1)}% commission). Completed sales so far: {formatGHS(totalSalesMinor)}.
+        Profit is the net amount recorded in your order ledger after payment verification (base-priced referral sales earn the configured
+        {(reseller.commissionBp / 100).toFixed(1)}% commission). Verified sales so far: {formatGHS(totalSalesMinor)}.
       </p>
     </div>
   );

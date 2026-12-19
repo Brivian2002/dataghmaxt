@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   }
   const kind = new URL(req.url).searchParams.get("kind") === "blog" ? "blog" : "marketplace";
   const posts = await fetchScopedPosts(scope, kind);
-  return NextResponse.json({ posts: posts.map((post) => ({ id: post.id, title: post.title, content: post.content, published: post.published, labels: post.labels ?? [] })) });
+  return NextResponse.json({ posts: posts.map((post) => ({ id: post.id, title: post.title, kind: post.kind ?? kind, description: post.description ?? post.content, author: post.author ?? "", imageUrl: post.imageUrl ?? "", price: post.price ?? "", whatsapp: post.whatsapp ?? "", published: post.published, labels: post.labels ?? [] })) });
 }
 
 export async function POST(req: NextRequest) {

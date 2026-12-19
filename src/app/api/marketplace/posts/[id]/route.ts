@@ -24,9 +24,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const auth = await authorize(id);
   if ("error" in auth) return auth.error;
-  const body = (await req.json().catch(() => ({}))) as { title?: string; content?: string };
-  if (!body.title?.trim() || !body.content?.trim()) return NextResponse.json({ error: "Title and content are required." }, { status: 422 });
-  const post = await updateOwnedPost(id, auth.scope, { title: body.title, content: body.content });
+  const body = (await req.json().catch(() => ({}))) as { title?: string; description?: string; author?: string; imageUrl?: string; price?: string; whatsapp?: string };
+  const kind = auth.post.kind === "blog" ? "blog" : "marketplace";
+  const title = body.title?.trim() ?? "";
+  const description = body.description?.trim() ?? "";
+  if (title.length < 3 || title.length > 120 || description.length < 3 || description.length > 6000) return NextResponse.json({ error: "Enter a valid title and description." }, { status: 422 });
+  if (kind === "marketplace" && (!body.price?.trim() || !body.whatsapp?.trim())) return NextResponse.json({ error: "Price and seller WhatsApp are required for products." }, { status: 422 });
+  if (body.imageUrl?.trim()) {
+    try { if (new URL(body.imageUrl).protocol !== "https:") throw new Error("https required"); }
+    catch { return NextResponse.json({ error: "Enter a valid HTTPS image URL." }, { status: 422 }); }
+  }
+  const post = await updateOwnedPost(id, auth.scope, { title, kind, description, author: body.author, imageUrl: body.imageUrl, price: body.price, whatsapp: body.whatsapp });
   return post ? NextResponse.json({ ok: true, post }) : NextResponse.json({ error: "Could not update post." }, { status: 503 });
 }
 

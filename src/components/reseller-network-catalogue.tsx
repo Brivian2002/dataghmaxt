@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { Suspense, useMemo, useState } from "react";
 import { NetworkDot } from "@/components/ui";
 import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { StorefrontProduct, MashupPackage } from "@/lib/current-store";
+import { BuyFlow } from "@/components/buy-flow";
 
 type NetworkKey = "ALL" | "MTN" | "TELECEL" | "AIRTELTIGO" | "MASHUP";
 const NETWORKS: { key: Exclude<NetworkKey, "ALL">; label: string; short: string; blurb: string; ring: string; chip: string }[] = [
@@ -15,14 +15,17 @@ const NETWORKS: { key: Exclude<NetworkKey, "ALL">; label: string; short: string;
 ];
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
-export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName }: {
+export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName, resellerCode }: {
   products: StorefrontProduct[];
   mashupPackages: MashupPackage[];
   username: string;
   storeName: string;
+  resellerCode: string;
 }) {
   // Match the main storefront's initial MTN tab; All Networks remains available to browse every group.
-  const [selected, setSelected] = useState<NetworkKey>("MTN");
+  const [selected, setSelected] = useState<NetworkKey | null>(null);
+  const [selectedBundleSku, setSelectedBundleSku] = useState<string | null>(null);
+  const [selectedMashupMb, setSelectedMashupMb] = useState<number | null>(null);
   const grouped = useMemo(() => {
     const byNetwork = new Map<string, StorefrontProduct[]>();
     for (const product of products) {
@@ -42,7 +45,8 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
   const visibleNetworks = NETWORKS.filter((network) => selected === "ALL" || network.key === selected);
   const chooseNetwork = (key: Exclude<NetworkKey, "ALL">) => {
     setSelected(key);
-    document.getElementById("reseller-bundles")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setSelectedBundleSku(null);
+    setSelectedMashupMb(null);
   };
 
   return (
@@ -83,10 +87,10 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
           <p className="mt-2 text-sm text-brand-muted">Select a network, compare sizes and checkout with confidence.</p>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label="Filter bundles by network">
-          <FilterButton label="All Networks" active={selected === "ALL"} onClick={() => setSelected("ALL")} />
-          {NETWORKS.map((network) => <FilterButton key={network.key} label={network.label} short={network.short} network={network.key} active={selected === network.key} onClick={() => setSelected(network.key)} />)}
+          {NETWORKS.map((network) => <FilterButton key={network.key} label={network.label} short={network.short} network={network.key} active={selected === network.key} onClick={() => chooseNetwork(network.key)} />)}
         </div>
 
+        {!selected ? <p className="mt-8 rounded-2xl border border-dashed border-brand-line px-4 py-8 text-center text-sm text-brand-muted">Choose a network above to see its bundles.</p> : null}
         <div className="mt-8 space-y-8">
           {visibleNetworks.map((network) => {
             const bundles = grouped.get(network.key) ?? [];
@@ -104,27 +108,28 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                       const discount = bundle.originalPriceMinor && bundle.originalPriceMinor > bundle.priceMinor
                         ? Math.round(((bundle.originalPriceMinor - bundle.priceMinor) / bundle.originalPriceMinor) * 100)
                         : 0;
-                      return <Link key={bundle.sku} href={`/${encodeURIComponent(username)}?sku=${encodeURIComponent(bundle.sku)}#buy`} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
-                        {discount > 0 ? <span className="absolute right-3 top-3 rounded-full bg-brand-danger px-2 py-0.5 text-[10px] font-extrabold text-white">-{discount}%</span> : null}
-                        <NetworkDot network={bundle.network} />
-                        <span className="text-2xl font-extrabold text-brand-navy">{bundle.capacityGb}GB</span>
-                        <span className="text-xs text-brand-muted">{NETWORK_NAMES[bundle.network] ?? bundle.network} Bundle</span>
-                        <span className="text-lg font-extrabold text-brand-goldHover">
-                          {discount > 0 && bundle.originalPriceMinor ? <span className="mr-2 text-xs font-semibold text-brand-muted line-through">{formatGHC(bundle.originalPriceMinor)}</span> : null}
-                          {formatGHC(bundle.priceMinor)}
-                        </span>
-                        <span className="chip bg-brand-success/15 text-emerald-700">No Expiry</span>
-                        <span className="btn-gold btn-sm mt-1.5 w-full">Buy now</span>
-                      </Link>;
+                      const expanded = selectedBundleSku === bundle.sku;
+                      return <div key={bundle.sku} className="contents">
+                        <button type="button" aria-expanded={expanded} onClick={() => { setSelectedBundleSku(expanded ? null : bundle.sku); setSelectedMashupMb(null); }} className={`card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop ${expanded ? "border-brand-gold ring-2 ring-brand-gold/30" : ""}`}>
+                          {discount > 0 ? <span className="absolute right-3 top-3 rounded-full bg-brand-danger px-2 py-0.5 text-[10px] font-extrabold text-white">-{discount}%</span> : null}
+                          <NetworkDot network={bundle.network} />
+                          <span className="text-2xl font-extrabold text-brand-navy">{bundle.capacityGb}GB</span>
+                          <span className="text-xs text-brand-muted">{NETWORK_NAMES[bundle.network] ?? bundle.network} Bundle</span>
+                          <span className="text-lg font-extrabold text-brand-goldHover">{discount > 0 && bundle.originalPriceMinor ? <span className="mr-2 text-xs font-semibold text-brand-muted line-through">{formatGHC(bundle.originalPriceMinor)}</span> : null}{formatGHC(bundle.priceMinor)}</span>
+                          <span className="chip bg-brand-success/15 text-emerald-700">No Expiry</span>
+                          <span className="btn-gold btn-sm mt-1.5 w-full">{expanded ? "Selected" : "Buy now"}</span>
+                        </button>
+                        {expanded ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialSku={bundle.sku} compact onClose={() => setSelectedBundleSku(null)} /></Suspense></div> : null}
+                      </div>;
                     })}
-                    {mashups.map((offer) => <Link key={`mashup-${offer.dataMb}`} href={`/${encodeURIComponent(username)}?mashup=${offer.dataMb}#buy`} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
+                    {mashups.map((offer) => <div key={`mashup-${offer.dataMb}`} className="contents"><button type="button" aria-expanded={selectedMashupMb === offer.dataMb} onClick={() => { setSelectedMashupMb(selectedMashupMb === offer.dataMb ? null : offer.dataMb); setSelectedBundleSku(null); }} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-gold text-[11px] font-extrabold text-white">M+</span>
                       <span className="mt-1 text-sm font-extrabold text-brand-navy">{offer.title}</span>
                       <span className="text-xs leading-relaxed text-brand-muted">{offer.dataMb >= 1024 ? `${(offer.dataMb / 1024).toFixed(2)} GB` : `${offer.dataMb} MB`} data · {offer.onnetMinutes} MTN mins · {offer.offnetMinutes} other mins · {offer.sms} SMS · {offer.validityDays} days</span>
                       <span className="text-lg font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</span>
                       <span className="chip bg-brand-gold/15 text-brand-goldHover">MTN numbers only</span>
-                      <span className="btn-gold btn-sm mt-1.5 w-full">Buy now</span>
-                    </Link>)}
+                      <span className="btn-gold btn-sm mt-1.5 w-full">{selectedMashupMb === offer.dataMb ? "Selected" : "Buy now"}</span>
+                    </button>{selectedMashupMb === offer.dataMb ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} mashupPackages={mashupPackages} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialMashupDataMb={offer.dataMb} compact onClose={() => setSelectedMashupMb(null)} /></Suspense></div> : null}</div>)}
                   </div>
                 ) : <p className="rounded-2xl border border-dashed border-brand-line px-4 py-6 text-sm text-brand-muted">There are no {network.label} offers available right now.</p>}
               </section>

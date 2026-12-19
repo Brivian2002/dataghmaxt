@@ -5,7 +5,7 @@
  *
  * Creates ONLY what a real deployment needs to operate, in dependency order:
  *   1. The DataMart SIMPLE store registry row (credential reference only)
- *   2. SIMPLE-only routing; any existing FULL supplier stays disabled
+ *   2. Routing defaults only when no routing config exists
  *   3. The Super Admin account (ADMIN_EMAIL / ADMIN_PASSWORD) - skipped with a
  *      warning when the environment does not provide it, so a build never
  *      fails merely because the owner has not set the login yet
@@ -80,11 +80,9 @@ async function main() {
   const fullWanted = boolEnv("SUPPLIER_FULL_ENABLED", mode === "dual" || mode === "both");
   const simple = await db.supplier.upsert({
     where: { internalCode: "datamart_simple" },
-    update: {
-      enabled: boolEnv("SUPPLIER_SIMPLE_ENABLED", simpleDefault),
-      weight: 100,
-      meta: JSON.stringify({ checkoutProvider: "current_store", publicApiBase: "https://api.datamartgh.shop/api/v1", storeSlug: "brivian-ltd" }),
-    },
+    // Existing supplier settings are operational configuration; deployments
+    // must never reset them from build-time environment defaults.
+    update: {},
     create: {
       internalCode: "datamart_simple",
       displayName: "DataGHmart",
@@ -97,15 +95,12 @@ async function main() {
       meta: JSON.stringify({ checkoutProvider: "current_store", publicApiBase: "https://api.datamartgh.shop/api/v1", storeSlug: "brivian-ltd" }),
     },
   });
-  await db.supplier.updateMany({
-    where: { internalCode: "datamart_full" },
-    data: { enabled: false, weight: 0 },
-  });
-  console.log(`  SIMPLE store configured (enabled=${simple.enabled}, weight=100${resolvedUrl ? `; DB source: ${resolvedUrl.source}` : "; local SQLite"}).`);
+  const fullSupplier = await db.supplier.findUnique({ where: { internalCode: "datamart_full" }, select: { enabled: true, weight: true } });
+  console.log(`  SIMPLE store preserved/configured (enabled=${simple.enabled}, weight=${simple.weight}${resolvedUrl ? `; DB source: ${resolvedUrl.source}` : "; local SQLite"}).`);
   if (fullWanted) {
-    console.log("  SUPPLIER_FULL_ENABLED is true but the FULL store (SwiftBundle GH) is not configured yet - FULL stays disabled until its store slug + webhook secret are set.");
+    console.log(`  FULL supplier settings preserved${fullSupplier ? ` (enabled=${fullSupplier.enabled}, weight=${fullSupplier.weight})` : " (not configured)"}; build does not change supplier state.`);
   } else {
-    console.log("  FULL remains disabled.");
+    console.log(`  FULL supplier settings preserved${fullSupplier ? ` (enabled=${fullSupplier.enabled}, weight=${fullSupplier.weight})` : " (not configured)"}.`);
   }
 
   // 2. Routing defaults: SIMPLE only until the owner explicitly changes it in
@@ -153,16 +148,16 @@ async function main() {
       action: "system.bootstrap",
       entityType: "platform",
       oldValue: null,
-      newValue: "SIMPLE supplier + SIMPLE-only routing verified; FULL disabled; Super Admin provisioned=" + (adminId ? "yes" : "no"),
+      newValue: "Existing supplier and routing settings preserved; missing defaults created; Super Admin provisioned=" + (adminId ? "yes" : "no"),
     },
   });
 
   console.log("");
-  console.log("Bootstrap complete. SIMPLE only; no FULL credentials, products, orders, or payments used.");
+  console.log("Bootstrap complete. Existing supplier/routing configuration preserved; no order or payment records changed.");
   if (!adminId) {
     console.log("  Set ADMIN_EMAIL (+ ADMIN_PASSWORD for a brand-new account) and redeploy to provision the Super Admin login.");
   }
-  console.log("  Sign in at /login, then Admin > Suppliers > Test connection + Sync catalogue for SIMPLE only.");
+  console.log("  Sign in at /login to review supplier settings and synchronize the product catalogue as needed.");
 }
 
 main()

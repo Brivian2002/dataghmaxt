@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { err, ok, withAuth } from "@/lib/api";
-import { reconcileOutstandingOrders } from "@/lib/routing";
+import { fulfilPaidOrder, reconcileOutstandingOrders } from "@/lib/routing";
 import { writeAudit } from "@/lib/audit";
 
 /**
@@ -17,6 +17,11 @@ export const POST = withAuth<{ params: Promise<{ id: string }> }>(async (_req, {
     orderBy: { submittedAt: "asc" },
   });
   if (attempts.length === 0) {
+    if (order.paymentStatus === "payment_verified" && order.supplierStatus === "dispatch_pending") {
+      const fulfilment = await fulfilPaidOrder(order.id);
+      await writeAudit({ actorId: user.id, action: "order.dispatch_retry", entityType: "internal_order", entityId: id, newValue: fulfilment });
+      return ok({ processed: 1, note: `Dispatch retry: ${fulfilment.outcome}`, fulfilment });
+    }
     // Nothing unresolved on the supplier side: offer the refund path if applicable.
     return ok({ processed: 0, note: "No unresolved supplier attempts for this order" });
   }

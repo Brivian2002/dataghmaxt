@@ -128,7 +128,7 @@ export async function assignHomeSupplier(customerId: string): Promise<{ supplier
 
 async function evaluateCandidate(
   supplier: SupplierRow,
-  order: { network: string; capacityGb: number; sellingPriceMinor: number },
+  order: { network: string; capacityGb: number; sellingPriceMinor: number; resellerId?: string | null },
   config: { minMarginMinor: number; maxFailureRate: number },
   excludeIds: Set<string>
 ): Promise<CandidateEvaluation> {
@@ -163,8 +163,16 @@ async function evaluateCandidate(
     return result;
   }
 
-  if (marginMinor(order.sellingPriceMinor, product.supplierCostMinor) < config.minMarginMinor) {
-    reasons.push("Order below minimum gross margin rule");
+  const grossMarginMinor = marginMinor(order.sellingPriceMinor, product.supplierCostMinor);
+  if (grossMarginMinor < 0) {
+    reasons.push("Order price is below supplier cost");
+    return result;
+  }
+  // Reseller prices are explicitly configured by the admin/reseller hierarchy.
+  // Do not block a valid positive reseller margin merely because it is below the
+  // stricter main-store minimum-margin policy. Never dispatch below cost.
+  if (!order.resellerId && grossMarginMinor < config.minMarginMinor) {
+    reasons.push("Main-store order below minimum gross margin rule");
     return result;
   }
 
@@ -207,7 +215,7 @@ async function customerHomeSupplierId(customerId: string): Promise<string | null
 }
 
 export async function selectOrderSupplier(
-  order: { id: string; customerId: string; network: string; capacityGb: number; sellingPriceMinor: number },
+  order: { id: string; customerId: string; network: string; capacityGb: number; sellingPriceMinor: number; resellerId?: string | null },
   options: { excludeIds?: string[]; phase?: string } = {}
 ): Promise<{ supplier: SupplierRow; costMinor: number } | { none: true; evaluations: CandidateEvaluation[] }> {
   const config = await getRoutingConfig();

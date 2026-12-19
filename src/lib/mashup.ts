@@ -84,13 +84,15 @@ export async function confirmMashupPayment(
     return { accepted: true, mismatch: false, detail: "already verified" };
   }
 
-  const mismatch = verified.amountMinor !== null && verified.amountMinor !== order.sellingPriceMinor;
+  const mismatch =
+    verified.amountMinor === null || verified.amountMinor !== order.sellingPriceMinor ||
+    verified.currency === null || verified.currency.toUpperCase() !== order.currency.toUpperCase();
   if (mismatch) {
     await writeAudit({
       action: "mashup.payment.mismatch",
       entityType: "mashup_order",
       entityId: order.id,
-      newValue: { expected: order.sellingPriceMinor, received: verified.amountMinor, source: verified.source },
+      newValue: { expected: order.sellingPriceMinor, received: verified.amountMinor, expectedCurrency: order.currency, receivedCurrency: verified.currency, source: verified.source },
     });
     return { accepted: false, mismatch: true, detail: "amount mismatch" };
   }
@@ -143,8 +145,9 @@ async function creditMashupCompletion(orderId: string): Promise<void> {
 
 /**
  * Dispatch a paid MashUp order through the documented developer API.
- * Concurrency guard: the upstreamStatus none -> dispatch_pending transition
- * is atomic, so only one workflow reaches the network per order.
+ * An atomic conditional write places a short-lived claim in upstreamNote.
+ * That serializes simultaneous callbacks/reconcile runs while allowing a
+ * stale dispatch_pending order to be retried after a crashed worker.
  */
 export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched: boolean; detail: string }> {
   const order = await db.mashupOrder.findUnique({ where: { id: orderId } });
@@ -154,9 +157,19 @@ export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched
   }
   if (order.upstreamStatus === "completed") return { dispatched: true, detail: "already delivered" };
 
+  const now = Date.now();
+  const existingClaim = order.upstreamNote?.match(/^dispatching:(\d+):/);
+  if (existingClaim && now - Number(existingClaim[1]) < 10 * 60 * 1000) {
+    return { dispatched: true, detail: "dispatch already in progress" };
+  }
+  if (order.upstreamStatus !== "none" && order.upstreamStatus !== "dispatch_pending") {
+    return { dispatched: false, detail: `order is not dispatchable (${order.upstreamStatus})` };
+  }
+  const claimNote = `dispatching:${now}:${globalThis.crypto.randomUUID()}`;
+
   const claimed = await db.mashupOrder.updateMany({
-    where: { id: order.id, upstreamStatus: { in: ["none", "dispatch_pending"] } },
-    data: { upstreamStatus: "dispatch_pending" },
+    where: { id: order.id, paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, upstreamStatus: { in: ["none", "dispatch_pending"] }, upstreamNote: order.upstreamNote },
+    data: { upstreamStatus: "dispatch_pending", upstreamNote: claimNote },
   });
   if (claimed.count === 0) return { dispatched: true, detail: "dispatch already in progress" };
 
@@ -174,7 +187,7 @@ export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched
       data: {
         upstreamStatus: upstream.orderStatus === "completed" ? "completed" : "upstream_processing",
         upstreamRef,
-        upstreamNote: result.message ?? null,
+      upstreamNote: result.message ?? null,
       },
     });
     if (upstream.orderStatus === "completed") await creditMashupCompletion(order.id);

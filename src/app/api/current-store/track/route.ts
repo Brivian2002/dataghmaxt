@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { maskPhone, normalizeGhanaPhone } from "@/lib/phone";
 import { orderStage, stageProgress, fourStageTracker, type FourStageTrackerView } from "@/lib/state";
 import { confirmMashupPayment, mashupStage, mashupProgress, refreshMashupFromUpstream } from "@/lib/mashup";
+import { getPaymentAdapter } from "@/lib/payments";
 
 const API_BASE = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
 const STORE_SLUG = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
@@ -104,7 +105,7 @@ function mapMashupOrder(order: {
     fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
     supplierName: "DataGHmart",
     bundleSummary: `${order.dataMb >= 1024 ? `${(order.dataMb / 1024).toFixed(2)} GB` : `${order.dataMb} MB`} data · ${order.onnetMinutes} MTN mins · ${order.offnetMinutes} other-network mins · ${order.sms} SMS · ${order.validityDays} days`,
-    upstreamNote: order.upstreamNote,
+    upstreamNote: order.upstreamNote?.startsWith("dispatching:") ? null : order.upstreamNote,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
     trackingSource: "mashup" as const,
@@ -160,23 +161,16 @@ async function maybeVerifyPendingMashup(reference: string): Promise<void> {
   const order = await db.mashupOrder.findUnique({ where: { publicReference: reference } });
   if (!order || order.paymentStatus !== "awaiting_payment") return;
   if (Date.now() - order.updatedAt.getTime() < 12_000) return;
-  const secret = process.env.PAYSTACK_SECRET_KEY ?? "";
-  if (!secret) return;
   try {
-    const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
-      headers: { Authorization: `Bearer ${secret}` },
-      signal: AbortSignal.timeout(12000),
-    });
-    const body = (await res.json().catch(() => ({}))) as { data?: { status?: string; amount?: number; currency?: string } };
-    const d = body.data ?? {};
-    if (d.status === "success") {
+    const verified = await getPaymentAdapter("paystack").verify(reference);
+    if (verified.status === "payment_verified" && verified.reference === reference) {
       await confirmMashupPayment(reference, {
-        amountMinor: typeof d.amount === "number" ? d.amount : null,
-        currency: typeof d.currency === "string" ? d.currency : null,
+        amountMinor: verified.amountMinor,
+        currency: verified.currency,
         source: "track_page_verify",
       });
-    } else if (d.status === "failed") {
-      await db.mashupOrder.update({ where: { id: order.id }, data: { paymentStatus: "payment_failed" } });
+    } else if (verified.status === "payment_failed" && verified.reference === reference) {
+      await db.mashupOrder.updateMany({ where: { id: order.id, paymentStatus: { not: "payment_verified" } }, data: { paymentStatus: "payment_failed" } });
     }
   } catch {
     // Gateway unreachable - the webhook path or the next refresh will confirm.

@@ -74,7 +74,7 @@ export const GET = withPublic<{ params: Promise<{ reference: string }> }>(async 
         fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
         supplierName: "DataGHmart",
         bundleSummary: `${fresh.dataMb >= 1024 ? `${(fresh.dataMb / 1024).toFixed(2)} GB` : `${fresh.dataMb} MB`} data · ${fresh.onnetMinutes} MTN mins · ${fresh.offnetMinutes} other-network mins · ${fresh.sms} SMS · ${fresh.validityDays} days`,
-        upstreamNote: fresh.upstreamNote,
+        upstreamNote: fresh.upstreamNote?.startsWith("dispatching:") ? null : fresh.upstreamNote,
         createdAt: fresh.createdAt,
         updatedAt: fresh.updatedAt,
         autoRefresh: !four.terminal,

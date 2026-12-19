@@ -80,20 +80,20 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         {heldOrders.length ? <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{heldOrders.slice(0, 12).map((o) => <Link key={o.id} href={`/orders/${o.publicReference}`} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 transition-colors hover:border-amber-300/30"><div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold text-white">{o.publicReference}</span><span className="text-[10px] font-bold uppercase tracking-wider text-amber-200">held</span></div><p className="mt-1 text-xs text-slate-400">{o.network} · {o.capacityGb}GB · {o.resellerId ? "reseller storefront" : "main store"}</p><p className="mt-1 text-[10px] text-slate-500">Updated {new Date(o.updatedAt).toLocaleString("en-GB")}</p></Link>)}</div> : <p className="mt-4 text-xs text-slate-500">No orders are currently held for manual review.</p>}
       </div>
       <div className="admin-card overflow-x-auto">
-        <table className="w-full min-w-[1040px]">
+        <table className="w-full min-w-[900px] 2xl:min-w-[1400px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
               <th className="th">Reference</th>
               <th className="th">Store</th>
               <th className="th">Bundle</th>
               <th className="th">Customer paid</th>
-              <th className="th">Cost / Base</th>
-              <th className="th">Reseller profit</th>
-              <th className="th">Admin profit</th>
+              <th className="th hidden 2xl:table-cell">Cost / Base</th>
+              <th className="th hidden 2xl:table-cell">Reseller profit</th>
+              <th className="th hidden 2xl:table-cell">Admin profit</th>
               <th className="th">Payment</th>
               <th className="th">Fulfilment</th>
               <th className="th hidden 2xl:table-cell">Routed</th>
-              <th className="th">Attempts</th>
+              <th className="th hidden 2xl:table-cell">Attempts</th>
               <th className="th">Reconcile</th>
               <th className="th">Payment check</th>
               <th className="th">Cleanup</th>
@@ -144,18 +144,18 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
                   </td>
                   <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
                   <td className="td font-semibold">{formatGHS(o.sellingPriceMinor)}</td>
-                  <td className="td text-xs">
+                  <td className="td hidden text-xs 2xl:table-cell">
                     <p>Cost: {o.costPriceMinor != null ? formatGHS(o.costPriceMinor) : "—"}</p>
                     <p>Base: {o.basePriceMinor != null ? formatGHS(o.basePriceMinor) : "—"}</p>
                   </td>
-                  <td className="td text-xs font-semibold">
+                  <td className="td hidden text-xs font-semibold 2xl:table-cell">
                     {o.resellerId
                       ? resellerProfit != null
                         ? `${formatGHS(resellerProfit)}${money.verified ? "" : " (expected)"}`
                         : "—"
                       : "— (direct sale)"}
                   </td>
-                  <td className="td text-xs font-bold text-brand-goldLight">
+                  <td className="td hidden text-xs font-bold text-brand-goldLight 2xl:table-cell">
                     {adminProfit != null ? `${formatGHS(adminProfit)}${money.verified ? "" : " (expected)"}` : "—"}
                   </td>
                   <td className="td">
@@ -167,7 +167,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
                     <p>Home: {o.homeSupplier?.displayName ?? "—"}</p>
                     <p>Actual: {o.actualSupplier?.displayName ?? "—"}</p>
                   </td>
-                  <td className="td">
+                  <td className="td hidden 2xl:table-cell">
                     {o.attempts.length === 0 ? (
                       <span className="text-xs text-slate-400">none</span>
                     ) : (

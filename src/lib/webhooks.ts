@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { secretByRef } from "@/lib/env";
-import { confirmPaymentSuccess } from "@/lib/payments";
+import { confirmPaymentSuccess, getPaymentAdapter } from "@/lib/payments";
 import { ATTEMPT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { writeAudit } from "@/lib/audit";
 
@@ -194,8 +194,26 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
     // MashUp orders use the platform's own Paystack account with a DGH-M-
     // prefixed reference and no PaymentIntent row - confirm and dispatch.
     if (reference.startsWith("DGH-M")) {
+      if (eventType !== "charge.success" && eventType !== "payment.succeeded") {
+        if (eventType === "charge.failed") {
+          await db.mashupOrder.updateMany({
+            where: { publicReference: reference, paymentStatus: { not: "payment_verified" } },
+            data: { paymentStatus: "payment_failed" },
+          });
+        }
+        await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "processed", processedAt: new Date() } });
+        return { accepted: true, detail: `recorded ${eventType}; not a successful-payment trigger` };
+      }
+      const verified = await getPaymentAdapter("paystack").verify(reference).catch(() => null);
+      if (!verified || verified.status !== "payment_verified" || verified.reference !== reference) {
+        await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "failed", processedAt: new Date() } });
+        return { accepted: false, detail: "Paystack verification did not confirm success" };
+      }
       const { confirmMashupPaymentFromWebhook } = await import("@/lib/mashup");
-      const mashupResult = await confirmMashupPaymentFromWebhook(reference, data);
+      const mashupResult = await confirmMashupPaymentFromWebhook(reference, {
+        amount: verified.amountMinor,
+        currency: verified.currency,
+      });
       await db.webhookEvent.update({
         where: { id: stored.id },
         data: { status: mashupResult.accepted ? "processed" : "failed", processedAt: new Date() },
@@ -217,13 +235,18 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
   });
 
   if (eventType === "charge.success" || eventType === "payment.succeeded") {
+    const verified = await getPaymentAdapter("paystack").verify(reference).catch(() => null);
+    if (!verified || verified.status !== "payment_verified" || verified.reference !== reference) {
+      await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "failed", processedAt: new Date() } });
+      return { accepted: false, detail: "Paystack verification did not confirm success" };
+    }
     await confirmPaymentSuccess(intent.id, {
-      amountMinor: typeof data.amount === "number" ? data.amount : null,
-      currency: typeof data.currency === "string" ? data.currency : null,
+      amountMinor: verified.amountMinor,
+      currency: verified.currency,
     });
   } else if (eventType === "charge.failed") {
-    await db.paymentIntent.update({ where: { id: intent.id }, data: { status: "payment_failed" } });
-    await db.internalOrder.update({ where: { id: intent.internalOrderId }, data: { paymentStatus: "payment_failed" } });
+    await db.paymentIntent.updateMany({ where: { id: intent.id, status: { not: "payment_verified" } }, data: { status: "payment_failed" } });
+    await db.internalOrder.updateMany({ where: { id: intent.internalOrderId, paymentStatus: { not: "payment_verified" } }, data: { paymentStatus: "payment_failed" } });
   }
 
   await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "processed", processedAt: new Date() } });

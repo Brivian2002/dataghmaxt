@@ -20,10 +20,10 @@ async function handle(req: NextRequest) {
 
   const reconcile = await reconcileOutstandingOrders(20);
 
-  // Retry paid orders stuck in dispatch (e.g. suppliers were unhealthy at the
-  // original attempt; no claim exists because nothing was ever submitted).
+  // Recover paid orders whose first dispatch was interrupted, plus queued
+  // orders whose supplier was temporarily unavailable.
   const stuck = await db.internalOrder.findMany({
-    where: { paymentStatus: "payment_verified", supplierStatus: "dispatch_pending" },
+    where: { paymentStatus: "payment_verified", supplierStatus: { in: ["none", "dispatch_pending"] } },
     orderBy: { createdAt: "asc" },
     take: 10,
   });
@@ -55,11 +55,10 @@ async function handle(req: NextRequest) {
   const { syncStoreTransactions } = await import("@/lib/store-transactions");
   const storeSync = await syncStoreTransactions().catch((e) => ({ ok: false, checked: 0, verified: 0, credited: 0, detail: e instanceof Error ? e.message : "store sync failed" }));
 
-  // Retry MashUp dispatches that are paid but still queued (key rotation may
-  // have been rate-limited earlier).
+  // Retry paid MashUp orders that were interrupted before or during dispatch.
   const { dispatchMashupOrder } = await import("@/lib/mashup");
   const mashupQueued = await db.mashupOrder.findMany({
-    where: { paymentStatus: "payment_verified", upstreamStatus: "dispatch_pending" },
+    where: { paymentStatus: "payment_verified", upstreamStatus: { in: ["none", "dispatch_pending"] } },
     orderBy: { updatedAt: "asc" },
     take: 10,
   });

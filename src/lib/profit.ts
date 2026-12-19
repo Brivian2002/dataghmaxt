@@ -47,6 +47,15 @@ export async function creditResellerForSale(input: {
   basePriceMinor?: number | null;
   orderId?: string | null;
 }): Promise<CreditResult> {
+  // InternalOrder-backed credits are authoritative earnings only after both
+  // payment verification and provider-confirmed completion. Enforce this here
+  // as well as at call sites so later callers cannot credit pending orders.
+  if (input.orderId) {
+    const order = await db.internalOrder.findUnique({ where: { id: input.orderId }, select: { resellerId: true, paymentStatus: true, supplierStatus: true } });
+    if (!order || order.resellerId !== input.resellerId || order.paymentStatus !== "payment_verified" || order.supplierStatus !== "completed") {
+      return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "order is not verified and completed" };
+    }
+  }
   const reseller = await db.reseller.findUnique({ where: { id: input.resellerId } });
   if (!reseller) return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "reseller not found" };
 

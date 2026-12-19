@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatGHC } from "@/lib/money";
 
@@ -81,7 +82,7 @@ export default function AdminResellersPage() {
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-brand-line/70">
                 <td className="px-4 py-3">
-                  <p className="font-bold text-brand-navy">{r.storeName ?? `@${r.username}`}</p>
+                  <Link href={`/admin/resellers/${r.id}`} className="font-bold text-brand-navy hover:underline">{r.storeName ?? `@${r.username}`}</Link>
                   <p className="text-xs text-brand-muted">/{r.username}</p>
                 </td>
                 <td className="px-4 py-3 text-brand-muted">{r.email}</td>

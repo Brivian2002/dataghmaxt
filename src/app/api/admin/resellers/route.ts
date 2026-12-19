@@ -18,8 +18,8 @@ export const GET = withAuth(async () => {
       parent: { select: { username: true, storeName: true } },
     },
   });
-  const counts = await db.internalOrder.groupBy({ by: ["resellerId"], _count: { _all: true } });
-  const earnings = await db.resellerEarningsLedger.groupBy({ by: ["resellerId"], _sum: { creditMinor: true, debitMinor: true } });
+  const counts = await db.internalOrder.groupBy({ where: { adminDeletedAt: null }, by: ["resellerId"], _count: { _all: true } });
+  const earnings = await db.resellerEarningsLedger.groupBy({ where: { status: { in: ["available", "held", "withdrawn"] } }, by: ["resellerId"], _sum: { creditMinor: true, debitMinor: true } });
   return ok({
     resellers: resellers.map((r) => {
       const sum = earnings.find((e) => e.resellerId === r.id)?._sum;

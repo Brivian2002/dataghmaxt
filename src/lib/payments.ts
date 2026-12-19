@@ -17,6 +17,7 @@ export interface VerifyResult {
   status: "payment_verified" | "payment_pending" | "payment_failed";
   amountMinor: number | null;
   currency: string | null;
+  reference: string | null;
 }
 
 export interface PaymentAdapter {
@@ -80,12 +81,15 @@ const paystackAdapter: PaymentAdapter = {
       signal: AbortSignal.timeout(15000),
     });
     const body = (await res.json().catch(() => ({}))) as {
-      data?: { status?: string; amount?: number; currency?: string };
+      status?: boolean;
+      data?: { status?: string; amount?: number; currency?: string; reference?: string };
     };
     const d = body.data ?? {};
-    if (d.status === "success") return { status: "payment_verified", amountMinor: d.amount ?? null, currency: d.currency ?? null };
-    if (d.status === "failed" || d.status === "abandoned") return { status: "payment_failed", amountMinor: d.amount ?? null, currency: d.currency ?? null };
-    return { status: "payment_pending", amountMinor: d.amount ?? null, currency: d.currency ?? null };
+    const reference = typeof d.reference === "string" ? d.reference : null;
+    const exactReference = reference === providerReference;
+    if (res.ok && body.status === true && exactReference && d.status === "success") return { status: "payment_verified", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
+    if (res.ok && body.status === true && exactReference && (d.status === "failed" || d.status === "abandoned")) return { status: "payment_failed", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
+    return { status: "payment_pending", amountMinor: d.amount ?? null, currency: d.currency ?? null, reference };
   },
 };
 
@@ -109,8 +113,10 @@ export async function confirmPaymentSuccess(
   if (!intent) throw new Error("Payment intent not found");
   if (intent.status === PAYMENT_STATUS.PAYMENT_VERIFIED) return { alreadyVerified: true, mismatch: false };
 
-  const amountMismatch = verified.amountMinor !== null && verified.amountMinor !== intent.amountMinor;
-  const currencyMismatch = verified.currency !== null && verified.currency !== intent.currency;
+  // Missing provider fields are not evidence of payment. Fail closed instead
+  // of accepting an incomplete or malformed verification response.
+  const amountMismatch = verified.amountMinor === null || verified.amountMinor !== intent.amountMinor;
+  const currencyMismatch = verified.currency === null || verified.currency.toUpperCase() !== intent.currency.toUpperCase();
   if (amountMismatch || currencyMismatch) {
     await db.paymentIntent.update({ where: { id: intentId }, data: { status: PAYMENT_STATUS.PAYMENT_PENDING } });
     await db.internalOrder.update({ where: { id: intent.internalOrderId }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING } });

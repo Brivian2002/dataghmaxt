@@ -199,7 +199,7 @@ export function RoutingForm({
 }
 
 /** Manual reconciliation trigger for orders with unresolved attempts. */
-export function ReconcileButton({ orderId, disabled }: { orderId: string; disabled?: boolean }) {
+export function ReconcileButton({ orderId, disabled, label = "Reconcile" }: { orderId: string; disabled?: boolean; label?: string }) {
   const { busy, note, run } = useAction();
   if (disabled) return <span className="text-xs text-brand-muted">—</span>;
   return (
@@ -209,7 +209,7 @@ export function ReconcileButton({ orderId, disabled }: { orderId: string; disabl
         disabled={busy}
         className="btn-outline btn-sm"
       >
-        {busy ? "Reconciling…" : "Reconcile"}
+        {busy ? "Working…" : label}
       </button>
       {note ? <span className="mt-1 text-[10px] font-semibold text-brand-goldHover">{note}</span> : null}
     </span>

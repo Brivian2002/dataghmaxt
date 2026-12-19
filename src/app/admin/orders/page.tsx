@@ -102,6 +102,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
           <tbody className="divide-y divide-white/10">
             {orders.map((o) => {
               const unresolved = o.attempts.some((a) => ["ambiguous", "duplicate_pending", "submitted"].includes(a.status));
+              const canRetryDispatch = o.paymentStatus === "payment_verified" && o.supplierStatus === "dispatch_pending";
               const staleUnpaid = ["created", "awaiting_payment"].includes(o.paymentStatus) && Date.now() - o.createdAt.getTime() >= 24 * 60 * 60 * 1000;
               const safePaymentState = ["payment_failed", "abandoned"].includes(o.paymentStatus) || staleUnpaid;
               const safeSupplierState = ["none", "cancelled", "supplier_failed"].includes(o.supplierStatus);
@@ -180,7 +181,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
                       </div>
                     )}
                   </td>
-                  <td className="td"><ReconcileButton orderId={o.id} disabled={!unresolved} /></td>
+                  <td className="td"><ReconcileButton orderId={o.id} disabled={!unresolved && !canRetryDispatch} label={canRetryDispatch ? "Retry dispatch" : undefined} /></td>
                   <td className="td"><VerifyOrderPaymentButton provider={latestIntent?.provider} providerReference={latestIntent?.providerReference} disabled={!latestIntent || o.paymentStatus === "payment_verified"} /></td>
                     <td className="td"><DeleteUnverifiedOrderButton orderId={o.id} disabled={!canDelete} reason="Only failed/abandoned or 24-hour-old unpaid orders with no active payment or fulfilment attempt can be removed." /></td>
                 </tr>

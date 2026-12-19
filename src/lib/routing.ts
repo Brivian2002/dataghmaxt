@@ -487,13 +487,14 @@ export async function refreshPaidOrderStatus(publicReference: string): Promise<{
   const attempt = await db.supplierOrderAttempt.findFirst({
     where: {
       internalOrderId: order.id,
-      supplierReference: { not: null },
-      status: { in: [ATTEMPT_STATUS.ACCEPTED, ATTEMPT_STATUS.RECONCILED] },
+      status: { in: [ATTEMPT_STATUS.ACCEPTED, ATTEMPT_STATUS.RECONCILED, ATTEMPT_STATUS.SUBMITTED, ATTEMPT_STATUS.AMBIGUOUS, ATTEMPT_STATUS.DUPLICATE_PENDING] },
     },
     orderBy: { submittedAt: "desc" },
     include: { supplier: true },
   });
-  if (!attempt?.supplierReference) return { polled: false, completed: false };
+  if (!attempt) return { polled: false, completed: false };
+  const statusReference = attempt.supplierReference ?? (attempt.supplier.internalCode === "datamart_simple" ? attempt.idempotencyKey : null);
+  if (!statusReference) return { polled: false, completed: false };
 
   const now = Date.now();
   const lastPoll = orderStatusPollAt.get(order.id) ?? 0;
@@ -506,9 +507,20 @@ export async function refreshPaidOrderStatus(publicReference: string): Promise<{
   }
 
   const supplier = asSupplierRow(attempt.supplier);
-  const result = await getAdapterFor(supplier).getOrder(attempt.supplierReference).catch(() => null);
+  const result = await getAdapterFor(supplier).getOrder(statusReference).catch(() => null);
   const completed = result?.code === "order_completed";
-  if (completed) await markOrderCompleted(order.id, supplier.id, attempt.costMinor ?? 0, attempt.supplierReference);
+  if (completed) {
+    await db.supplierOrderAttempt.updateMany({
+      where: { id: attempt.id, status: { not: ATTEMPT_STATUS.RECONCILED } },
+      data: {
+        status: ATTEMPT_STATUS.RECONCILED,
+        supplierReference: attempt.supplierReference ?? statusReference,
+        resolutionStatus: SUPPLIER_STATUS.COMPLETED,
+        resolvedAt: new Date(),
+      },
+    });
+    await markOrderCompleted(order.id, supplier.id, attempt.costMinor ?? 0, statusReference);
+  }
   return { polled: result !== null, completed };
 }
 

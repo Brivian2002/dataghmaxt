@@ -124,7 +124,7 @@ interface RawStoreResponse {
 interface RawOrderResponse {
   status?: string | number;
   message?: string;
-  data?: { reference?: string; status?: string; [k: string]: unknown };
+  data?: { reference?: string; orderId?: string; id?: string; transactionId?: string; status?: string; orderStatus?: string; [k: string]: unknown };
 }
 
 /** Live DataMart Store API adapter (Bearer auth, documented endpoints, section 2.2). */
@@ -159,14 +159,15 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
     return { httpStatus: res.status, body };
   }
 
-  function mapOutcome(httpStatus: number, body: RawOrderResponse): SupplierOrderResult {
+  function mapOutcome(httpStatus: number, body: RawOrderResponse, fallbackReference?: string): SupplierOrderResult {
+    const supplierReference = body.data?.reference ?? body.data?.orderId ?? body.data?.id ?? body.data?.transactionId ?? fallbackReference ?? null;
     if (httpStatus >= 200 && httpStatus < 300) {
-      return { outcome: "accepted", supplierReference: body.data?.reference ?? null, httpStatus, code: "order_created" };
+      return { outcome: "accepted", supplierReference, httpStatus, code: "order_created" };
     }
     const code = String(body.message ?? httpStatus);
     if (httpStatus === 429) return { outcome: "ambiguous", supplierReference: null, httpStatus, code: "rate_limited" };
     if (httpStatus === 409 || code.includes("duplicate")) {
-      return { outcome: "duplicate_pending", supplierReference: body.data?.reference ?? null, httpStatus, code: "duplicate_pending" };
+      return { outcome: "duplicate_pending", supplierReference, httpStatus, code: "duplicate_pending" };
     }
     // 4xx business errors (insufficient balance, invalid key...) are definite;
     // 5xx / network failures are ambiguous and must be reconciled (section 5.4).
@@ -253,7 +254,9 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
             ref: idempotencyKey,
           }),
         });
-        return mapOutcome(httpStatus, body);
+        // The same client reference is sent in the purchase body, so preserve
+        // it as the lookup key if DataMart omits a separate order identifier.
+        return mapOutcome(httpStatus, body, idempotencyKey);
       }
       const { httpStatus, body } = await call<RawOrderResponse>("/api/store/v1/orders", {
         method: "POST",
@@ -264,15 +267,16 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
           phone: input.recipient,
         }),
       });
-      return mapOutcome(httpStatus, body);
+        return mapOutcome(httpStatus, body);
     },
 
     async getOrder(supplierReference) {
       if (developerMode) {
         const { httpStatus, body } = await call<RawOrderResponse>(`/order-status/${encodeURIComponent(supplierReference)}`);
-        const status = String(body.data?.status ?? "").toLowerCase();
+        const status = String(body.data?.orderStatus ?? body.data?.status ?? "").toLowerCase();
         if (status === "completed" || status === "delivered") return { outcome: "accepted", supplierReference, httpStatus, code: "order_completed" };
         if (status === "failed" || status === "refunded" || status === "cancelled") return { outcome: "definitely_rejected", supplierReference, httpStatus, code: status };
+        if (httpStatus < 200 || httpStatus >= 300) return { outcome: "ambiguous", supplierReference, httpStatus, code: `order_status_http_${httpStatus}` };
         return { outcome: "accepted", supplierReference, httpStatus, code: "order_processing" };
       }
       const { httpStatus, body } = await call<RawOrderResponse>(

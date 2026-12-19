@@ -1,14 +1,12 @@
 /**
- * Profit-sharing engine (the company system).
+ * Profit-sharing engine for reseller storefront sales.
  *
- * Every completed sale credits the reseller who owns the storefront, and when
- * that reseller sits under a parent (sub-agent tree), a configurable override
- * share of the child's commission flows up to the parent. The platform keeps
- * the remainder - so a reseller sale never lands 100% on the admin.
- *
- * Idempotency: ledger rows are keyed by reference, so a sale credited through
- * the webhook AND through a poll/sync cannot double-pay.
+ * The reseller receives only the customer's markup above the immutable base
+ * price (or the configured commission on base-priced/legacy sales). The admin
+ * share is the remaining base margin after supplier cost, gateway fees and any
+ * parent override, derived independently from the platform ledger.
  */
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
 export interface CreditResult {
@@ -19,12 +17,9 @@ export interface CreditResult {
   detail: string;
 }
 
-/**
- * Pure profit rule: the reseller's markup over the admin's base price is their
- * profit; a sale at exactly the base price earns the configured commission
- * (base-priced referral); a sale below base earns nothing (never reward a loss).
- * Sales without a base-price snapshot keep the commission model.
- */
+type ProfitTx = Prisma.TransactionClient;
+
+/** Reseller margin in pesewas; below-base sales never earn a markup credit. */
 export function resolveResellerCreditMinor(sellingPriceMinor: number, basePriceMinor: number | null | undefined, commissionBp: number): number {
   const commission = Math.round((sellingPriceMinor * commissionBp) / 10000);
   if (basePriceMinor == null) return commission;
@@ -35,11 +30,118 @@ export function resolveResellerCreditMinor(sellingPriceMinor: number, basePriceM
 }
 
 /**
- * Credit a completed sale to the storefront's reseller and their parent.
- * reference must be unique per sale (order reference). orderId is set only
- * for InternalOrder-backed sales (PlatformLedgerEntry FK); MashUp and checker
- * sales pass null and carry the reference instead.
+ * Post the reseller and platform sides together inside a caller-owned
+ * transaction. Order-backed credits are permitted only after verified payment
+ * and supplier completion. Existing order rows are inspected by orderId so
+ * retries can repair a missing counterpart without duplicating either share.
  */
+export async function creditResellerForSaleTx(tx: ProfitTx, input: {
+  resellerId: string;
+  reference: string;
+  sellingPriceMinor: number;
+  basePriceMinor?: number | null;
+  orderId?: string | null;
+}): Promise<CreditResult> {
+  if (input.orderId) {
+    const order = await tx.internalOrder.findUnique({
+      where: { id: input.orderId },
+      select: { resellerId: true, paymentStatus: true, supplierStatus: true },
+    });
+    if (!order || order.resellerId !== input.resellerId || order.paymentStatus !== "payment_verified" || order.supplierStatus !== "completed") {
+      return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "order is not verified and completed" };
+    }
+  }
+
+  const reseller = await tx.reseller.findUnique({ where: { id: input.resellerId } });
+  if (!reseller) return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "reseller not found" };
+
+  const computedCredit = resolveResellerCreditMinor(input.sellingPriceMinor, input.basePriceMinor ?? null, reseller.commissionBp);
+  const parentId = reseller.parentResellerId && reseller.parentResellerId !== reseller.id ? reseller.parentResellerId : null;
+  const empty: CreditResult = { credited: false, resellerCreditMinor: computedCredit, parentCreditMinor: 0, parentResellerId: parentId, detail: "nothing to credit" };
+  if (computedCredit <= 0) return empty;
+
+  const ownRow = await tx.resellerEarningsLedger.findFirst({
+    where: input.orderId
+      ? { resellerId: reseller.id, orderId: input.orderId, creditMinor: { gt: 0 } }
+      : { resellerId: reseller.id, reference: input.reference, creditMinor: { gt: 0 } },
+    orderBy: { createdAt: "asc" },
+  });
+  const ownPlatform = input.orderId
+    ? await tx.platformLedgerEntry.findFirst({
+        where: { orderId: input.orderId, entryType: "commission", reference: { not: { startsWith: "override:" } } },
+        orderBy: { createdAt: "asc" },
+      })
+    : await tx.platformLedgerEntry.findFirst({ where: { entryType: "commission", reference: input.reference } });
+  const ownCredit = ownRow?.creditMinor ?? (ownPlatform && ownPlatform.amountMinor < 0 ? -ownPlatform.amountMinor : computedCredit);
+  const ownReference = ownRow?.reference ?? ownPlatform?.reference ?? input.reference;
+  let changed = false;
+
+  if (!ownRow) {
+    await tx.resellerEarningsLedger.create({
+      data: { resellerId: reseller.id, orderId: input.orderId ?? null, creditMinor: ownCredit, status: "available", reference: ownReference },
+    });
+    changed = true;
+  }
+  if (!ownPlatform) {
+    await tx.platformLedgerEntry.create({
+      data: { orderId: input.orderId ?? null, entryType: "commission", amountMinor: -ownCredit, currency: "GHS", reference: ownReference },
+    });
+  }
+
+  let parentCredit = 0;
+  if (parentId) {
+    const parent = await tx.reseller.findUnique({ where: { id: parentId } });
+    const parentReference = `override:${input.reference}`;
+    const parentRow = input.orderId
+      ? await tx.resellerEarningsLedger.findFirst({
+          where: { resellerId: parentId, orderId: input.orderId, reference: { startsWith: "override:" }, creditMinor: { gt: 0 } },
+          orderBy: { createdAt: "asc" },
+        })
+      : await tx.resellerEarningsLedger.findFirst({ where: { resellerId: parentId, reference: parentReference, creditMinor: { gt: 0 } } });
+    const parentPlatform = input.orderId
+      ? await tx.platformLedgerEntry.findFirst({ where: { orderId: input.orderId, entryType: "commission", reference: { startsWith: "override:" } } })
+      : await tx.platformLedgerEntry.findFirst({ where: { entryType: "commission", reference: parentReference } });
+
+    if (parentRow || parentPlatform) {
+      parentCredit = parentRow?.creditMinor ?? (parentPlatform && parentPlatform.amountMinor < 0 ? -parentPlatform.amountMinor : 0);
+      const ref = parentRow?.reference ?? parentPlatform?.reference ?? parentReference;
+      if (!parentRow && parentCredit > 0) {
+        await tx.resellerEarningsLedger.create({
+          data: { resellerId: parentId, orderId: input.orderId ?? null, creditMinor: parentCredit, status: "available", reference: ref },
+        });
+        changed = true;
+      }
+      if (!parentPlatform && parentCredit > 0) {
+        await tx.platformLedgerEntry.create({
+          data: { orderId: input.orderId ?? null, entryType: "commission", amountMinor: -parentCredit, currency: "GHS", reference: ref },
+        });
+      }
+    } else if (parent?.status === "active" && parent.subAgentOverrideBp > 0) {
+      parentCredit = Math.round((ownCredit * parent.subAgentOverrideBp) / 10000);
+      if (parentCredit > 0) {
+        await tx.resellerEarningsLedger.create({
+          data: { resellerId: parentId, orderId: input.orderId ?? null, creditMinor: parentCredit, status: "available", reference: parentReference },
+        });
+        await tx.platformLedgerEntry.create({
+          data: { orderId: input.orderId ?? null, entryType: "commission", amountMinor: -parentCredit, currency: "GHS", reference: parentReference },
+        });
+        changed = true;
+      }
+    }
+  }
+
+  return {
+    credited: changed,
+    resellerCreditMinor: ownCredit,
+    parentCreditMinor: parentCredit,
+    parentResellerId: parentId,
+    detail: changed
+      ? `posted reseller share ${ownCredit} pesewas${parentCredit ? ` and parent override ${parentCredit} pesewas` : ""}`
+      : "ledger allocation already exists",
+  };
+}
+
+/** Convenience transaction wrapper for non-order callers and legacy paths. */
 export async function creditResellerForSale(input: {
   resellerId: string;
   reference: string;
@@ -47,110 +149,45 @@ export async function creditResellerForSale(input: {
   basePriceMinor?: number | null;
   orderId?: string | null;
 }): Promise<CreditResult> {
-  // InternalOrder-backed credits are authoritative earnings only after both
-  // payment verification and provider-confirmed completion. Enforce this here
-  // as well as at call sites so later callers cannot credit pending orders.
-  if (input.orderId) {
-    const order = await db.internalOrder.findUnique({ where: { id: input.orderId }, select: { resellerId: true, paymentStatus: true, supplierStatus: true } });
-    if (!order || order.resellerId !== input.resellerId || order.paymentStatus !== "payment_verified" || order.supplierStatus !== "completed") {
-      return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "order is not verified and completed" };
-    }
-  }
-  const reseller = await db.reseller.findUnique({ where: { id: input.resellerId } });
-  if (!reseller) return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "reseller not found" };
-
-  // The reseller's visible markup is the source of truth for storefront sales.
-  const credit = resolveResellerCreditMinor(input.sellingPriceMinor, input.basePriceMinor ?? null, reseller.commissionBp);
-  const empty: CreditResult = { credited: false, resellerCreditMinor: credit, parentCreditMinor: 0, parentResellerId: reseller.parentResellerId ?? null, detail: "nothing to credit" };
-  if (credit <= 0) return empty;
-
-  // Idempotency: this sale's commission row must not exist yet.
-  const existing = await db.resellerEarningsLedger.findFirst({
-    where: { resellerId: reseller.id, reference: input.reference, creditMinor: { gt: 0 } },
-  });
-  if (existing) return { credited: false, resellerCreditMinor: credit, parentCreditMinor: 0, parentResellerId: reseller.parentResellerId ?? null, detail: "already credited" };
-
-  await db.resellerEarningsLedger.create({
-    data: {
-      resellerId: reseller.id,
-      orderId: input.orderId ?? null,
-      creditMinor: credit,
-      status: "available",
-      reference: input.reference,
-    },
-  });
-  if (input.orderId) {
-    await db.platformLedgerEntry.create({
-      data: { orderId: input.orderId, entryType: "commission", amountMinor: -credit, currency: "GHS", reference: input.reference },
-    });
-  } else {
-    await db.platformLedgerEntry.create({
-      data: { entryType: "commission", amountMinor: -credit, currency: "GHS", reference: input.reference },
-    });
-  }
-
-  // Parent override: a share of the child's commission (company tree).
-  let parentCredit = 0;
-  let parentId: string | null = reseller.parentResellerId ?? null;
-  if (parentId && parentId !== reseller.id) {
-    const parent = await db.reseller.findUnique({ where: { id: parentId } });
-    if (parent && parent.status === "active" && parent.subAgentOverrideBp > 0) {
-      parentCredit = Math.round((credit * parent.subAgentOverrideBp) / 10000);
-      if (parentCredit > 0) {
-        const dup = await db.resellerEarningsLedger.findFirst({
-          where: { resellerId: parent.id, reference: `override:${input.reference}` },
-        });
-        if (!dup) {
-          await db.resellerEarningsLedger.create({
-            data: {
-              resellerId: parent.id,
-              orderId: input.orderId ?? null,
-              creditMinor: parentCredit,
-              status: "available",
-              reference: `override:${input.reference}`,
-            },
-          });
-          await db.platformLedgerEntry.create({
-            data: { orderId: input.orderId ?? null, entryType: "commission", amountMinor: -parentCredit, currency: "GHS", reference: `override:${input.reference}` },
-          });
-        }
-      }
-    } else if (!parent) {
-      parentId = null;
-    }
-  }
-
-  return {
-    credited: true,
-    resellerCreditMinor: credit,
-    parentCreditMinor: parentCredit,
-    parentResellerId: parentId,
-    detail: `reseller credited ${credit}pesewas${parentCredit ? `, parent override ${parentCredit}pesewas` : ""}`,
-  };
+  return db.$transaction((tx) => creditResellerForSaleTx(tx, input));
 }
 
-/** Available balance in pesewas: credits minus paid/held debits and pending holds.
- *  Pending manual requests reserve funds through the request table until marked
- *  paid or rejected; legacy approved/queued/processing rows use held ledger debits. */
-type BalanceReader = Pick<typeof db, "resellerEarningsLedger" | "withdrawalRequest" | "adminPayout">;
+/**
+ * Available balance includes only verified, supplier-completed order credits,
+ * plus non-order ledger activity and outstanding withdrawal reservations.
+ */
+type BalanceReader = Pick<typeof db, "resellerEarningsLedger" | "withdrawalRequest" | "adminPayout" | "internalOrder">;
+
+/** Ledger credits realized from any eligible linked order, including a parent's override on a child order. */
+export async function resellerRealizedOrderLedgerRows(resellerId: string, client: BalanceReader = db) {
+  const rows = await client.resellerEarningsLedger.findMany({
+    where: { resellerId, orderId: { not: null }, status: { in: ["available", "held", "withdrawn"] } },
+    select: { orderId: true, creditMinor: true, debitMinor: true, status: true },
+  });
+  const orderIds = [...new Set(rows.map((row) => row.orderId).filter((id): id is string => Boolean(id)))];
+  if (orderIds.length === 0) return [];
+  const eligibleOrders = await client.internalOrder.findMany({
+    where: { id: { in: orderIds }, paymentStatus: "payment_verified", supplierStatus: "completed" },
+    select: { id: true },
+  });
+  const eligibleIds = new Set(eligibleOrders.map((order) => order.id));
+  return rows.filter((row) => row.orderId && eligibleIds.has(row.orderId));
+}
 
 export async function resellerAvailableBalanceMinor(resellerId: string, client: BalanceReader = db): Promise<number> {
-  const [totals, held, adminHeld] = await Promise.all([
+  const [orderRows, nonOrderTotals, held, adminHeld] = await Promise.all([
+    resellerRealizedOrderLedgerRows(resellerId, client),
     client.resellerEarningsLedger.aggregate({
-      where: { resellerId, status: { in: ["available", "held", "withdrawn"] } },
+      where: { resellerId, orderId: null, status: { in: ["available", "held", "withdrawn"] } },
       _sum: { creditMinor: true, debitMinor: true },
     }),
-    client.withdrawalRequest.aggregate({
-      where: { resellerId, status: "pending" },
-      _sum: { amountMinor: true },
-    }),
-    client.adminPayout.aggregate({
-      where: { resellerId, kind: "reseller", status: { in: ["pending", "processing", "review"] } },
-      _sum: { amountMinor: true },
-    }),
+    client.withdrawalRequest.aggregate({ where: { resellerId, status: "pending" }, _sum: { amountMinor: true } }),
+    client.adminPayout.aggregate({ where: { resellerId, kind: "reseller", status: { in: ["pending", "processing", "review"] } }, _sum: { amountMinor: true } }),
   ]);
-  const credit = totals._sum.creditMinor ?? 0;
-  const debit = totals._sum.debitMinor ?? 0;
+  const orderCredit = orderRows.reduce((sum, row) => sum + row.creditMinor, 0);
+  const orderDebit = orderRows.reduce((sum, row) => sum + row.debitMinor, 0);
+  const credit = orderCredit + (nonOrderTotals._sum.creditMinor ?? 0);
+  const debit = orderDebit + (nonOrderTotals._sum.debitMinor ?? 0);
   const pending = held._sum.amountMinor ?? 0;
   const adminPending = adminHeld._sum.amountMinor ?? 0;
   return credit - debit - pending - adminPending;

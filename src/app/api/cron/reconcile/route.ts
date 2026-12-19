@@ -2,51 +2,8 @@ import { NextRequest } from "next/server";
 import { err, ok } from "@/lib/api";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { reconcileOutstandingOrders, fulfilPaidOrder, healthCheckSupplier, snapshotWallet } from "@/lib/routing";
-import { confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
-
-/** Verify a bounded batch of pending platform Paystack intents; unknown/error results stay pending. */
-async function verifyPendingPaystackIntents() {
-  const intents = await db.paymentIntent.findMany({
-    where: {
-      provider: "paystack",
-      status: { in: ["created", "payment_pending"] },
-      order: { paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] }, adminDeletedAt: null },
-    },
-    select: { id: true, providerReference: true },
-    orderBy: { createdAt: "asc" },
-    take: 9,
-  });
-  const result = { checked: intents.length, verified: 0, failed: 0, pending: 0, mismatched: 0, errors: 0 };
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < intents.length) {
-      const intent = intents[cursor++];
-      try {
-        const verified = await getPaymentAdapter("paystack").verify(intent.providerReference);
-        if (verified.status === "payment_verified") {
-          const confirmation = await confirmPaymentSuccess(intent.id, {
-            amountMinor: verified.amountMinor,
-            currency: verified.currency,
-            gatewayFeeMinor: verified.feeMinor,
-          });
-          if (confirmation.mismatch) result.mismatched += 1;
-          else result.verified += 1;
-        } else if (verified.status === "payment_failed") {
-          if (await markPaymentFailed(intent.id)) result.failed += 1;
-          else result.pending += 1;
-        } else {
-          result.pending += 1;
-        }
-      } catch {
-        // Network/provider/configuration failures are unverifiable, not failed payments.
-        result.errors += 1;
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(3, intents.length) }, () => worker()));
-  return result;
-}
+import { reconcileOutstandingOrders, fulfilPaidOrder, healthCheckSupplier, snapshotWallet, repairCompletedOrderFinancials } from "@/lib/routing";
+import { verifyPendingPaystackIntents } from "@/lib/payment-reconciliation";
 
 /**
  * GET|POST /api/cron/reconcile - scheduled ops worker (section 10.3):
@@ -81,6 +38,8 @@ async function handle(req: NextRequest) {
     }
   }
 
+  const financialRepair = await repairCompletedOrderFinancials(50);
+
   const suppliers = await db.supplier.findMany({ where: { enabled: true } });
   const health: Array<{ code: string; status: string }> = [];
   for (const s of suppliers) {
@@ -113,7 +72,7 @@ async function handle(req: NextRequest) {
     mashupDispatch.push(`${m.publicReference}: ${r.detail}`);
   }
 
-  return ok({ reconcile, paystackVerification, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
+  return ok({ reconcile, paystackVerification, financialRepair, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
 }
 
 export const GET = handle;

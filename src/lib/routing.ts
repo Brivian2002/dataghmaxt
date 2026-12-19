@@ -433,45 +433,94 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
 
 export async function markOrderCompleted(orderId: string, supplierId: string, costMinor: number, supplierReference: string): Promise<void> {
   const order = await db.internalOrder.findUnique({ where: { id: orderId }, include: { customer: true } });
-  if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED || ![PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING].includes(order.paymentStatus as never)) return;
+  if (!order || ![PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING].includes(order.paymentStatus as never)) return;
 
-  // Atomic guard: simultaneous webhooks/polls must not duplicate ledger or profit entries.
-  const claimed = await db.internalOrder.updateMany({
-    where: { id: orderId, paymentStatus: { in: [PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING] }, supplierStatus: { not: SUPPLIER_STATUS.COMPLETED } },
-    data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId },
-  });
-  if (claimed.count === 0) return;
-  await db.fulfilmentClaim.updateMany({
-    where: { internalOrderId: orderId, status: "active" },
-    data: { status: "resolved", resolvedAt: new Date() },
-  });
-  await db.supplierOrderAttempt.updateMany({
-    where: { internalOrderId: orderId, supplierReference, status: ATTEMPT_STATUS.ACCEPTED },
-    data: { resolutionStatus: SUPPLIER_STATUS.COMPLETED },
-  });
-
-  // Prefer a supplier-reported cost. If the provider omitted it, use only the
-  // immutable checkout snapshot; never record an unknown cost as zero.
-  const recordedCost = Number.isSafeInteger(costMinor) && costMinor > 0 ? costMinor : order.costPriceMinor;
-  if (recordedCost != null && Number.isSafeInteger(recordedCost) && recordedCost > 0) {
-    await db.platformLedgerEntry.create({
-      data: { orderId, entryType: "supplier_cost", amountMinor: -recordedCost, currency: "GHS", reference: costMinor > 0 ? supplierReference : `checkout-snapshot:${order.publicReference}` },
+  // Claim and post every financial row together. A failure rolls back the
+  // completion marker too, so the supplier completion can safely be retried.
+  await db.$transaction(async (tx) => {
+    const claimed = await tx.internalOrder.updateMany({
+      where: {
+        id: orderId,
+        paymentStatus: { in: [PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUND_PENDING] },
+        financialsPostedAt: null,
+      },
+      data: {
+        supplierStatus: SUPPLIER_STATUS.COMPLETED,
+        ...(supplierId ? { actualSupplierId: supplierId } : {}),
+        financialsPostedAt: new Date(),
+      },
     });
-  }
+    if (claimed.count === 0) return;
 
-  // Profit sharing: reseller commission + parent override (company tree).
-  if (order.resellerId) {
-    const { creditResellerForSale } = await import("@/lib/profit");
-    await creditResellerForSale({
-      resellerId: order.resellerId,
-      reference: supplierReference || order.publicReference,
-      sellingPriceMinor: order.sellingPriceMinor,
-      // Legacy orders without a base snapshot use the documented commission
-      // fallback; current catalogue prices must not rewrite historical profit.
-      basePriceMinor: order.basePriceMinor,
-      orderId,
+    await tx.fulfilmentClaim.updateMany({
+      where: { internalOrderId: orderId, status: "active" },
+      data: { status: "resolved", resolvedAt: new Date() },
     });
+    await tx.supplierOrderAttempt.updateMany({
+      where: { internalOrderId: orderId, supplierReference, status: ATTEMPT_STATUS.ACCEPTED },
+      data: { resolutionStatus: SUPPLIER_STATUS.COMPLETED },
+    });
+
+    // Prefer a supplier-reported cost; otherwise use only the immutable
+    // checkout snapshot. Unknown cost remains unknown, never zero.
+    const recordedCost = Number.isSafeInteger(costMinor) && costMinor > 0 ? costMinor : order.costPriceMinor;
+    if (recordedCost != null && Number.isSafeInteger(recordedCost) && recordedCost > 0) {
+      const existingCost = await tx.platformLedgerEntry.findFirst({ where: { orderId, entryType: "supplier_cost" } });
+      if (!existingCost) {
+        const reference = costMinor > 0 && supplierReference && !supplierReference.startsWith("checkout-snapshot:")
+          ? supplierReference
+          : `checkout-snapshot:${order.publicReference}`;
+        await tx.platformLedgerEntry.create({
+          data: { orderId, entryType: "supplier_cost", amountMinor: -recordedCost, currency: "GHS", reference },
+        });
+      }
+    }
+
+    // A customer-facing reseller share is available only for a verified sale
+    // that the supplier has completed successfully.
+    if (order.resellerId && order.paymentStatus === PAYMENT_STATUS.PAYMENT_VERIFIED) {
+      const { creditResellerForSaleTx } = await import("@/lib/profit");
+      await creditResellerForSaleTx(tx, {
+        resellerId: order.resellerId,
+        reference: order.publicReference,
+        sellingPriceMinor: order.sellingPriceMinor,
+        basePriceMinor: order.basePriceMinor,
+        orderId,
+      });
+    }
+  });
+}
+
+/** Repair a bounded batch of verified, completed orders not financially posted by an older run. */
+export async function repairCompletedOrderFinancials(limit = 20, resellerId?: string): Promise<{ checked: number; attempted: number; errors: number }> {
+  const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 20;
+  const orders = await db.internalOrder.findMany({
+    where: {
+      paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED,
+      supplierStatus: SUPPLIER_STATUS.COMPLETED,
+      financialsPostedAt: null,
+      ...(resellerId ? { resellerId } : {}),
+    },
+    orderBy: { createdAt: "asc" },
+    take: boundedLimit,
+    select: { id: true, publicReference: true, actualSupplierId: true, homeSupplierId: true, costPriceMinor: true },
+  });
+  let attempted = 0;
+  let errors = 0;
+  for (const order of orders) {
+    attempted += 1;
+    try {
+      await markOrderCompleted(
+        order.id,
+        order.actualSupplierId ?? order.homeSupplierId ?? "",
+        order.costPriceMinor ?? 0,
+        `checkout-snapshot:${order.publicReference}`,
+      );
+    } catch {
+      errors += 1;
+    }
   }
+  return { checked: orders.length, attempted, errors };
 }
 
 /** Refresh a paid in-flight order from the supplier's authoritative status. */

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { AdminPaymentAutoVerifier } from "@/components/admin-payment-auto-verifier";
 
 const GROUPS = [
   {
@@ -58,6 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <DashboardShell user={user} groups={GROUPS} title="Super Admin" subtitle="Store control, catalogue, routing and finances">
+      <AdminPaymentAutoVerifier />
       {children}
     </DashboardShell>
   );

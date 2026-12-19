@@ -13,6 +13,7 @@
 import { db } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
+import { creditResellerForSaleTx } from "@/lib/profit";
 
 interface StoreTxnRow {
   reference: string;
@@ -193,47 +194,65 @@ async function confirmStorePayment(intent: {
   id: string;
   internalOrderId: string;
   amountMinor: number;
-  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; sku: string; basePriceMinor: number | null; costPriceMinor: number | null };
+  order: { id: string; publicReference: string; resellerId: string | null; sellingPriceMinor: number; basePriceMinor: number | null; costPriceMinor: number | null };
 }): Promise<{ verified: boolean; credited: boolean }> {
-  const updated = await db.paymentIntent.updateMany({
-    where: { id: intent.id, status: { not: "payment_verified" } },
-    data: { status: "payment_verified", verifiedAt: new Date() },
-  });
-  if (updated.count === 0) return { verified: false, credited: false };
+  return db.$transaction(async (tx) => {
+    const intentClaim = await tx.paymentIntent.updateMany({
+      where: { id: intent.id, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } },
+      data: { status: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date() },
+    });
+    if (intentClaim.count === 0) return { verified: false, credited: false };
 
-  await db.internalOrder.update({
-    where: { id: intent.internalOrderId },
-    data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, supplierStatus: SUPPLIER_STATUS.COMPLETED },
-  });
+    const orderClaim = await tx.internalOrder.updateMany({
+      where: {
+        id: intent.internalOrderId,
+        paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING] },
+      },
+      data: {
+        paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED,
+        supplierStatus: SUPPLIER_STATUS.COMPLETED,
+        financialsPostedAt: new Date(),
+      },
+    });
+    if (orderClaim.count === 0) throw new Error("Store order is no longer awaiting payment");
 
-  const saleReference = `store-sale:${intent.order.publicReference}`;
-  const existingSale = await db.platformLedgerEntry.findFirst({ where: { entryType: "sale", reference: saleReference } });
-  if (!existingSale) await db.platformLedgerEntry.create({ data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: "GHS", reference: saleReference } });
-
-  // Upstream cost of the store-fulfilled bundle, snapshotted at checkout - the
-  // admin's margin on this sale is base - cost (recorded once, idempotent).
-  if (intent.order.costPriceMinor != null && intent.order.costPriceMinor > 0) {
-    const costReference = `store-cost:${intent.order.publicReference}`;
-    const existingCost = await db.platformLedgerEntry.findFirst({ where: { entryType: "supplier_cost", reference: costReference } });
-    if (!existingCost) {
-      await db.platformLedgerEntry.create({
-        data: { orderId: intent.internalOrderId, entryType: "supplier_cost", amountMinor: -intent.order.costPriceMinor, currency: "GHS", reference: costReference },
+    const saleReference = `store-sale:${intent.order.publicReference}`;
+    const existingSale = await tx.platformLedgerEntry.findFirst({ where: { orderId: intent.internalOrderId, entryType: "sale" } });
+    if (!existingSale) {
+      await tx.platformLedgerEntry.create({
+        data: { orderId: intent.internalOrderId, entryType: "sale", amountMinor: intent.amountMinor, currency: "GHS", reference: saleReference },
       });
     }
-  }
 
-  if (!intent.order.resellerId) return { verified: true, credited: false };
-  // Reseller profit = their markup over the admin's price, snapshotted at
-  // checkout; base-priced referral sales fall back to the configured commission.
-  const { creditResellerForSale } = await import("@/lib/profit");
-  const credit = await creditResellerForSale({
-    resellerId: intent.order.resellerId,
-    reference: intent.order.publicReference,
-    sellingPriceMinor: intent.order.sellingPriceMinor,
-    basePriceMinor: intent.order.basePriceMinor ?? (await db.product.findUnique({ where: { sku: intent.order.sku }, select: { sellingPriceMinor: true } }))?.sellingPriceMinor ?? null,
-    orderId: intent.order.id,
+    // Cost is always the checkout snapshot; a later catalogue price change must
+    // never rewrite the admin's original margin calculation.
+    if (intent.order.costPriceMinor != null && intent.order.costPriceMinor > 0) {
+      const existingCost = await tx.platformLedgerEntry.findFirst({ where: { orderId: intent.internalOrderId, entryType: "supplier_cost" } });
+      if (!existingCost) {
+        await tx.platformLedgerEntry.create({
+          data: {
+            orderId: intent.internalOrderId,
+            entryType: "supplier_cost",
+            amountMinor: -intent.order.costPriceMinor,
+            currency: "GHS",
+            reference: `store-cost:${intent.order.publicReference}`,
+          },
+        });
+      }
+    }
+
+    if (!intent.order.resellerId) return { verified: true, credited: false };
+    const credit = await creditResellerForSaleTx(tx, {
+      resellerId: intent.order.resellerId,
+      reference: intent.order.publicReference,
+      sellingPriceMinor: intent.order.sellingPriceMinor,
+      // Legacy rows without a snapshot keep the configured commission fallback;
+      // never substitute today's catalogue price for historical order data.
+      basePriceMinor: intent.order.basePriceMinor,
+      orderId: intent.order.id,
+    });
+    return { verified: true, credited: credit.credited };
   });
-  return { verified: true, credited: credit.credited };
 }
 
 export interface StoreSyncResult {

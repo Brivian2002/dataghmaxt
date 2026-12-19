@@ -3,6 +3,8 @@ import { getSessionUser } from "@/lib/auth";
 import { StatCard, Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
+import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
+import { repairCompletedOrderFinancials } from "@/lib/routing";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const metadata = { title: "Earnings" };
@@ -17,21 +19,18 @@ export default async function ResellerEarningsPage() {
   // Live money check: confirm this agent's pending store-handoff payments
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
+  await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
 
   const entries = await db.resellerEarningsLedger.findMany({
     where: { resellerId: reseller.id },
     orderBy: { createdAt: "desc" },
     take: 100,
   });
-  const [orderEarnings, verifiedOrders] = await Promise.all([
-    db.resellerEarningsLedger.findMany({ where: { resellerId: reseller.id, orderId: { not: null } }, select: { orderId: true, creditMinor: true, debitMinor: true, status: true } }),
-    db.internalOrder.findMany({ where: { resellerId: reseller.id, paymentStatus: { in: ["payment_verified", "refunded", "chargeback"] } }, select: { id: true, paymentStatus: true, sellingPriceMinor: true, basePriceMinor: true } }),
-  ]);
+  const orderEarnings = await resellerRealizedOrderLedgerRows(reseller.id);
   const orderIds = entries.map((entry) => entry.orderId).filter((id): id is string => Boolean(id));
-  const orders = await db.internalOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, sellingPriceMinor: true, basePriceMinor: true, paymentStatus: true } });
+  const orders = await db.internalOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, sellingPriceMinor: true, basePriceMinor: true, paymentStatus: true, supplierStatus: true } });
   const orderById = new Map(orders.map((order) => [order.id, order]));
-  const verifiedIds = new Set(verifiedOrders.map((order) => order.id));
-  const verifiedLedger = orderEarnings.filter((row) => row.orderId && verifiedIds.has(row.orderId));
+  const verifiedLedger = orderEarnings;
   const total = verifiedLedger.reduce((sum, row) => sum + row.creditMinor - row.debitMinor, 0);
   const available = await resellerAvailableBalanceMinor(reseller.id);
   const pending = verifiedLedger.filter((e) => e.status === "pending").reduce((a, e) => a + e.creditMinor - e.debitMinor, 0);
@@ -57,16 +56,21 @@ export default async function ResellerEarningsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/10">
-            {entries.map((e) => (
-              <tr key={e.id} className="hover:bg-white/5">
-                <td className="td text-xs">{new Date(e.createdAt).toLocaleString("en-GB")}</td>
-                <td className="td text-xs">{e.orderId ? (() => { const order = orderById.get(e.orderId); return order ? `${formatGHS(order.sellingPriceMinor)} / ${order.basePriceMinor == null ? "base unknown" : formatGHS(order.basePriceMinor)}` : "—"; })() : "—"}</td>
-                <td className="td text-xs">{e.orderId && orderById.get(e.orderId)?.paymentStatus && ["payment_verified", "refunded", "chargeback"].includes(orderById.get(e.orderId)!.paymentStatus) ? formatGHS(e.creditMinor - e.debitMinor) : "Unverified"}</td>
-                <td className="td font-bold text-brand-goldHover">{formatGHS(e.creditMinor - e.debitMinor)}</td>
-                <td className="td"><Badge tone={e.status === "available" ? "success" : "warn"}>{e.status}</Badge></td>
-                <td className="td text-xs">{e.reference ?? "—"}</td>
-              </tr>
-            ))}
+            {entries.map((e) => {
+              const order = e.orderId ? orderById.get(e.orderId) : null;
+              const eligible = !e.orderId || (order?.paymentStatus === "payment_verified" && order.supplierStatus === "completed");
+              const net = e.creditMinor - e.debitMinor;
+              return (
+                <tr key={e.id} className="hover:bg-white/5">
+                  <td className="td text-xs">{new Date(e.createdAt).toLocaleString("en-GB")}</td>
+                  <td className="td text-xs">{order ? `${formatGHS(order.sellingPriceMinor)} / ${order.basePriceMinor == null ? "base unknown" : formatGHS(order.basePriceMinor)}` : "—"}</td>
+                  <td className="td text-xs">{e.orderId ? (eligible ? formatGHS(net) : "Not available") : "—"}</td>
+                  <td className="td font-bold text-brand-goldHover">{eligible ? formatGHS(net) : "Not available"}</td>
+                  <td className="td"><Badge tone={eligible && e.status === "available" ? "success" : "warn"}>{eligible ? e.status : "not available"}</Badge></td>
+                  <td className="td text-xs">{e.reference ?? "—"}</td>
+                </tr>
+              );
+            })}
             {entries.length === 0 ? (
               <tr><td className="td text-slate-400" colSpan={6}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
             ) : null}

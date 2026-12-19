@@ -284,6 +284,9 @@ model InternalOrder {
   // supplier side: none | dispatch_pending | supplier_processing | completed |
   //                supplier_failed | manual_review | cancelled
   supplierStatus   String   @default("none")
+  // Set in the same transaction as the completed-sale cost and profit ledger rows.
+  // Null means the order still needs safe financial posting/recovery.
+  financialsPostedAt DateTime?
   homeSupplierId   String?
   homeSupplier     Supplier? @relation("HomeSupplier", fields: [homeSupplierId], references: [id])
   actualSupplierId String?
@@ -292,6 +295,7 @@ model InternalOrder {
   adminDeletedBy   String?
   adminDeleteReason String?
   @@index([adminDeletedAt, createdAt])
+  @@index([paymentStatus, supplierStatus, financialsPostedAt, createdAt])
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

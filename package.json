@@ -13,7 +13,8 @@
     "db:push:sqlite": "node scripts/swap-prisma.mjs && prisma db push --schema prisma/schema.sqlite.prisma --skip-generate && prisma generate --schema prisma/schema.sqlite.prisma && node prisma/bootstrap.mjs",
     "db:push:postgres": "prisma db push && prisma generate && node prisma/bootstrap.mjs",
     "db:bootstrap": "node prisma/bootstrap.mjs",
-    "db:sync:simple": "node prisma/sync-simple.mjs"
+    "db:sync:simple": "node prisma/sync-simple.mjs",
+    "test:profit": "node scripts/test-profit-ledger.cjs"
   },
   "dependencies": {
     "@prisma/client": "^6.10.0",

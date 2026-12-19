@@ -46,10 +46,15 @@ export function PaymentsAdminClient() {
 
   useEffect(() => {
     void load();
+    const onAutoPaymentCheck = () => void load();
+    window.addEventListener("admin-payment-check-complete", onAutoPaymentCheck);
     const timer = window.setInterval(() => {
       void syncStore();
     }, 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("admin-payment-check-complete", onAutoPaymentCheck);
+    };
   }, []);
 
   async function verify(providerReference: string) {
@@ -138,9 +143,10 @@ export function PaymentsAdminClient() {
         </table>
       </div>
       <p className="text-xs text-slate-400">
-        Verification checks the documented DataMart Store API order by reference. A delivery-complete status alone is
-        not payment proof; reconciliation requires an explicit successful payment status, completed order, and exact
-        amount match. Reseller profits are credited only after those checks pass.
+        Paystack payments are checked automatically every 30 seconds while an admin page is open, using the provider&apos;s
+        exact reference, amount and currency. Legacy DataMart store handoffs still require an explicit successful payment
+        status and exact amount match; delivery status alone is not payment proof. Reseller earnings are credited only
+        after verified payment and completed fulfilment.
       </p>
     </div>
   );

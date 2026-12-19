@@ -6,6 +6,8 @@ import { formatGHC } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { StoreLinkCard } from "@/components/store-link-card";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
+import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
+import { repairCompletedOrderFinancials } from "@/lib/routing";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +28,7 @@ export default async function ResellerOverview() {
   // Live money check: confirm this agent's pending store-handoff payments
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
+  await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const [customers, orders, verifiedOrderCount, completedCount, allOrderCount, monthSales, earningsRows, availableMinor] = await Promise.all([
@@ -40,7 +43,7 @@ export default async function ResellerOverview() {
     db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: "payment_verified", supplierStatus: "completed" } }),
     db.internalOrder.count({ where: { resellerId: reseller.id } }),
     db.internalOrder.aggregate({ where: { resellerId: reseller.id, paymentStatus: "payment_verified", createdAt: { gte: monthStart } }, _sum: { sellingPriceMinor: true } }),
-    db.resellerEarningsLedger.findMany({ where: { resellerId: reseller.id, orderId: { not: null } }, select: { creditMinor: true, debitMinor: true } }),
+    resellerRealizedOrderLedgerRows(reseller.id),
     resellerAvailableBalanceMinor(reseller.id),
   ]);
   const totalEarningsMinor = earningsRows.reduce((sum, row) => sum + row.creditMinor - row.debitMinor, 0);

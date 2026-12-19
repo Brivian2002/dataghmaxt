@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { err, ok, withAuth } from "@/lib/api";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
+import { repairCompletedOrderFinancials } from "@/lib/routing";
 import { maskPhone } from "@/lib/phone";
 
 export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { params, user }) => {
@@ -11,8 +12,9 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
     include: { user: { select: { email: true } }, parent: { select: { username: true, storeName: true } } },
   });
   if (!reseller) return err("Reseller not found", 404);
+  await repairCompletedOrderFinancials(20, id).catch(() => null);
 
-  const [orders, ledger, withdrawals, availableMinor, lifetimeCount, verifiedCount, completedCount, sales, eligibleOrders] = await Promise.all([
+  const [orders, ledger, withdrawals, availableMinor, lifetimeCount, verifiedCount, completedCount, sales] = await Promise.all([
     db.internalOrder.findMany({
       where: { resellerId: id }, orderBy: { createdAt: "desc" }, take: 500,
       include: { customer: { select: { normalizedPhone: true, name: true } }, intents: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } } },
@@ -24,10 +26,13 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
     db.internalOrder.count({ where: { resellerId: id, paymentStatus: "payment_verified" } }),
     db.internalOrder.count({ where: { resellerId: id, paymentStatus: "payment_verified", supplierStatus: "completed" } }),
     db.internalOrder.aggregate({ where: { resellerId: id, paymentStatus: "payment_verified" }, _sum: { sellingPriceMinor: true } }),
-    db.internalOrder.findMany({ where: { resellerId: id, paymentStatus: { in: ["payment_verified", "refunded", "chargeback"] } }, select: { id: true } }),
   ]);
 
   const allOrderEarnings = await db.resellerEarningsLedger.findMany({ where: { resellerId: id, orderId: { not: null } }, select: { orderId: true, creditMinor: true, debitMinor: true } });
+  const linkedOrderIds = [...new Set(allOrderEarnings.map((row) => row.orderId).filter((orderId): orderId is string => Boolean(orderId)))];
+  const eligibleOrders = linkedOrderIds.length
+    ? await db.internalOrder.findMany({ where: { id: { in: linkedOrderIds }, paymentStatus: "payment_verified", supplierStatus: "completed" }, select: { id: true } })
+    : [];
   const eligibleIds = new Set(eligibleOrders.map((order) => order.id));
   const lifetimeRealizedMinor = allOrderEarnings.filter((row) => row.orderId && eligibleIds.has(row.orderId)).reduce((sum, row) => sum + row.creditMinor - row.debitMinor, 0);
   const earningsByOrder = new Map<string, number>();
@@ -46,10 +51,20 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
       capacityGb: order.capacityGb, sellingPriceMinor: order.sellingPriceMinor,
       paymentStatus: order.paymentStatus, supplierStatus: order.supplierStatus,
       customerName: order.customer.name, customerPhone: order.customer.normalizedPhone,
-      resellerProfitMinor: ["payment_verified", "refunded", "chargeback"].includes(order.paymentStatus) ? earningsByOrder.get(order.id) ?? null : null,
+      resellerProfitMinor: order.paymentStatus === "payment_verified" && order.supplierStatus === "completed" ? earningsByOrder.get(order.id) ?? null : null,
       createdAt: order.createdAt,
     })),
-    earnings: ledger.map((row) => ({ id: row.id, reference: row.reference, creditMinor: row.creditMinor, debitMinor: row.debitMinor, status: row.status, createdAt: row.createdAt })),
+    earnings: ledger.map((row) => {
+      const eligible = !row.orderId || eligibleIds.has(row.orderId);
+      return {
+        id: row.id,
+        reference: row.reference,
+        creditMinor: eligible ? row.creditMinor : 0,
+        debitMinor: eligible ? row.debitMinor : 0,
+        status: eligible ? row.status : "not_available",
+        createdAt: row.createdAt,
+      };
+    }),
     withdrawals: withdrawals.map((row) => ({
       id: row.id, amountMinor: row.amountMinor, method: row.method, network: row.momoNetwork,
       recipientPhone: maskPhone(row.recipientPhone), status: row.status, adminNote: row.adminNote,

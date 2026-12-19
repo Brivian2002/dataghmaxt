@@ -187,7 +187,11 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
     async getWalletBalance() {
       const { body } = await call<RawOrderResponse>(developerMode ? "/balance" : "/api/store/v1/wallet/balance");
       const d = (body.data ?? body) as unknown as Record<string, unknown>;
-      const deposit = Number(d.deposit ?? d.balance ?? d.available ?? d.wallet_balance ?? 0);
+      const rawDeposit = d.deposit ?? d.balance ?? d.available ?? d.wallet_balance;
+      const deposit = Number(rawDeposit);
+      if (rawDeposit === undefined || rawDeposit === null || !Number.isFinite(deposit) || deposit < 0) {
+        throw new Error("DataMart wallet response did not contain a valid deposit balance");
+      }
       const earningsAvailable = Number(d.earnings_available ?? d.earningsAvailable ?? 0);
       const earningsPending = Number(d.earnings_pending ?? d.earningsPending ?? 0);
       return {

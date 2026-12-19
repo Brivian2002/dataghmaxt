@@ -5,6 +5,7 @@ import { PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
+import { ResellerOrdersRefresh } from "@/components/reseller-orders-refresh";
 
 export const metadata = { title: "My Orders" };
 export const dynamic = "force-dynamic";
@@ -43,6 +44,14 @@ export default async function ResellerOrdersPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-goldLight">Sales activity</p>
+          <h1 className="mt-1 text-2xl font-black tracking-tight text-white">My Orders</h1>
+          <p className="mt-1 text-sm text-slate-400">Payment verification and delivery status for your customers.</p>
+        </div>
+        <ResellerOrdersRefresh />
+      </div>
       <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[860px]">
           <thead className="border-b border-white/10 bg-white/5">

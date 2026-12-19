@@ -4,6 +4,7 @@ import { err, ok, withPublic } from "@/lib/api";
 import { maskPhone } from "@/lib/phone";
 import { orderStage, stageProgress, fourStageTracker, type FourStageTrackerView } from "@/lib/state";
 import { mashupStage, mashupProgress, refreshMashupFromUpstream } from "@/lib/mashup";
+import { refreshPaidOrderStatus } from "@/lib/routing";
 
 /**
  * GET /api/orders/:reference - public order tracking with masked recipient.
@@ -21,24 +22,30 @@ export const GET = withPublic<{ params: Promise<{ reference: string }> }>(async 
   });
 
   if (order) {
-    const stage = orderStage(order.paymentStatus, order.supplierStatus);
-    const four: FourStageTrackerView = fourStageTracker(order.paymentStatus, order.supplierStatus);
+    await refreshPaidOrderStatus(ref).catch(() => undefined);
+    const fresh = await db.internalOrder.findUnique({
+      where: { id: order.id },
+      include: { actualSupplier: { select: { displayName: true } } },
+    });
+    const current = fresh ?? order;
+    const stage = orderStage(current.paymentStatus, current.supplierStatus);
+    const four: FourStageTrackerView = fourStageTracker(current.paymentStatus, current.supplierStatus);
     return ok({
-      reference: order.publicReference,
-      sku: order.sku,
-      network: order.network,
-      capacityGb: order.capacityGb,
-      amountMinor: order.sellingPriceMinor,
-      currency: order.currency,
-      recipient: maskPhone(order.recipient),
-      paymentStatus: order.paymentStatus,
-      supplierStatus: order.supplierStatus,
+      reference: current.publicReference,
+      sku: current.sku,
+      network: current.network,
+      capacityGb: current.capacityGb,
+      amountMinor: current.sellingPriceMinor,
+      currency: current.currency,
+      recipient: maskPhone(current.recipient),
+      paymentStatus: current.paymentStatus,
+      supplierStatus: current.supplierStatus,
       stage,
       progress: stageProgress(stage),
       fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
-      supplierName: order.actualSupplier?.displayName ?? null,
-      createdAt: order.createdAt,
-      updatedAt: order.updatedAt,
+      supplierName: current.actualSupplier?.displayName ?? null,
+      createdAt: current.createdAt,
+      updatedAt: current.updatedAt,
       autoRefresh: !four.terminal,
     });
   }

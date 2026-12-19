@@ -17,6 +17,11 @@ import { marginMinor } from "@/lib/money";
 
 type PrismaTx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
+// Public tracking refreshes every few seconds. Throttle upstream status calls
+// per order so one open tracker cannot consume the supplier's API budget.
+const orderStatusPollAt = new Map<string, number>();
+const ORDER_STATUS_POLL_INTERVAL_MS = 45_000;
+
 interface CandidateEvaluation {
   supplierId: string;
   displayName: string;
@@ -386,7 +391,8 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
         // Poll once; stores usually confirm on the next call - otherwise the
         // reconcile job completes the order from the supplier's own status.
         const poll = await adapter.getOrder(result.supplierReference).catch(() => null);
-        if (poll && (poll.code === "order_completed" || poll.outcome === "accepted")) {
+        // An accepted response means queued/processing, not delivered.
+        if (poll?.code === "order_completed") {
           await markOrderCompleted(order.id, supplier.id, costMinor, result.supplierReference);
           return { outcome: "completed", supplierId: supplier.id, reference: result.supplierReference };
         }
@@ -429,7 +435,12 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
   const order = await db.internalOrder.findUnique({ where: { id: orderId }, include: { customer: true } });
   if (!order || order.supplierStatus === SUPPLIER_STATUS.COMPLETED) return;
 
-  await db.internalOrder.update({ where: { id: orderId }, data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId } });
+  // Atomic guard: simultaneous webhooks/polls must not duplicate ledger or profit entries.
+  const claimed = await db.internalOrder.updateMany({
+    where: { id: orderId, supplierStatus: { not: SUPPLIER_STATUS.COMPLETED } },
+    data: { supplierStatus: SUPPLIER_STATUS.COMPLETED, actualSupplierId: supplierId },
+  });
+  if (claimed.count === 0) return;
   await db.fulfilmentClaim.updateMany({
     where: { internalOrderId: orderId, status: "active" },
     data: { status: "resolved", resolvedAt: new Date() },
@@ -462,6 +473,43 @@ export async function markOrderCompleted(orderId: string, supplierId: string, co
       orderId,
     });
   }
+}
+
+/** Refresh a paid in-flight order from the supplier's authoritative status. */
+export async function refreshPaidOrderStatus(publicReference: string): Promise<{ polled: boolean; completed: boolean }> {
+  const order = await db.internalOrder.findUnique({
+    where: { publicReference },
+    select: { id: true, paymentStatus: true, supplierStatus: true },
+  });
+  if (!order || order.paymentStatus !== PAYMENT_STATUS.PAYMENT_VERIFIED) return { polled: false, completed: false };
+  if (![SUPPLIER_STATUS.DISPATCH_PENDING, SUPPLIER_STATUS.SUPPLIER_PROCESSING].includes(order.supplierStatus as never)) return { polled: false, completed: false };
+
+  const attempt = await db.supplierOrderAttempt.findFirst({
+    where: {
+      internalOrderId: order.id,
+      supplierReference: { not: null },
+      status: { in: [ATTEMPT_STATUS.ACCEPTED, ATTEMPT_STATUS.RECONCILED] },
+    },
+    orderBy: { submittedAt: "desc" },
+    include: { supplier: true },
+  });
+  if (!attempt?.supplierReference) return { polled: false, completed: false };
+
+  const now = Date.now();
+  const lastPoll = orderStatusPollAt.get(order.id) ?? 0;
+  if (now - lastPoll < ORDER_STATUS_POLL_INTERVAL_MS) return { polled: false, completed: false };
+  orderStatusPollAt.set(order.id, now);
+  if (orderStatusPollAt.size > 2_000) {
+    for (const [id, time] of orderStatusPollAt) {
+      if (now - time > 30 * 60 * 1000) orderStatusPollAt.delete(id);
+    }
+  }
+
+  const supplier = asSupplierRow(attempt.supplier);
+  const result = await getAdapterFor(supplier).getOrder(attempt.supplierReference).catch(() => null);
+  const completed = result?.code === "order_completed";
+  if (completed) await markOrderCompleted(order.id, supplier.id, attempt.costMinor ?? 0, attempt.supplierReference);
+  return { polled: result !== null, completed };
 }
 
 /** Refund path after permanent supplier failure or admin decision. */

@@ -147,8 +147,8 @@ export function AdsManager({ posts }: { posts: PromoPostLite[] }) {
             <div>
               <p className="label-dark">Type</p>
               <select className="input-dark" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-                <option value="ad">Ad - product promotion (homepage cards)</option>
-                <option value="announcement">Announcement - site ticker bar</option>
+                <option value="ad">Ad - promotional offer</option>
+                <option value="announcement">Announcement - news or update</option>
               </select>
             </div>
             <div>
@@ -169,7 +169,7 @@ export function AdsManager({ posts }: { posts: PromoPostLite[] }) {
               <textarea className="input-dark min-h-[90px]" placeholder="Short, punchy message shown to customers" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} />
             </div>
             <div className="sm:col-span-2">
-              <p className="label-dark">Image URL (optional - ads only)</p>
+              <p className="label-dark">Image URL (optional)</p>
               <input className="input-dark" placeholder="https://..." value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} />
             </div>
             <div>
@@ -183,7 +183,7 @@ export function AdsManager({ posts }: { posts: PromoPostLite[] }) {
           </div>
           <label className="mt-4 flex w-fit cursor-pointer items-center gap-3">
             <input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} className="h-4 w-4 accent-[#FFC400]" />
-            <span className="text-sm font-semibold text-white">Pin as popup offer (pops up once per visitor session)</span>
+            <span className="text-sm font-semibold text-white">Feature this post at the front of the popup</span>
           </label>
           <div className="mt-5 flex gap-3">
             <button onClick={save} disabled={busy} className="btn-gold">{busy ? "Saving..." : editingId ? "Save changes" : "Publish"}</button>
@@ -199,7 +199,7 @@ export function AdsManager({ posts }: { posts: PromoPostLite[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`chip ${KIND_CHIP[post.kind] ?? "bg-white/10 text-slate-300"}`}>{post.kind === "ad" ? "Ad" : "Announcement"}</span>
-                  {post.pinned ? <span className="chip bg-brand-gold/20 text-brand-goldLight">Pinned popup</span> : null}
+                  {post.pinned ? <span className="chip bg-brand-gold/20 text-brand-goldLight">Featured first</span> : null}
                   <span className={`chip ${post.active ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-slate-400"}`}>{post.active ? "Live" : "Hidden"}</span>
                 </div>
                 <p className="mt-2 font-extrabold text-white">{post.title}</p>
@@ -233,7 +233,7 @@ export function AdsManager({ posts }: { posts: PromoPostLite[] }) {
           <div className="admin-card p-10 text-center">
             <p className="text-lg font-extrabold text-white">No ads or announcements yet</p>
             <p className="mx-auto mt-2 max-w-md text-sm text-slate-400">
-              Post product promotions and site-wide announcements here. Ads appear on the homepage; announcements scroll in the ticker bar under the site header.
+              Active ads and announcements appear together in a centered popup once per visitor session. Featured posts appear first.
             </p>
             <button onClick={openCreate} className="btn-gold mt-5">Create your first post</button>
           </div>

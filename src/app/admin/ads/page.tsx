@@ -26,7 +26,7 @@ export default async function AdminAdsPage() {
       <div className="admin-card p-5 sm:p-6">
         <p className="text-lg font-extrabold text-white">Ads &amp; Announcements</p>
         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-400">
-          Post product promotions and store announcements. Ads appear as highlight cards on the homepage; announcements scroll in the golden ticker bar on every storefront page. Pinned ads pop up once per visitor session.
+          Active ads and announcements appear in a compact, centered popup when a visitor opens the storefront. Visitors can close it, and featured posts appear first in the popup carousel.
         </p>
       </div>
       <AdsManager posts={lite} />

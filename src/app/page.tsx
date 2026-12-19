@@ -5,7 +5,6 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { StoreChrome } from "@/components/store-chrome";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { SectionHead } from "@/components/ui";
-import { getActivePromoPosts, accentClasses } from "@/lib/promo";
 import { formatGHCFrom } from "@/lib/money";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ConnectivityHero } from "@/components/connectivity-hero";
@@ -29,9 +28,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
-  const [products, mashupPackages, promoPosts, marketplaceItems] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages(), getActivePromoPosts(), fetchMarketplaceItems("main")]);
+  const [products, mashupPackages, marketplaceItems] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages(), fetchMarketplaceItems("main")]);
   const bundles = products.map((p) => ({ sku: p.sku, network: p.network, capacityGb: p.capacityGb, displayName: p.displayName, priceMinor: p.priceMinor, originalPriceMinor: p.originalPriceMinor, isOnSale: p.isOnSale }));
-  const ads = promoPosts.filter((p) => p.kind === "ad").slice(0, 3);
   const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
 
   return <div className="flex min-h-screen flex-col"><SiteHeader /><StoreChrome /><main className="flex-1">
@@ -44,7 +42,6 @@ export default async function HomePage() {
     <section id="bundles" className="bg-white py-14"><div className="mx-auto max-w-6xl px-4"><SectionHead eyebrow="Data bundles available" title="Pick your bundle" sub="Select a network, compare sizes and checkout with confidence." center />{bundles.length === 0 && !mashupPackages.length ? <p className="mt-10 text-center text-sm text-brand-muted">Our bundle catalogue is syncing right now. Please check back shortly.</p> : <div className="mt-10"><BundleTabs bundles={bundles} mashupPackages={mashupPackages} /></div>}</div></section>
     <MarketplaceSection items={marketplaceItems} />
 
-    {ads.length ? <section className="mx-auto max-w-6xl px-4 py-10"><SectionHead eyebrow="Promotions" title="Featured offers & news" center /><div className="mt-8 grid gap-5 md:grid-cols-3">{ads.map((ad) => { const tone = accentClasses(ad.accent); return <article key={ad.id} className={`overflow-hidden rounded-2xl border shadow-card ${tone.card}`}>{ad.imageUrl ? <img src={ad.imageUrl} alt={ad.title} className="h-36 w-full object-cover" loading="lazy" /> : null}<div className="p-6"><span className="chip bg-white/25 text-current">{ad.title}</span><p className="mt-3 text-sm leading-relaxed opacity-90">{ad.message}</p><div className="mt-4">{ad.ctaUrl && ad.ctaLabel ? <Link href={ad.ctaUrl.startsWith("/") ? ad.ctaUrl : "/buy"} className={tone.button}>{ad.ctaLabel}</Link> : <Link href="/buy" className={tone.button}>Browse bundles</Link>}</div></div></article>; })}</div></section> : null}
 
     <section className="mx-auto max-w-6xl px-4 py-14"><SectionHead eyebrow="How to buy" title="Four steps, under a minute" center /><div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{STEPS.map((s) => <div key={s.n} className="card p-6"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-yellow to-brand-gold text-base font-extrabold text-white shadow-pop">{s.n}</span><p className="mt-4 font-bold text-brand-navy">{s.title}</p><p className="mt-2 text-sm leading-relaxed text-brand-muted">{s.text}</p></div>)}</div></section>
 

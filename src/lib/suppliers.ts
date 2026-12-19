@@ -130,22 +130,29 @@ interface RawOrderResponse {
 /** Live DataMart Store API adapter (Bearer auth, documented endpoints, section 2.2). */
 function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
   const base = env.datamartBaseUrl.replace(/\/$/, "");
+  const developerBase = (process.env.DATAMART_DEVELOPER_API_BASE_URL || "https://api.datamartgh.shop/api/developer").replace(/\/$/, "");
+  const developerMode = supplier.internalCode === "datamart_simple";
   const key = secretByRef(supplier.apiKeyRef);
 
   async function call<T>(path: string, init?: RequestInit): Promise<{ httpStatus: number; body: T }> {
-    if (!base || !key) throw new Error(`Supplier ${supplier.internalCode}: DATAMART_API_BASE_URL / ${supplier.apiKeyRef} not configured`);
+    if ((!developerMode && !base) || !key) throw new Error(`Supplier ${supplier.internalCode}: DataMart API base / ${supplier.apiKeyRef} not configured`);
     if (!tryConsumeRate(supplier.id)) {
       const e = new Error("rate_limited") as Error & { code?: string };
       e.code = "rate_limited";
       throw e;
     }
-    const res = await fetch(`${base}${path}`, {
+    const headers: Record<string, string> = {
+      ...(developerMode ? { "X-API-Key": key } : { Authorization: `Bearer ${key}` }),
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)",
+      ...(init?.headers as Record<string, string> | undefined ?? {}),
+    };
+    const developerSecret = process.env.DATAMART_DEVELOPER_API_SECRET;
+    if (developerMode && developerSecret) headers["X-API-Secret"] = developerSecret;
+    const res = await fetch(`${developerMode ? developerBase : base}${path}`, {
       ...init,
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
+      headers,
       signal: AbortSignal.timeout(15000),
     });
     const body = (await res.json().catch(() => ({}))) as T;
@@ -171,18 +178,21 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
 
   return {
     async getStore() {
-      const { httpStatus, body } = await call<RawStoreResponse>("/api/store/v1/store");
+      const { httpStatus, body } = await call<RawStoreResponse>(developerMode ? "/balance" : "/api/store/v1/store");
       const status = (body.data?.status as string) ?? (httpStatus === 200 ? "active" : "inactive");
       return { status: status === "active" ? "active" : "inactive", name: body.data?.name ?? supplier.displayName };
     },
 
     async getWalletBalance() {
-      const { body } = await call<RawOrderResponse>("/api/store/v1/wallet/balance");
-      const d = (body.data ?? {}) as Record<string, number>;
+      const { body } = await call<RawOrderResponse>(developerMode ? "/balance" : "/api/store/v1/wallet/balance");
+      const d = (body.data ?? body) as unknown as Record<string, unknown>;
+      const deposit = Number(d.deposit ?? d.balance ?? d.available ?? d.wallet_balance ?? 0);
+      const earningsAvailable = Number(d.earnings_available ?? d.earningsAvailable ?? 0);
+      const earningsPending = Number(d.earnings_pending ?? d.earningsPending ?? 0);
       return {
-        depositMinor: Math.round(Number(d.deposit ?? 0) * 100),
-        earningsAvailableMinor: Math.round(Number(d.earnings_available ?? 0) * 100),
-        earningsPendingMinor: Math.round(Number(d.earnings_pending ?? 0) * 100),
+        depositMinor: Math.round(deposit * 100),
+        earningsAvailableMinor: Math.round(earningsAvailable * 100),
+        earningsPendingMinor: Math.round(earningsPending * 100),
       };
     },
 
@@ -230,6 +240,21 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
     },
 
     async placeOrder(input, idempotencyKey) {
+      if (developerMode) {
+        const phoneNumber = input.recipient.startsWith("+233") ? `0${input.recipient.slice(4)}` : input.recipient;
+        const { httpStatus, body } = await call<RawOrderResponse>("/purchase", {
+          method: "POST",
+          headers: { "X-Idempotency-Key": idempotencyKey },
+          body: JSON.stringify({
+            phoneNumber,
+            network: input.network,
+            capacity: String(input.capacityGb),
+            gateway: "wallet",
+            ref: idempotencyKey,
+          }),
+        });
+        return mapOutcome(httpStatus, body);
+      }
       const { httpStatus, body } = await call<RawOrderResponse>("/api/store/v1/orders", {
         method: "POST",
         headers: { "X-Idempotency-Key": idempotencyKey },
@@ -243,6 +268,13 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
     },
 
     async getOrder(supplierReference) {
+      if (developerMode) {
+        const { httpStatus, body } = await call<RawOrderResponse>(`/order-status/${encodeURIComponent(supplierReference)}`);
+        const status = String(body.data?.status ?? "").toLowerCase();
+        if (status === "completed" || status === "delivered") return { outcome: "accepted", supplierReference, httpStatus, code: "order_completed" };
+        if (status === "failed" || status === "refunded" || status === "cancelled") return { outcome: "definitely_rejected", supplierReference, httpStatus, code: status };
+        return { outcome: "accepted", supplierReference, httpStatus, code: "order_processing" };
+      }
       const { httpStatus, body } = await call<RawOrderResponse>(
         `/api/store/v1/orders/${encodeURIComponent(supplierReference)}`
       );

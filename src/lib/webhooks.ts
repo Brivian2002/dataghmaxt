@@ -37,6 +37,7 @@ function redactPayload(payload: Record<string, unknown>): string {
 interface StoredEvent {
   duplicate: boolean;
   id: string;
+  status: string;
 }
 
 /** Persist the event first (unique per provider+eventId) - returns duplicate flag. */
@@ -59,15 +60,17 @@ async function storeEvent(input: {
         payloadRedacted: redactPayload(input.payload),
       },
     });
-    return { duplicate: false, id: created.id };
-  } catch {
+    return { duplicate: false, id: created.id, status: created.status };
+  } catch (error) {
     const existing = await db.webhookEvent.findUnique({
       where: { provider_eventId: { provider: input.provider, eventId: input.eventId } },
     });
-    if (existing) {
-      await db.webhookEvent.update({ where: { id: existing.id }, data: { status: "duplicate" } });
+    // Only a confirmed unique-key collision is a duplicate. A transient DB
+    // failure with no stored event must propagate so the provider can retry.
+    if (existing && (error as { code?: string })?.code === "P2002") {
+      return { duplicate: existing.status === "processed", id: existing.id, status: existing.status };
     }
-    return { duplicate: true, id: existing?.id ?? "unknown" };
+    throw error;
   }
 }
 
@@ -101,6 +104,10 @@ export async function processSupplierWebhook(input: SupplierWebhookInput): Promi
   // snake_case and plain reference are accepted for compatibility.
   const supplierReference = (data.reference ?? data.orderReference ?? data.order_reference ?? null) as string | null;
 
+  // Never persist an untrusted event under its provider event ID: otherwise a
+  // forged payload could reserve the ID before the authentic notification.
+  if (!valid) return { accepted: false, detail: "invalid signature" };
+
   const stored = await storeEvent({
     provider: internalCode,
     supplierId: supplier.id,
@@ -110,10 +117,6 @@ export async function processSupplierWebhook(input: SupplierWebhookInput): Promi
     payload,
   });
   if (stored.duplicate) return { accepted: true, detail: "duplicate event acknowledged" };
-  if (!valid) {
-    await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "rejected" } });
-    return { accepted: false, detail: "invalid signature" };
-  }
 
   try {
     if (eventType === "order.completed" && supplierReference) {
@@ -176,6 +179,9 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
   const reference = String(data.reference ?? "");
   const eventId = String(payload.id ?? `${eventType}:${reference}:${data.amount ?? ""}`);
 
+  // Do not let an invalid signature reserve the authentic event's unique key.
+  if (!valid) return { accepted: false, detail: "invalid signature" };
+
   const stored = await storeEvent({
     provider: input.provider,
     eventId,
@@ -184,10 +190,6 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
     payload,
   });
   if (stored.duplicate) return { accepted: true, detail: "duplicate event acknowledged" };
-  if (!valid) {
-    await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "rejected" } });
-    return { accepted: false, detail: "invalid signature" };
-  }
 
   const intent = await db.paymentIntent.findUnique({ where: { providerReference: reference } });
   if (!intent) {

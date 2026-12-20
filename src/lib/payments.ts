@@ -148,12 +148,12 @@ export async function confirmPaymentSuccess(
   // Atomic guard: only the first transition writes the ledger entry.
   const claimed = await db.$transaction(async (tx) => {
     const updated = await tx.paymentIntent.updateMany({
-      where: { id: intentId, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } },
+      where: { id: intentId, status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING, PAYMENT_STATUS.PAYMENT_FAILED] } },
       data: { status: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date(), ...(intent.provider === "paystack" && exactFee != null ? { gatewayFeeMinor: exactFee } : {}) },
     });
     if (updated.count === 0) return false;
     const orderUpdated = await tx.internalOrder.updateMany({
-      where: { id: intent.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING] } },
+      where: { id: intent.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING, PAYMENT_STATUS.PAYMENT_FAILED] } },
       data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED },
     });
     if (orderUpdated.count === 0) throw new Error("Order is no longer awaiting payment");

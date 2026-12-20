@@ -542,17 +542,15 @@ export async function repairMissingResellerProfits(limit = 50, resellerId?: stri
   });
   if (!orders.length) return { checked: 0, repaired: 0, skipped: 0, errors: 0 };
 
-  const existing = await db.resellerEarningsLedger.findMany({
-    where: { orderId: { in: orders.map((order) => order.id) }, creditMinor: { gt: 0 } },
-    select: { orderId: true },
-  });
-  const existingOrderIds = new Set(existing.map((row) => row.orderId).filter((id): id is string => Boolean(id)));
+  // Run the idempotent posting/reconciliation helper for every eligible order,
+  // not only orders with no reseller-side credit. This repairs legacy partial
+  // postings where one side of the reseller/platform ledger is missing.
   const { creditResellerForSale } = await import("@/lib/profit");
   let repaired = 0;
   let skipped = 0;
   let errors = 0;
   for (const order of orders) {
-    if (!order.resellerId || existingOrderIds.has(order.id)) { skipped += 1; continue; }
+    if (!order.resellerId) { skipped += 1; continue; }
     try {
       const result = await creditResellerForSale({
         resellerId: order.resellerId,

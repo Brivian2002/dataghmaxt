@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { err, ok, withAuth } from "@/lib/api";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
-import { repairCompletedOrderFinancials } from "@/lib/routing";
+import { repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
 import { maskPhone } from "@/lib/phone";
 
 export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { params, user }) => {
@@ -13,6 +13,7 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
   });
   if (!reseller) return err("Reseller not found", 404);
   await repairCompletedOrderFinancials(20, id).catch(() => null);
+  await repairMissingResellerProfits(100, id).catch(() => null);
 
   const [orders, ledger, withdrawals, availableMinor, lifetimeCount, verifiedCount, completedCount, sales] = await Promise.all([
     db.internalOrder.findMany({

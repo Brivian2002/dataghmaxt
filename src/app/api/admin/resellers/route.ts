@@ -27,6 +27,7 @@ export const GET = withAuth(async () => {
         id: r.id,
         email: r.user.email,
         storeName: r.storeName,
+        storeLogoUrl: r.storeLogoUrl,
         username: r.username,
         code: r.code,
         status: r.status,

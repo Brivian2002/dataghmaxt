@@ -19,11 +19,15 @@ async function visibleWhere(user: { id: string; role: string }) {
 
 export const GET = withAuth(async (_req, { user }) => {
   const where = await visibleWhere(user);
-  const [conversations, unread] = await Promise.all([
-    db.chatConversation.findMany({ where, orderBy: { updatedAt: "desc" }, take: 50, include: { messages: { orderBy: { createdAt: "asc" }, take: 100, include: { sender: { select: { email: true, role: true } } } }, reseller: { select: { storeName: true, username: true, userId: true } }, customer: { select: { name: true, normalizedPhone: true, userId: true } } } }),
-    db.chatNotification.count({ where: { userId: user.id, readAt: null } }),
+  const [conversations, unreadNotifications] = await Promise.all([
+    db.chatConversation.findMany({ where, orderBy: { updatedAt: "desc" }, take: 50, include: { messages: { orderBy: { createdAt: "asc" }, take: 100, include: { sender: { select: { email: true, role: true } } } }, reseller: { select: { storeName: true, username: true, userId: true, storeLogoUrl: true } }, customer: { select: { name: true, normalizedPhone: true, userId: true } } } }),
+    db.chatNotification.findMany({ where: { userId: user.id, readAt: null }, select: { conversationId: true } }),
   ]);
-  return ok({ conversations, unread });
+  const unreadByConversation = unreadNotifications.reduce<Record<string, number>>((counts, notification) => {
+    counts[notification.conversationId] = (counts[notification.conversationId] ?? 0) + 1;
+    return counts;
+  }, {});
+  return ok({ conversations, unread: unreadNotifications.length, unreadByConversation });
 }, ["admin", "super_admin", "reseller", "customer"]);
 
 export const POST = withAuth(async (req: NextRequest, { user }) => {

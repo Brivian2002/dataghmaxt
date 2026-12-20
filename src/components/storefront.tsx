@@ -20,9 +20,10 @@ export function SiteHeader() {
 }
 
 /** Consistent, always-visible navigation for a reseller's separate store areas. */
-export function ResellerStoreNav({ username, active }: { username: string; active: "store" | "marketplace" | "blog" }) {
+export function ResellerStoreNav({ username, active }: { username: string; active: "store" | "products" | "marketplace" | "blog" }) {
   const links = [
     { key: "store", href: `/${username}`, label: "Store" },
+    { key: "products", href: `/${username}/products`, label: "Bundles" },
     { key: "marketplace", href: `/${username}/marketplace`, label: "Marketplace" },
     { key: "blog", href: `/${username}/blog`, label: "Journal" },
   ] as const;
@@ -149,7 +150,7 @@ export function ResellerSiteFooter({
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-goldLight">Store links</p>
           <ul className="mt-3 space-y-2 text-sm text-brand-fog">
-            <li><Link href={`/${username}#buy`} className="hover:text-white">Shop bundles</Link></li>
+            <li><Link href={`/${username}/products`} className="hover:text-white">Shop bundles</Link></li>
             <li><Link href={`/${username}/marketplace`} className="hover:text-white">Marketplace</Link></li>
             <li><Link href={`/${username}/blog`} className="hover:text-white">Journal</Link></li>
             <li><Link href={`/${username}#about`} className="hover:text-white">About {storeName}</Link></li>

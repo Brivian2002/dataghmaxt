@@ -16,7 +16,7 @@ export default async function ResellerBlogArticlePage({ params }: { params: Prom
   const name = store.storeName ?? `@${store.username}`;
   return <div className="min-h-screen">
     <header className="sticky top-0 z-40 border-b border-brand-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><Link href={`/${store.username}#buy`} className="btn-gold btn-sm">Buy data</Link></div>
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><Link href={`/${store.username}/products`} className="btn-gold btn-sm">Buy data</Link></div>
       <div className="mx-auto max-w-6xl px-4 pb-3"><ResellerStoreNav username={store.username} active="blog" /></div>
     </header>
     <BlogArticle post={post} scope={store.username} storeName={name} archiveHref={`/${store.username}/blog`} />

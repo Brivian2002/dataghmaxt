@@ -14,11 +14,11 @@ export default async function ResellerMarketplacePage({ params }: { params: Prom
   const items = await fetchMarketplaceItems(store.username);
   return <div className="min-h-screen">
     <header className="sticky top-0 z-40 border-b border-brand-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><Link href={`/${store.username}#buy`} className="btn-gold btn-sm">Buy data</Link></div>
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4"><Link href={`/${store.username}`} className="font-extrabold text-brand-navy">{name}</Link><Link href={`/${store.username}/products`} className="btn-gold btn-sm">Buy data</Link></div>
       <div className="mx-auto max-w-6xl px-4 pb-3"><ResellerStoreNav username={store.username} active="marketplace" /></div>
     </header>
     <main className="mx-auto min-h-[45vh] max-w-6xl px-4 py-10">
-      <div className="mb-5"><p className="section-eyebrow">{name} marketplace</p><h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Products from this store</h1><p className="mt-2 max-w-2xl text-sm text-brand-muted">Browse individual listings and contact each seller directly. Data bundles are kept in the Store section.</p></div>
+      <div className="mb-5"><p className="section-eyebrow">{name} marketplace</p><h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Products from this store</h1><p className="mt-2 max-w-2xl text-sm text-brand-muted">Browse individual listings and contact each seller directly. Data bundles are on the dedicated Bundles page.</p></div>
       <MarketplaceSection items={items} storeName={name} pageHref={`/${store.username}/marketplace`} />
       {!items.length ? <div className="card mt-6 rounded-3xl p-10 text-center"><p className="font-extrabold text-brand-navy">No marketplace listings yet</p><p className="mt-2 text-sm text-brand-muted">New product listings will appear here when this store publishes them.</p></div> : null}
     </main>

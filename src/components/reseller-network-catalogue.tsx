@@ -15,15 +15,17 @@ const NETWORKS: { key: Exclude<NetworkKey, "ALL">; label: string; short: string;
 ];
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
-export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName, resellerCode }: {
+export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName, resellerCode, initialNetwork = null, allowUrlResellerCode = true }: {
   products: StorefrontProduct[];
   mashupPackages: MashupPackage[];
   username: string;
   storeName: string;
   resellerCode: string;
+  initialNetwork?: Exclude<NetworkKey, "ALL"> | null;
+  allowUrlResellerCode?: boolean;
 }) {
   // Match the main storefront's initial MTN tab; All Networks remains available to browse every group.
-  const [selected, setSelected] = useState<NetworkKey | null>(null);
+  const [selected, setSelected] = useState<NetworkKey | null>(initialNetwork);
   const [selectedBundleSku, setSelectedBundleSku] = useState<string | null>(null);
   const [selectedMashupMb, setSelectedMashupMb] = useState<number | null>(null);
   const grouped = useMemo(() => {
@@ -119,7 +121,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                           <span className="chip bg-brand-success/15 text-emerald-700">No Expiry</span>
                           <span className="btn-gold btn-sm mt-1.5 w-full">{expanded ? "Selected" : "Buy now"}</span>
                         </button>
-                        {expanded ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialSku={bundle.sku} compact onClose={() => setSelectedBundleSku(null)} /></Suspense></div> : null}
+                        {expanded ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialSku={bundle.sku} allowUrlResellerCode={allowUrlResellerCode} compact onClose={() => setSelectedBundleSku(null)} /></Suspense></div> : null}
                       </div>;
                     })}
                     {mashups.map((offer) => <div key={`mashup-${offer.dataMb}`} className="contents"><button type="button" aria-expanded={selectedMashupMb === offer.dataMb} onClick={() => { setSelectedMashupMb(selectedMashupMb === offer.dataMb ? null : offer.dataMb); setSelectedBundleSku(null); }} className="card group relative flex min-w-0 flex-col items-center gap-1.5 p-5 text-center transition-all hover:-translate-y-1 hover:shadow-pop">
@@ -129,7 +131,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                       <span className="text-lg font-extrabold text-brand-goldHover">{formatGHC(offer.priceMinor)}</span>
                       <span className="chip bg-brand-gold/15 text-brand-goldHover">MTN numbers only</span>
                       <span className="btn-gold btn-sm mt-1.5 w-full">{selectedMashupMb === offer.dataMb ? "Selected" : "Buy now"}</span>
-                    </button>{selectedMashupMb === offer.dataMb ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} mashupPackages={mashupPackages} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialMashupDataMb={offer.dataMb} compact onClose={() => setSelectedMashupMb(null)} /></Suspense></div> : null}</div>)}
+                    </button>{selectedMashupMb === offer.dataMb ? <div className="col-span-full"><Suspense fallback={<div className="card p-5 text-sm text-brand-muted">Loading secure checkout…</div>}><BuyFlow products={products} mashupPackages={mashupPackages} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialMashupDataMb={offer.dataMb} allowUrlResellerCode={allowUrlResellerCode} compact onClose={() => setSelectedMashupMb(null)} /></Suspense></div> : null}</div>)}
                   </div>
                 ) : <p className="rounded-2xl border border-dashed border-brand-line px-4 py-6 text-sm text-brand-muted">There are no {network.label} offers available right now.</p>}
               </section>

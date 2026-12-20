@@ -25,6 +25,7 @@ export function BuyFlow({
   mashupPackages = [],
   lockedResellerCode,
   lockedStoreName,
+  allowUrlResellerCode = true,
   initialSku,
   initialMashupDataMb,
   compact = false,
@@ -36,6 +37,8 @@ export function BuyFlow({
   /** Storefront attribution: set on /<username> storefronts, hidden from the customer. */
   lockedResellerCode?: string;
   lockedStoreName?: string;
+  /** Disable `?via=` attribution on the main DataGHmart storefront. */
+  allowUrlResellerCode?: boolean;
   initialSku?: string;
   initialMashupDataMb?: number;
   compact?: boolean;
@@ -49,6 +52,7 @@ export function BuyFlow({
   const viaUrl = params.get("via") ?? "";
 
   const preMashup = Number.isFinite(preMashupMb) && preMashupMb > 0 ? mashupPackages.find((p) => p.dataMb === preMashupMb) ?? null : null;
+  const resellerCode = lockedResellerCode || (allowUrlResellerCode ? viaUrl : "") || undefined;
 
   const [step, setStep] = useState(preMashup ? 3 : preSku ? 3 : preNetwork ? 2 : 1);
   const [network, setNetwork] = useState(
@@ -115,7 +119,7 @@ export function BuyFlow({
       const res = await fetch("/api/checkout/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sku, phone, resellerCode: lockedResellerCode || viaUrl || undefined }),
+        body: JSON.stringify({ sku, phone, resellerCode }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -143,7 +147,7 @@ export function BuyFlow({
             dataMb: mashup.dataMb,
             phone,
             recipientName: name.trim() || undefined,
-            resellerCode: lockedResellerCode || viaUrl || undefined,
+            resellerCode,
           }),
         });
         const dataM = await resM.json();
@@ -161,7 +165,7 @@ export function BuyFlow({
           quoteId: quote!.quoteId,
           phone,
           recipientName: name.trim() || undefined,
-          resellerCode: lockedResellerCode || viaUrl || undefined,
+          resellerCode,
         }),
       });
       const data = await res.json();

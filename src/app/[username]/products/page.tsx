@@ -6,6 +6,7 @@ import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store
 import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ResellerNetworkCatalogue } from "@/components/reseller-network-catalogue";
 
 export const dynamic = "force-dynamic";
@@ -71,12 +72,13 @@ export default async function ResellerProductsPage({ params }: { params: Promise
     </header>
 
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:py-10">
+      <section className="mb-8"><DeliveryTrackerPanel compact /></section>
       <header className="mb-4">
         <p className="section-eyebrow">{storeName} · Bundles</p>
         <h1 className="mt-1 text-3xl font-extrabold text-brand-navy">Network bundles</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-muted">Choose a network to browse offers. Prices reflect this storefront, with the platform base-price floor enforced at checkout.</p>
       </header>
-      <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={pricedMashupPackages} username={store.username} storeName={storeName} resellerCode={store.code} />
+      <ResellerNetworkCatalogue products={pricedProducts} mashupPackages={pricedMashupPackages} username={store.username} storeName={storeName} resellerCode={store.code} initialNetwork="MTN" />
     </main>
 
     <ResellerSiteFooter storeName={storeName} username={store.username} logoUrl={store.storeLogoUrl} tagline={store.storeTagline} whatsapp={store.storeWhatsApp} supportPhone={store.storeSupportPhone} />

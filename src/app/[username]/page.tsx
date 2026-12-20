@@ -2,10 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
+import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
+import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ConnectivityHero } from "@/components/connectivity-hero";
+import { ResellerNetworkCatalogue } from "@/components/reseller-network-catalogue";
 
 /**
  * Public reseller storefront - dataghmart.com/<username> (spec section 7).
@@ -57,6 +60,20 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const supportPhone = (store.storeSupportPhone ?? "").trim();
   const shareText = encodeURIComponent(`Buy affordable MTN, Telecel and AirtelTigo data bundles on ${storeName} - non-expiry, delivered fast:`);
+  const [products, mashupPackages, resellerPrices, basePrices] = await Promise.all([
+    getStorefrontCatalogue(),
+    fetchMashupPackages(),
+    loadResellerPrices(store.id),
+    loadResellerBasePrices(),
+  ]);
+  const baseProducts = products.map((product) => ({
+    ...product,
+    priceMinor: basePrices.get(product.sku) ?? product.priceMinor,
+    originalPriceMinor: null,
+    isOnSale: false,
+  }));
+  const pricedProducts = baseProducts.map((product) => applyResellerPrice(product, resellerPrices));
+  const pricedMashupPackages = mashupPackages.map((packageItem) => applyResellerMashupPrice(packageItem, resellerPrices));
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -95,7 +112,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           tagline={store.storeTagline}
           about={store.storeAbout}
           logoUrl={store.storeLogoUrl}
-          buyHref={`/${store.username}/products`}
+          buyHref="#bundles"
           trackHref="/track"
           supportHref={waNumber ? `https://wa.me/${waNumber}` : supportPhone ? `tel:${supportPhone}` : undefined}
           badge="Your store · Ghana data bundles"
@@ -106,9 +123,15 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           <DeliveryTrackerPanel compact />
         </section>
 
-        <section className="mt-8 grid gap-4 sm:grid-cols-2" aria-label={`${storeName} shopping sections`}>
-          <Link href={`/${store.username}/products`} className="card group flex flex-col justify-between gap-4 p-6 transition hover:-translate-y-1 hover:shadow-pop"><div><span className="chip bg-brand-gold/15 text-brand-goldHover">Store bundles</span><h2 className="mt-3 text-xl font-extrabold text-brand-navy">Browse data bundles</h2><p className="mt-2 text-sm text-brand-muted">Compare network offers at {storeName}’s current storefront prices.</p></div><span className="text-sm font-bold text-brand-navy group-hover:text-brand-goldHover">View bundles →</span></Link>
-          <Link href={`/${store.username}/marketplace`} className="card group flex flex-col justify-between gap-4 p-6 transition hover:-translate-y-1 hover:shadow-pop"><div><span className="chip bg-brand-mist text-brand-navy">Marketplace</span><h2 className="mt-3 text-xl font-extrabold text-brand-navy">Explore store listings</h2><p className="mt-2 text-sm text-brand-muted">Browse individual products listed for this storefront.</p></div><span className="text-sm font-bold text-brand-navy group-hover:text-brand-goldHover">Open marketplace →</span></Link>
+        <section id="bundles" className="mt-8 scroll-mt-24" aria-label={`${storeName} data bundles`}>
+          <ResellerNetworkCatalogue
+            products={pricedProducts}
+            mashupPackages={pricedMashupPackages}
+            username={store.username}
+            storeName={storeName}
+            resellerCode={store.code}
+            initialNetwork="MTN"
+          />
         </section>
 
         {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}

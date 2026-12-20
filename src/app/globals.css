@@ -15,6 +15,18 @@ body {
 
 html {
   scroll-behavior: smooth;
+  width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  overflow-x: clip;
+}
+
+img, video, canvas, svg {
+  max-width: 100%;
 }
 
 /* ---------- buttons ---------- */
@@ -236,6 +248,9 @@ html {
 .theme-dark .input { border-color: rgba(148,163,184,.2); background: #101b2b; color: #f8fafc; }
 .theme-dark header { background-color: rgba(8,17,31,.92); }
 .theme-dark .theme-toggle { color: #f8fafc; border-color: rgba(148,163,184,.25); }
+.theme-dark .first-time-notice { border-color: rgba(234,179,8,.28); background: #101b2b; }
+.first-time-notice { display:flex; min-width:0; align-items:center; justify-content:space-between; gap:1rem; border:1px solid rgba(234,179,8,.3); border-radius:1rem; background:#fff; padding:1.25rem; box-shadow:0 8px 20px rgba(15,26,46,.06); }
+.first-time-notice__action { flex:none; }
 .tracker-shell { min-width:0; overflow:hidden; border:1px solid rgba(148,163,184,.18); border-radius:14px; background:linear-gradient(135deg,#101c30,#0b1321); box-shadow:0 14px 30px rgba(15,26,46,.14); color:white; }
 .tracker-glyph { display:flex; height:24px; width:24px; flex:none; align-items:center; justify-content:center; border:1px solid rgba(110,231,183,.25); border-radius:8px; background:rgba(16,185,129,.08); }
 .tracker-metric { min-width:0; border:1px solid rgba(255,255,255,.07); border-radius:8px; background:rgba(255,255,255,.035); padding:6px 7px; }
@@ -297,6 +312,20 @@ html {
 @keyframes card-float{50%{transform:translateY(-11px) rotate(-2deg)}}
 @keyframes signal-float{50%{transform:translateY(-10px) rotate(8deg);opacity:.55}}
 @keyframes bar-bounce{50%{transform:scaleY(.55);opacity:.6}}
+@media (max-width: 639px) {
+  .first-time-notice { align-items:stretch; flex-direction:column; gap:.875rem; padding:1rem; }
+  .first-time-notice__action { width:100%; }
+  .tracker-shell > div:nth-of-type(2) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .connectivity-stage { max-width:100%; transform:scale(.86); transform-origin:center center; margin-block:-1.25rem; }
+  .connectivity-sun { height:150px; width:150px; }
+  .orbit-one { height:190px; width:min(330px, 95vw); }
+  .orbit-two { height:260px; width:min(420px, 110vw); }
+  .orbit-three { height:320px; width:min(480px, 120vw); }
+  .network-pill { gap:5px; padding:7px 9px; font-size:10px; }
+  .phone-card { min-width:96px; padding:9px 10px; }
+  .phone-right { right:1%; }
+  .tracker-metric { padding:6px 5px; }
+}
 @media (prefers-reduced-motion: reduce){.connectivity-hero *{animation:none!important}}
 
 .dashboard-nav-scroll { scrollbar-color: rgba(255,196,0,.8) rgba(255,255,255,.08); scrollbar-width: thin; }

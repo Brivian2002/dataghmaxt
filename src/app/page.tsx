@@ -4,6 +4,7 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { StoreChrome } from "@/components/store-chrome";
 import { SectionHead } from "@/components/ui";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
+import { FirstTimeBundleNotice } from "@/components/first-time-bundle-notice";
 import { ConnectivityHero } from "@/components/connectivity-hero";
 import { ResellerNetworkCatalogue } from "@/components/reseller-network-catalogue";
 import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
@@ -30,6 +31,7 @@ export default async function HomePage() {
   return <div className="flex min-h-screen flex-col"><SiteHeader /><StoreChrome /><main className="flex-1">
     <ConnectivityHero />
     <section className="mx-auto max-w-6xl px-4 pt-6"><DeliveryTrackerPanel compact /></section>
+    <section className="mx-auto max-w-6xl px-4 pt-5"><FirstTimeBundleNotice /></section>
     <section id="bundles" className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
       {products.length || mashupPackages.length ? <ResellerNetworkCatalogue
         products={products}
@@ -49,8 +51,6 @@ export default async function HomePage() {
       )}
       <div className="mt-6 text-center"><Link href="/buy" className="btn-outline">Open full buying flow →</Link></div>
     </section>
-    <section className="mx-auto max-w-6xl px-4 pt-8"><div className="flex flex-col gap-4 rounded-2xl border border-brand-gold/30 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><p className="text-sm font-extrabold text-brand-navy">New to buying data for a number?</p><p className="mt-1 text-sm leading-relaxed text-brand-muted">For a new or unfamiliar number, start with a small 1GB bundle to confirm the recipient line and delivery before placing larger orders.</p></div><Link href="/buy" className="btn-outline shrink-0">Start with 1GB</Link></div></section>
-
     <section className="mx-auto max-w-6xl px-4 py-14"><SectionHead eyebrow="How to buy" title="Four steps, under a minute" center /><div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{STEPS.map((s) => <div key={s.n} className="card p-6"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-brand-yellow to-brand-gold text-base font-extrabold text-white shadow-pop">{s.n}</span><p className="mt-4 font-bold text-brand-navy">{s.title}</p><p className="mt-2 text-sm leading-relaxed text-brand-muted">{s.text}</p></div>)}</div></section>
 
     <section id="about" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-12"><div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]"><div className="dark-panel p-8"><p className="section-eyebrow text-brand-goldLight">About DataGHmart</p><h2 className="mt-2 text-3xl font-extrabold text-white">Connectivity should feel simple.</h2><p className="mt-4 text-sm leading-relaxed text-brand-fog">We make it easier for people and businesses across Ghana to find the right data bundle, pay securely and follow delivery from one clear place.</p><Link href="/about" className="btn-gold mt-6">Read our story</Link></div><div id="faq" className="scroll-mt-24"><p className="section-eyebrow">FAQ</p><h2 className="mt-2 text-2xl font-extrabold text-brand-navy">Questions, answered.</h2><div className="mt-4 grid gap-3">{FAQS.map(([q, a]) => <details key={q} className="card group p-4"><summary className="cursor-pointer list-none font-bold text-brand-navy">{q}<span className="float-right text-brand-gold">+</span></summary><p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-muted">{a}</p></details>)}</div></div></div></section>

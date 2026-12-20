@@ -6,6 +6,7 @@ import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store
 import { loadResellerPrices, loadResellerBasePrices, applyResellerPrice, applyResellerMashupPrice } from "@/lib/storefront-pricing";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
+import { FirstTimeBundleNotice } from "@/components/first-time-bundle-notice";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ConnectivityHero } from "@/components/connectivity-hero";
 import { ResellerNetworkCatalogue } from "@/components/reseller-network-catalogue";
@@ -121,6 +122,9 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
         <div className="mx-auto max-w-6xl px-4 pb-10">
         <section className="mt-5">
           <DeliveryTrackerPanel compact />
+        </section>
+        <section className="mt-4">
+          <FirstTimeBundleNotice buyHref={`/${store.username}/products`} />
         </section>
 
         <section id="bundles" className="mt-8 scroll-mt-24" aria-label={`${storeName} data bundles`}>

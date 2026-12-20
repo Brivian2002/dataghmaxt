@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { StatCard } from "@/components/ui";
 import { WithdrawClient } from "@/components/withdraw-client";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
-import { formatGHS } from "@/lib/money";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const metadata = { title: "Withdraw" };
@@ -20,16 +19,8 @@ export default async function ResellerWithdrawPage() {
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
-  const [availableMinor, lifetime, totalSales, pendingPayouts, completedPayouts] = await Promise.all([
+  const [availableMinor, pendingPayouts, completedPayouts] = await Promise.all([
     resellerAvailableBalanceMinor(reseller.id),
-    db.resellerEarningsLedger.aggregate({
-      where: { resellerId: reseller.id, status: { in: ["available", "held", "withdrawn"] } },
-      _sum: { creditMinor: true },
-    }),
-    db.internalOrder.aggregate({
-      where: { resellerId: reseller.id, supplierStatus: "completed" },
-      _sum: { sellingPriceMinor: true },
-    }),
     db.withdrawalRequest.aggregate({
       where: { resellerId: reseller.id, status: { in: ["pending", "approved", "queued", "processing", "review"] } },
       _sum: { amountMinor: true },
@@ -41,23 +32,11 @@ export default async function ResellerWithdrawPage() {
       _count: true,
     }),
   ]);
-  const lifetimeMinor = lifetime._sum.creditMinor ?? 0;
   const withdrawnMinor = completedPayouts._sum.amountMinor ?? 0;
-  const totalSalesMinor = totalSales._sum.sellingPriceMinor ?? 0;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-white">Withdraw earnings</h1>
-        <p className="mt-1 text-sm text-slate-400">Request a payout from your available reseller earnings.</p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Available now" value={formatGHS(availableMinor)} accent />
-        <StatCard label="Lifetime earnings" value={formatGHS(lifetimeMinor)} hint="Your profit on completed sales, before withdrawals" />
-        <StatCard label="Withdrawn" value={formatGHS(withdrawnMinor)} hint={`${completedPayouts._count} completed payout(s)`} />
-        <StatCard label="Total sales" value={formatGHS(totalSalesMinor)} hint="Customers paid on your completed orders" />
-        <StatCard label="Outstanding payouts" value={formatGHS(pendingPayouts._sum.amountMinor ?? 0)} hint={`${pendingPayouts._count} request(s) in the manual payout queue`} />
-      </div>
+      <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-extrabold text-white">Withdraw earnings</h1><p className="mt-1 text-sm text-slate-400">Request a MoMo payout from your available balance.</p></div><div className="flex gap-2"><StatCard label="Withdrawn" value={`GH₵${(withdrawnMinor / 100).toFixed(2)}`} hint={`${completedPayouts._count} paid`} /><StatCard label="Pending" value={`GH₵${((pendingPayouts._sum.amountMinor ?? 0) / 100).toFixed(2)}`} hint={`${pendingPayouts._count} queued`} /></div></div>
       <WithdrawClient availableMinor={availableMinor} />
     </div>
   );

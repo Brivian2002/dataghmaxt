@@ -5,7 +5,6 @@ import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { normalizeGhanaPhone, detectNetwork } from "@/lib/phone";
 import { writeAudit } from "@/lib/audit";
-import { withdrawalWindowStatus } from "@/lib/withdrawal-window";
 
 /**
  * GET|POST /api/reseller/withdrawals
@@ -24,15 +23,12 @@ export const GET = withAuth(async (_req, { user }) => {
       take: 50,
     }),
   ]);
-  return ok({ availableMinor, requests, withdrawalWindow: withdrawalWindowStatus() });
+  return ok({ availableMinor, requests, withdrawalWindow: { open: true, serverTime: new Date().toISOString() } });
 }, ["reseller"]);
 
 export const POST = withAuth(async (req: NextRequest, { user }) => {
   const reseller = await requireResellerProfile(user);
   if (!reseller) return resellerForbidden();
-
-  const window = withdrawalWindowStatus();
-  if (!window.open) return err("Withdrawal requests are available daily from 12:00 AM to 4:00 AM Ghana time (Africa/Accra).", 403, "withdrawal_window_closed");
 
   const body = await readJson<{ amountMinor?: number; amountCedis?: number; momoPhone?: string; momoNetwork?: string; recipientName?: string }>(req);
   const amountMinor = Number.isFinite(Number(body.amountMinor))
@@ -51,16 +47,11 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   }
 
   let reservation: { kind: "created"; request: Awaited<ReturnType<typeof db.withdrawalRequest.create>> }
-    | { kind: "insufficient"; availableMinor: number }
-    | { kind: "window_closed" };
+    | { kind: "insufficient"; availableMinor: number };
   try {
     reservation = await db.$transaction(async (tx) => {
-      if (!withdrawalWindowStatus().open) return { kind: "window_closed" as const };
       const availableMinor = await resellerAvailableBalanceMinor(reseller.id, tx);
       if (amountMinor > availableMinor) return { kind: "insufficient" as const, availableMinor };
-      // Recheck after the balance query so slow database work cannot carry a
-      // valid request past the 04:00 Africa/Accra close.
-      if (!withdrawalWindowStatus().open) return { kind: "window_closed" as const };
       const request = await tx.withdrawalRequest.create({
         data: {
           resellerId: reseller.id,
@@ -79,9 +70,6 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
       return err("Your balance changed while the request was being submitted. Refresh and try again.", 409, "balance_changed");
     }
     throw error;
-  }
-  if (reservation.kind === "window_closed") {
-    return err("The reseller request window closed before the request could be saved. Requests are available daily from 12:00 AM to 4:00 AM Ghana time (Africa/Accra).", 403, "withdrawal_window_closed");
   }
   if (reservation.kind === "insufficient") {
     return err(`Amount exceeds your available balance (${(reservation.availableMinor / 100).toFixed(2)} GHS)`, 422, "insufficient_balance");

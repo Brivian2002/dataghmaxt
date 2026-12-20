@@ -30,7 +30,7 @@ export const GET = withAuth(async (req: NextRequest, { user }) => {
     db.chatNotification.findMany({ where: { userId: user.id, readAt: null }, select: { conversationId: true } }),
   ]);
   const unreadByConversation = unreadNotifications.reduce<Record<string, number>>((counts, notification) => {
-    counts[notification.conversationId] = (counts[notification.conversationId] ?? 0) + 1;
+    counts[notification.conversationId] = 1;
     return counts;
   }, {});
   return ok({ conversations, unread: unreadNotifications.length, unreadByConversation });

@@ -39,10 +39,10 @@ function NavIcon({ name }: { name: string }) {
 
 export function DashNav({ groups, collapsed = false, onNavigate }: { groups: NavGroup[]; collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState({ private: 0, customer: 0 });
   useEffect(() => {
     let active = true;
-    const load = async () => { const response = await fetch("/api/notifications", { cache: "no-store" }); const data = await response.json().catch(() => ({})); if (active && response.ok) setUnread(Number(data.unread ?? 0)); };
+    const load = async () => { const response = await fetch("/api/notifications", { cache: "no-store" }); const data = await response.json().catch(() => ({})); if (active && response.ok) setUnread({ private: Number(data.unreadPrivate ?? 0), customer: Number(data.unreadCustomer ?? 0) }); };
     void load();
     const timer = window.setInterval(() => void load(), 15_000);
     return () => { active = false; window.clearInterval(timer); };
@@ -52,7 +52,10 @@ export function DashNav({ groups, collapsed = false, onNavigate }: { groups: Nav
       <p className={`mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/50 ${collapsed ? "sr-only" : ""}`}>{g.group}</p>
       <div className="space-y-1">{g.items.map((item) => {
         const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href));
-        return <Link key={item.href} href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{unread > 0 && (item.href.includes("messages") || item.href.includes("support")) ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{unread > 99 ? "99+" : unread}</span> : null}</Link>;
+        const isMessages = item.href.endsWith("/messages");
+        const isSupport = item.href.endsWith("/support");
+        const badge = isMessages ? unread.private : isSupport ? unread.customer : 0;
+        return <Link key={item.href} href={item.href} onClick={() => { if (isMessages || isSupport) void fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ inbox: isMessages ? "private" : "customer" }) }).then(() => setUnread((current) => ({ ...current, [isMessages ? "private" : "customer"]: 0 }))); onNavigate?.(); }} title={collapsed ? item.label : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{badge > 0 ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{badge > 99 ? "99+" : badge}</span> : null}</Link>;
       })}</div>
     </div>)}
   </nav>;

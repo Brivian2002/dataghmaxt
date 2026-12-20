@@ -27,6 +27,9 @@ model User {
   customer     Customer?
   reseller     Reseller?
   auditLogs    AuditLog[]
+  sentMessages ChatMessage[] @relation("MessageSender")
+  notifications ChatNotification[]
+  createdConversations ChatConversation[] @relation("ConversationCreator")
 }
 
 model Customer {
@@ -41,6 +44,7 @@ model Customer {
   createdAt       DateTime @default(now())
   assignments     CustomerSupplierAssignment[]
   orders          InternalOrder[]
+  conversations   ChatConversation[]
 }
 
 model Reseller {
@@ -70,6 +74,7 @@ model Reseller {
   prices           ResellerPrice[]
   withdrawals      WithdrawalRequest[]
   adminPayouts      AdminPayout[]
+  conversations     ChatConversation[]
 }
 
 // One global switch controls whether the Blogger-backed marketplace is shown
@@ -651,4 +656,52 @@ model BulkOrder {
   createdAt      DateTime @default(now())
 
   @@index([batchRef])
+}
+
+/// Private support conversations. A conversation may connect an admin, reseller,
+/// and customer; messages are always addressed through the conversation owner.
+model ChatConversation {
+  id          String   @id @default(cuid())
+  subject     String   @default("Support")
+  status      String   @default("open") // open | closed
+  createdById String
+  createdBy   User     @relation("ConversationCreator", fields: [createdById], references: [id])
+  resellerId  String?
+  reseller    Reseller? @relation(fields: [resellerId], references: [id])
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  messages    ChatMessage[]
+  notifications ChatNotification[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([resellerId, updatedAt])
+  @@index([customerId, updatedAt])
+  @@index([status, updatedAt])
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User     @relation("MessageSender", fields: [senderId], references: [id])
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model ChatNotification {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  type           String   @default("message")
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([conversationId, createdAt])
 }

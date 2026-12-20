@@ -84,3 +84,14 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   });
   return ok({ conversationId: conversation.id, message }, 201);
 }, ["admin", "super_admin", "reseller", "customer"]);
+
+export const DELETE = withAuth(async (req: NextRequest, { user }) => {
+  const conversationId = req.nextUrl.searchParams.get("conversationId")?.trim();
+  if (!conversationId) return err("Conversation ID is required", 422, "conversation_required");
+  const conversation = await db.chatConversation.findUnique({ where: { id: conversationId }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
+  if (!conversation) return err("Chat not found", 404, "not_found");
+  const allowed = user.role === "admin" || user.role === "super_admin" || conversation.reseller?.userId === user.id || conversation.customer?.userId === user.id;
+  if (!allowed) return err("You cannot delete this conversation", 403, "forbidden");
+  await db.chatConversation.delete({ where: { id: conversationId } });
+  return ok({ deleted: true, conversationId });
+}, ["admin", "super_admin", "reseller", "customer"]);

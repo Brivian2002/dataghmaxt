@@ -46,6 +46,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false,
   const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const polling = useRef(false);
@@ -112,6 +113,20 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false,
     } finally { setBusy(false); }
   }
 
+  async function deleteConversation() {
+    if (!selected || deleting) return;
+    if (!window.confirm("Delete this chat? All messages in this conversation will be removed.")) return;
+    setDeleting(true); setNotice(null);
+    try {
+      const response = await fetch(`/api/messages?conversationId=${encodeURIComponent(selected.id)}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) { setNotice(data.error ?? "Could not delete chat"); return; }
+      setSelectedId(null); setMobileChat(false); await load();
+    } catch {
+      setNotice("Chat could not be deleted. Check your connection and try again.");
+    } finally { setDeleting(false); }
+  }
+
   return <div className="space-y-5">
     <div><h1 className="text-2xl font-extrabold text-white">{title}</h1><p className="mt-1 text-sm text-slate-300">{subtitle}</p></div>
     <div className={`grid min-h-[640px] overflow-hidden rounded-3xl border border-white/10 bg-[#0b1118] shadow-2xl shadow-black/40 lg:grid-cols-[320px_1fr] ${mobileChat ? "chat-mobile-open" : ""}`}>
@@ -126,7 +141,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false,
         </div>
       </aside>
       <section className={`flex min-h-[640px] flex-col bg-[#0b1118] ${mobileChat ? "block" : "hidden lg:flex"}`}>
-        <div className="flex items-center gap-3 border-b border-white/10 bg-[#141f2a] px-4 py-3"><button type="button" onClick={() => setMobileChat(false)} className="rounded-lg px-2 py-1 text-lg text-slate-300 hover:bg-white/10 lg:hidden" aria-label="Back to conversations">←</button><span className="flex h-11 w-11 items-center justify-center rounded-full bg-lime-400/15 text-xs font-black text-lime-300">{initials(activeName)}</span><div className="min-w-0 flex-1"><p className="truncate font-bold text-white">{activeName}</p><p className="mt-1 text-xs text-lime-300">{mode === "customer" ? "Customer support" : "Private conversation"}</p></div><span className="hidden rounded-full border border-[#facc15]/20 bg-[#facc15]/10 px-3 py-1 text-[11px] font-semibold text-[#fde047] sm:inline">Secure inbox</span></div>
+        <div className="flex items-center gap-3 border-b border-white/10 bg-[#141f2a] px-4 py-3"><button type="button" onClick={() => setMobileChat(false)} className="rounded-lg px-2 py-1 text-lg text-slate-300 hover:bg-white/10 lg:hidden" aria-label="Back to conversations">←</button><span className="flex h-11 w-11 items-center justify-center rounded-full bg-lime-400/15 text-xs font-black text-lime-300">{initials(activeName)}</span><div className="min-w-0 flex-1"><p className="truncate font-bold text-white">{activeName}</p><p className="mt-1 text-xs text-lime-300">{mode === "customer" ? "Customer support" : "Private conversation"}</p></div><span className="hidden rounded-full border border-[#facc15]/20 bg-[#facc15]/10 px-3 py-1 text-[11px] font-semibold text-[#fde047] sm:inline">Secure inbox</span>{selected ? <button type="button" onClick={() => void deleteConversation()} disabled={deleting} className="rounded-lg border border-rose-400/30 px-3 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-400/10 disabled:cursor-not-allowed disabled:opacity-50" aria-label="Delete this chat">{deleting ? "Deleting…" : "Delete chat"}</button> : null}</div>
         {mode === "customer" && activeCustomer ? <div className="mx-4 mt-4 rounded-2xl border border-white/10 bg-[#141f2a] p-4 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#facc15]">Customer report</p><p className="mt-1 text-base font-bold text-white">{activeCustomer.name || "Unnamed customer"}</p><p className="mt-1 text-sm font-medium text-slate-300">WhatsApp: <span className="text-white">{activeCustomer.normalizedPhone}</span></p></div><span className="rounded-full bg-lime-400/15 px-2.5 py-1 text-xs font-semibold text-lime-300">{selected?.status || "open"}</span></div><p className="mt-3 border-t border-white/10 pt-3 text-sm text-slate-200">{selected?.messages[0]?.body || "No report text yet."}</p></div> : null}
         <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-6">{selected?.messages.map((message) => { const incoming = isIncoming(message.sender.role, adminMode); return <div key={message.id} className={`flex ${incoming ? "justify-start" : "justify-end"}`}><div className={`max-w-[88%] rounded-2xl px-4 py-3 shadow-sm sm:max-w-[70%] ${incoming ? "rounded-tl-md border border-white/10 bg-[#18232e] text-white" : "rounded-tr-md bg-lime-400 text-slate-950"}`}><p className={`text-[10px] font-bold uppercase tracking-wide ${incoming ? "text-[#fde047]" : "text-emerald-950/70"}`}>{roleLabel(message.sender.role)}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{message.body}</p><p className={`mt-1 text-[10px] ${incoming ? "text-slate-400" : "text-emerald-950/70"}`}>{new Date(message.createdAt).toLocaleString()}</p></div></div>; })}{selected && !selected.messages.length ? <p className="py-16 text-center text-sm text-slate-300">No messages yet. Start a conversation.</p> : null}{!selected && !selectedReseller ? <p className="px-5 py-16 text-center text-sm text-slate-300">{adminMode ? "Select a reseller to start chatting." : "Select a conversation to start chatting."}</p> : null}</div>
         <div className="border-t border-white/10 bg-[#141f2a] p-3 sm:p-4">{allowNew && !selected && (selectedReseller || !adminMode) ? <input className="mb-2 w-full rounded-xl border border-white/10 bg-[#0b1118] px-4 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Subject (optional)" maxLength={100} /> : null}<div className="flex items-end gap-2"><textarea className="min-h-11 flex-1 resize-none rounded-xl border border-white/10 bg-[#0b1118] px-4 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-lime-400 focus:ring-2 focus:ring-lime-400/20" value={text} onChange={(event) => setText(event.target.value)} placeholder={adminMode && !selected && !selectedReseller ? "Select a reseller to start chatting." : "Type your message..."} maxLength={2000} disabled={adminMode && !selected && !selectedReseller} /><button className="rounded-xl bg-lime-400 px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-50" disabled={busy || !text.trim() || (adminMode && !selected && !selectedReseller)} onClick={() => void send()}>{busy ? "Sending…" : "Send"}</button></div>{notice ? <p className="mt-2 text-xs font-semibold text-rose-300">{notice}</p> : null}</div>

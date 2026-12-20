@@ -22,11 +22,11 @@ const NETWORK_LABELS: Record<string, string> = {
 };
 
 const NETWORK_TAB_STYLES: Record<string, { active: string; inactive: string; countActive: string; countInactive: string }> = {
-  ALL: { active: "border-brand-navy bg-brand-navy text-white shadow-card", inactive: "border-brand-line bg-white text-brand-navy hover:border-brand-gold", countActive: "bg-white/15 text-white", countInactive: "bg-brand-mist text-brand-muted" },
-  MTN: { active: "border-[#FFCC00] bg-[#FFCC00] text-[#171717] shadow-card", inactive: "border-[#FFCC00] bg-[#FFCC00]/10 text-[#171717] hover:bg-[#FFCC00]/20", countActive: "bg-black/10 text-[#171717]", countInactive: "bg-[#FFCC00]/25 text-[#171717]" },
-  TELECEL: { active: "border-[#E60000] bg-[#E60000] text-white shadow-card", inactive: "border-[#E60000] bg-[#E60000]/10 text-[#B00000] hover:bg-[#E60000]/20", countActive: "bg-white/20 text-white", countInactive: "bg-[#E60000]/10 text-[#B00000]" },
-  AIRTELTIGO: { active: "border-[#0066B3] bg-[#0066B3] text-white shadow-card", inactive: "border-[#0066B3] bg-[#0066B3]/10 text-[#00528F] hover:bg-[#0066B3]/20", countActive: "bg-white/20 text-white", countInactive: "bg-[#0066B3]/10 text-[#00528F]" },
-  MASHUP: { active: "border-brand-gold bg-brand-gold text-brand-navy shadow-card", inactive: "border-brand-gold bg-brand-gold/15 text-brand-navy hover:bg-brand-gold/25", countActive: "bg-brand-navy/10 text-brand-navy", countInactive: "bg-brand-gold/20 text-brand-navy" },
+  ALL: { active: "border-brand-navy bg-brand-navy text-white shadow-card", inactive: "border-brand-navy/25 bg-brand-navy/[0.04] text-brand-navy hover:border-brand-navy/50 hover:bg-brand-navy/[0.08]", countActive: "bg-white/15 text-white", countInactive: "bg-brand-navy/10 text-brand-navy" },
+  MTN: { active: "border-[#FFCC00] bg-[#FFCC00] text-[#171717] shadow-card", inactive: "border-[#FFCC00] bg-[#FFCC00]/25 text-[#171717] hover:bg-[#FFCC00]/40", countActive: "bg-black/10 text-[#171717]", countInactive: "bg-[#FFCC00]/40 text-[#171717]" },
+  TELECEL: { active: "border-[#E60000] bg-[#E60000] text-white shadow-card", inactive: "border-[#E60000] bg-[#E60000]/20 text-[#970000] hover:bg-[#E60000]/35", countActive: "bg-white/20 text-white", countInactive: "bg-[#E60000]/15 text-[#970000]" },
+  AIRTELTIGO: { active: "border-[#0066B3] bg-[#0066B3] text-white shadow-card", inactive: "border-[#0066B3] bg-[#0066B3]/20 text-[#00528F] hover:bg-[#0066B3]/35", countActive: "bg-white/20 text-white", countInactive: "bg-[#0066B3]/15 text-[#00528F]" },
+  MASHUP: { active: "border-brand-gold bg-brand-gold text-brand-navy shadow-card", inactive: "border-brand-gold bg-brand-gold/30 text-brand-navy hover:bg-brand-gold/45", countActive: "bg-brand-navy/10 text-brand-navy", countInactive: "bg-brand-gold/35 text-brand-navy" },
 };
 
 /** Per-network reseller prices; the server remains authoritative for price floors. */
@@ -130,14 +130,15 @@ export default function ResellerPricingPage() {
   }
 
   function priceEditor(row: Row) {
+    const minimum = (row.baseMinor / 100).toFixed(2);
     return <label className="block text-left">
-      <span className="sr-only">Selling price for {row.displayName}</span>
+      <span className="mb-1.5 block text-xs font-bold text-brand-navy">Your selling price</span>
       <span className="relative block">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-brand-muted">GH₵</span>
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-brand-navy">GH₵</span>
         <input
-          className="input w-full pl-14 tabular-nums"
+          className="input w-full border-brand-gold/50 bg-brand-gold/[0.06] pl-14 font-bold tabular-nums text-brand-navy shadow-sm focus:border-brand-gold focus:ring-brand-gold/20"
           type="number"
-          min={(row.baseMinor / 100).toFixed(2)}
+          min={minimum}
           step="0.01"
           inputMode="decimal"
           value={draftFor(row)}
@@ -145,6 +146,7 @@ export default function ResellerPricingPage() {
           aria-label={`Selling price for ${row.displayName}`}
         />
       </span>
+      <span className="mt-1 block text-[11px] font-medium text-brand-muted">Minimum {formatGHC(row.baseMinor)} · base price floor</span>
     </label>;
   }
 
@@ -200,7 +202,7 @@ export default function ResellerPricingPage() {
                 {row.isCustom ? <span className="chip shrink-0 bg-brand-gold/15 text-brand-goldHover">Custom</span> : null}
               </div>
               {priceDetails(row)}
-              <div><p className="mb-1.5 text-xs font-semibold text-brand-muted">Your selling price</p>{priceEditor(row)}</div>
+              <div className="rounded-2xl border border-brand-gold/30 bg-brand-gold/[0.04] p-3">{priceEditor(row)}</div>
               {row.isCustom ? <button onClick={() => reset(row.sku)} disabled={busy} className="btn-outline btn-sm w-full">Reset to base price</button> : null}
             </article>)}
           </div>

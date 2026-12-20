@@ -107,7 +107,7 @@ export default function AdminResellersPage() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-brand-muted">Commission funds the agent margin on completed orders; per-bundle storefront prices are managed by each agent under Dashboard &gt; My Prices.</p>
+      <p className="text-xs text-brand-muted">Verified Paystack sales release reseller earnings immediately; fulfillment status remains tracked separately. Per-bundle storefront prices are managed by each agent under Dashboard &gt; My Prices.</p>
     </div>
   );
 }

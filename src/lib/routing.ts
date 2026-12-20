@@ -524,8 +524,8 @@ export async function repairCompletedOrderFinancials(limit = 20, resellerId?: st
 }
 
 /**
- * Repair the older partial-posting case: an order is verified and completed,
- * but no positive reseller earnings row was written. This deliberately uses
+ * Repair verified reseller sales that were never posted, including orders
+ * whose supplier dispatch is still processing. This deliberately uses
  * the immutable checkout snapshots and the existing idempotent credit engine.
  */
 export async function repairMissingResellerProfits(limit = 50, resellerId?: string): Promise<{ checked: number; repaired: number; skipped: number; errors: number }> {
@@ -533,7 +533,6 @@ export async function repairMissingResellerProfits(limit = 50, resellerId?: stri
   const orders = await db.internalOrder.findMany({
     where: {
       paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED,
-      supplierStatus: SUPPLIER_STATUS.COMPLETED,
       resellerId: resellerId ?? { not: null },
     },
     orderBy: { updatedAt: "asc" },

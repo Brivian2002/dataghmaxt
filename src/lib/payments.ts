@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { fulfilPaidOrder } from "@/lib/routing";
+import { creditResellerForSale } from "@/lib/profit";
 import { writeAudit } from "@/lib/audit";
 
 export interface CheckoutSessionResult {
@@ -126,6 +127,24 @@ export async function confirmPaymentSuccess(
         });
       });
     }
+    if (intent.status === PAYMENT_STATUS.PAYMENT_VERIFIED) {
+      if (intent.order.resellerId) {
+        await creditResellerForSale({
+          resellerId: intent.order.resellerId,
+          reference: intent.order.publicReference,
+          sellingPriceMinor: intent.order.sellingPriceMinor,
+          basePriceMinor: intent.order.basePriceMinor,
+          orderId: intent.order.id,
+        });
+      }
+      // A verified replay may be the first process to resume after an interrupted
+      // webhook. Try dispatch after the earnings post; the fulfilment claim keeps
+      // a concurrent or previously-started supplier request from being duplicated.
+      const fulfil = await fulfilPaidOrder(intent.internalOrderId);
+      if (fulfil.outcome === "failed_refund_pending") {
+        await db.paymentIntent.update({ where: { id: intentId }, data: { status: PAYMENT_STATUS.REFUND_PENDING } });
+      }
+    }
     return { alreadyVerified: true, mismatch: false };
   }
 
@@ -166,6 +185,19 @@ export async function confirmPaymentSuccess(
     return true;
   });
   if (!claimed) return { alreadyVerified: true, mismatch: false };
+
+  // Make reseller and parent earnings available as soon as payment is verified,
+  // before contacting the supplier. Supplier completion remains an independent
+  // delivery state; a later refund reverses the ledger through markOrderRefunded.
+  if (intent.order.resellerId) {
+    await creditResellerForSale({
+      resellerId: intent.order.resellerId,
+      reference: intent.order.publicReference,
+      sellingPriceMinor: intent.order.sellingPriceMinor,
+      basePriceMinor: intent.order.basePriceMinor,
+      orderId: intent.order.id,
+    });
+  }
 
   // Exactly one fulfilment workflow per paid order (fulfilment claim + state machine).
   const fulfil = await fulfilPaidOrder(intent.internalOrderId);

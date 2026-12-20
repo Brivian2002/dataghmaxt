@@ -11,6 +11,7 @@ export const GET = withAuth(async (_req, { user }) => {
   const reseller = await requireResellerProfile(user);
   if (!reseller) return resellerForbidden();
   await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
+  await repairMissingResellerProfits(100, reseller.id).catch(() => null);
 
   const entries = await db.resellerEarningsLedger.findMany({
     where: { resellerId: reseller.id },
@@ -36,7 +37,7 @@ export const GET = withAuth(async (_req, { user }) => {
     pendingMinor: realizedRows.filter((e) => e.status === "pending").reduce((a, e) => a + e.creditMinor - e.debitMinor, 0),
     entries: entries.map((e) => {
       const order = e.orderId ? orderById.get(e.orderId) : null;
-      const eligible = !e.orderId || (order?.paymentStatus === "payment_verified" && order.supplierStatus === "completed");
+      const eligible = !e.orderId || order?.paymentStatus === "payment_verified";
       return {
         id: e.id,
         creditMinor: eligible ? e.creditMinor : 0,

@@ -31,8 +31,8 @@ export function resolveResellerCreditMinor(sellingPriceMinor: number, basePriceM
 
 /**
  * Post the reseller and platform sides together inside a caller-owned
- * transaction. Order-backed credits are permitted only after verified payment
- * and supplier completion. Existing order rows are inspected by orderId so
+ * transaction. Order-backed credits are permitted immediately after verified
+ * payment, independently of supplier completion. Existing order rows are inspected by orderId so
  * retries can repair a missing counterpart without duplicating either share.
  */
 export async function creditResellerForSaleTx(tx: ProfitTx, input: {
@@ -45,10 +45,10 @@ export async function creditResellerForSaleTx(tx: ProfitTx, input: {
   if (input.orderId) {
     const order = await tx.internalOrder.findUnique({
       where: { id: input.orderId },
-      select: { resellerId: true, paymentStatus: true, supplierStatus: true },
+      select: { resellerId: true, paymentStatus: true },
     });
-    if (!order || order.resellerId !== input.resellerId || order.paymentStatus !== "payment_verified" || order.supplierStatus !== "completed") {
-      return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "order is not verified and completed" };
+    if (!order || order.resellerId !== input.resellerId || order.paymentStatus !== "payment_verified") {
+      return { credited: false, resellerCreditMinor: 0, parentCreditMinor: 0, parentResellerId: null, detail: "order payment is not verified" };
     }
   }
 
@@ -141,7 +141,8 @@ export async function creditResellerForSaleTx(tx: ProfitTx, input: {
   };
 }
 
-/** Convenience transaction wrapper for non-order callers and legacy paths. */
+/** Serializable wrapper prevents simultaneous webhook/recovery calls from racing
+ * into duplicate ledger inserts. Retry transient serialization conflicts. */
 export async function creditResellerForSale(input: {
   resellerId: string;
   reference: string;
@@ -149,11 +150,17 @@ export async function creditResellerForSale(input: {
   basePriceMinor?: number | null;
   orderId?: string | null;
 }): Promise<CreditResult> {
-  return db.$transaction((tx) => creditResellerForSaleTx(tx, input));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await db.$transaction((tx) => creditResellerForSaleTx(tx, input), { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (attempt >= 2 || (error as { code?: string })?.code !== "P2034") throw error;
+    }
+  }
 }
 
 /**
- * Available balance includes only verified, supplier-completed order credits,
+ * Available balance includes only verified order credits,
  * plus non-order ledger activity and outstanding withdrawal reservations.
  */
 type BalanceReader = Pick<typeof db, "resellerEarningsLedger" | "withdrawalRequest" | "adminPayout" | "internalOrder">;
@@ -167,7 +174,7 @@ export async function resellerRealizedOrderLedgerRows(resellerId: string, client
   const orderIds = [...new Set(rows.map((row) => row.orderId).filter((id): id is string => Boolean(id)))];
   if (orderIds.length === 0) return [];
   const eligibleOrders = await client.internalOrder.findMany({
-    where: { id: { in: orderIds }, paymentStatus: "payment_verified", supplierStatus: "completed" },
+    where: { id: { in: orderIds }, paymentStatus: "payment_verified" },
     select: { id: true },
   });
   const eligibleIds = new Set(eligibleOrders.map((order) => order.id));

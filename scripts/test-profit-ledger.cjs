@@ -158,18 +158,18 @@ async function main() {
     orders: [{ id: "ord-pending", resellerId: "child", paymentStatus: "payment_verified", supplierStatus: "supplier_processing" }],
     resellers: [{ id: "child", commissionBp: 500, parentResellerId: null }],
   });
-  const blocked = await profit.creditResellerForSaleTx(unfulfilled.tx, { ...input, orderId: "ord-pending" });
-  assert.equal(blocked.credited, false, "verified but unfulfilled sale cannot earn available profit");
-  assert.equal(unfulfilled.state.resellerRows.length, 0);
-  assert.equal(unfulfilled.state.platformRows.length, 0);
+  const processingCredit = await profit.creditResellerForSaleTx(unfulfilled.tx, { ...input, orderId: "ord-pending" });
+  assert.equal(processingCredit.credited, true, "verified payment releases profit while supplier fulfillment is still processing");
+  assert.equal(unfulfilled.state.resellerRows[0].creditMinor, 400);
+  assert.equal(unfulfilled.state.resellerRows[0].status, "available");
+  assert.equal(unfulfilled.state.platformRows[0].amountMinor, -400);
 
   const balance = await profit.resellerAvailableBalanceMinor("parent", {
     internalOrder: { findMany: async ({ where }) => {
       assert.equal(where.paymentStatus, "payment_verified");
-      assert.equal(where.supplierStatus, "completed");
       assert.deepEqual(where.id.in, ["child-order", "unfulfilled-child-order"]);
-      // The parent does not own these InternalOrders; one child sale is eligible, one is not.
-      return [{ id: "child-order" }];
+      // The parent does not own these InternalOrders; both verified sales count even if one is processing.
+      return [{ id: "child-order" }, { id: "unfulfilled-child-order" }];
     } },
     resellerEarningsLedger: {
       findMany: async () => [
@@ -183,9 +183,9 @@ async function main() {
     withdrawalRequest: { aggregate: async () => ({ _sum: { amountMinor: 25 } }) },
     adminPayout: { aggregate: async () => ({ _sum: { amountMinor: 0 } }) },
   });
-  assert.equal(balance, 125, "parent override is available only for a linked completed child sale; unfulfilled credit is excluded");
+  assert.equal(balance, 625, "verified supplier-processing credits are available and held withdrawal requests are deducted");
 
-  console.log("Profit ledger tests passed: split shares, retry recovery, idempotency, fulfilment gate, and available balance.");
+  console.log("Profit ledger tests passed: split shares, retry recovery, idempotency, immediate verified-payment release, and available balance.");
 }
 
 main().catch((error) => {

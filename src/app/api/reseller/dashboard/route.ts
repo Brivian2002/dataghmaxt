@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, withAuth } from "@/lib/api";
 import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
-import { repairCompletedOrderFinancials } from "@/lib/routing";
+import { repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
 import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
 
 /** GET /api/reseller/dashboard - summary metrics for the reseller's own business. */
@@ -9,6 +9,7 @@ export const GET = withAuth(async (_req, { user }) => {
   const reseller = await requireResellerProfile(user);
   if (!reseller) return resellerForbidden();
   await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
+  await repairMissingResellerProfits(100, reseller.id).catch(() => null);
 
   const [customers, orders] = await Promise.all([
     db.customer.count({ where: { resellerId: reseller.id } }),

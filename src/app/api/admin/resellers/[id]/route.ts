@@ -32,7 +32,7 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
   const allOrderEarnings = await db.resellerEarningsLedger.findMany({ where: { resellerId: id, orderId: { not: null } }, select: { orderId: true, creditMinor: true, debitMinor: true } });
   const linkedOrderIds = [...new Set(allOrderEarnings.map((row) => row.orderId).filter((orderId): orderId is string => Boolean(orderId)))];
   const eligibleOrders = linkedOrderIds.length
-    ? await db.internalOrder.findMany({ where: { id: { in: linkedOrderIds }, paymentStatus: "payment_verified", supplierStatus: "completed" }, select: { id: true } })
+    ? await db.internalOrder.findMany({ where: { id: { in: linkedOrderIds }, paymentStatus: "payment_verified" }, select: { id: true } })
     : [];
   const eligibleIds = new Set(eligibleOrders.map((order) => order.id));
   const lifetimeRealizedMinor = allOrderEarnings.filter((row) => row.orderId && eligibleIds.has(row.orderId)).reduce((sum, row) => sum + row.creditMinor - row.debitMinor, 0);
@@ -52,7 +52,7 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (_req, { 
       capacityGb: order.capacityGb, sellingPriceMinor: order.sellingPriceMinor,
       paymentStatus: order.paymentStatus, supplierStatus: order.supplierStatus,
       customerName: order.customer.name, customerPhone: order.customer.normalizedPhone,
-      resellerProfitMinor: order.paymentStatus === "payment_verified" && order.supplierStatus === "completed" ? earningsByOrder.get(order.id) ?? null : null,
+      resellerProfitMinor: order.paymentStatus === "payment_verified" ? earningsByOrder.get(order.id) ?? null : null,
       createdAt: order.createdAt,
     })),
     earnings: ledger.map((row) => {

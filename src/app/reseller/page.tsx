@@ -7,7 +7,7 @@ import { maskPhone } from "@/lib/phone";
 import { StoreLinkCard } from "@/components/store-link-card";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
-import { repairCompletedOrderFinancials } from "@/lib/routing";
+import { repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export default async function ResellerOverview() {
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
   await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
+  await repairMissingResellerProfits(100, reseller.id).catch(() => null);
 
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const [customers, orders, verifiedOrderCount, completedCount, allOrderCount, monthSales, earningsRows, availableMinor] = await Promise.all([
@@ -55,7 +56,7 @@ export default async function ResellerOverview() {
         <StatCard label="My customers" value={String(customers)} hint="Linked by agent code" icon={ICONS.users} />
         <StatCard label="Verified orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} />
         <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} />
-            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
+            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available after Paystack verification: ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
       </div>
 
       {/* Balance card */}

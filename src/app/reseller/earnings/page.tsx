@@ -4,7 +4,7 @@ import { StatCard, Badge } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
-import { repairCompletedOrderFinancials } from "@/lib/routing";
+import { repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 import { ResellerEarningsSync } from "@/components/reseller-earnings-sync";
 
@@ -21,6 +21,7 @@ export default async function ResellerEarningsPage() {
   // against the store's authenticated transaction feed before showing numbers.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
   await repairCompletedOrderFinancials(20, reseller.id).catch(() => null);
+  await repairMissingResellerProfits(100, reseller.id).catch(() => null);
 
   const entries = await db.resellerEarningsLedger.findMany({
     where: { resellerId: reseller.id },
@@ -40,8 +41,8 @@ export default async function ResellerEarningsPage() {
     <div className="space-y-8">
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Verified order earnings" value={formatGHS(total)} accent hint="Net of recorded order reversals" />
-        <StatCard label="Available" value={formatGHS(available)} hint="From completed orders" />
-        <StatCard label="Pending" value={formatGHS(pending)} hint="Awaiting delivery confirmation" />
+        <StatCard label="Available" value={formatGHS(available)} hint="Released immediately after payment verification" />
+        <StatCard label="Pending" value={formatGHS(pending)} hint="Ledger entries awaiting posting" />
       </div>
 
       <ResellerEarningsSync />
@@ -61,7 +62,7 @@ export default async function ResellerEarningsPage() {
           <tbody className="divide-y divide-white/10">
             {entries.map((e) => {
               const order = e.orderId ? orderById.get(e.orderId) : null;
-              const eligible = !e.orderId || (order?.paymentStatus === "payment_verified" && order.supplierStatus === "completed");
+              const eligible = !e.orderId || order?.paymentStatus === "payment_verified";
               const net = e.creditMinor - e.debitMinor;
               return (
                 <tr key={e.id} className="hover:bg-white/5">
@@ -75,7 +76,7 @@ export default async function ResellerEarningsPage() {
               );
             })}
             {entries.length === 0 ? (
-              <tr><td className="td text-slate-400" colSpan={6}>No earnings recorded yet — they appear when your customers' orders complete.</td></tr>
+              <tr><td className="td text-slate-400" colSpan={6}>No earnings recorded yet — reseller profit appears as soon as Paystack confirms payment.</td></tr>
             ) : null}
           </tbody>
         </table>

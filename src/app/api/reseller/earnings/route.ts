@@ -3,7 +3,8 @@ import { err, ok, withAuth } from "@/lib/api";
 import { requireResellerProfile, resellerForbidden } from "@/lib/reseller";
 import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
-import { repairCompletedOrderFinancials } from "@/lib/routing";
+import { repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
+import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 
 /** GET /api/reseller/earnings - platform-calculated commission ledger (section 9.4). */
 export const GET = withAuth(async (_req, { user }) => {
@@ -50,4 +51,14 @@ export const GET = withAuth(async (_req, { user }) => {
       };
     }),
   });
+}, ["reseller"]);
+
+/** POST /api/reseller/earnings - manually sync payment handoffs and repair missing profit credits. */
+export const POST = withAuth(async (_req, { user }) => {
+  const reseller = await requireResellerProfile(user);
+  if (!reseller) return resellerForbidden();
+  const storeSync = await syncStoreTransactionsForReseller(reseller.id, { force: true }).catch((error) => ({ ok: false, checked: 0, verified: 0, credited: 0, detail: error instanceof Error ? error.message : "store sync failed" }));
+  const financialRepair = await repairCompletedOrderFinancials(50, reseller.id);
+  const missingProfitRepair = await repairMissingResellerProfits(100, reseller.id);
+  return ok({ storeSync, financialRepair, missingProfitRepair });
 }, ["reseller"]);

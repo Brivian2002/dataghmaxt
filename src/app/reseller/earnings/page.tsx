@@ -6,6 +6,7 @@ import { resellerAvailableBalanceMinor } from "@/lib/profit";
 import { resellerRealizedOrderLedgerRows } from "@/lib/profit";
 import { repairCompletedOrderFinancials } from "@/lib/routing";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
+import { ResellerEarningsSync } from "@/components/reseller-earnings-sync";
 
 export const metadata = { title: "Earnings" };
 export const dynamic = "force-dynamic";
@@ -42,6 +43,8 @@ export default async function ResellerEarningsPage() {
         <StatCard label="Available" value={formatGHS(available)} hint="From completed orders" />
         <StatCard label="Pending" value={formatGHS(pending)} hint="Awaiting delivery confirmation" />
       </div>
+
+      <ResellerEarningsSync />
 
       <div className="admin-card overflow-x-auto">
         <table className="w-full min-w-[560px]">

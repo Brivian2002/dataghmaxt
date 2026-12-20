@@ -523,6 +523,53 @@ export async function repairCompletedOrderFinancials(limit = 20, resellerId?: st
   return { checked: orders.length, attempted, errors };
 }
 
+/**
+ * Repair the older partial-posting case: an order is verified and completed,
+ * but no positive reseller earnings row was written. This deliberately uses
+ * the immutable checkout snapshots and the existing idempotent credit engine.
+ */
+export async function repairMissingResellerProfits(limit = 50, resellerId?: string): Promise<{ checked: number; repaired: number; skipped: number; errors: number }> {
+  const boundedLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.floor(limit))) : 50;
+  const orders = await db.internalOrder.findMany({
+    where: {
+      paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED,
+      supplierStatus: SUPPLIER_STATUS.COMPLETED,
+      resellerId: resellerId ?? { not: null },
+    },
+    orderBy: { updatedAt: "asc" },
+    take: boundedLimit,
+    select: { id: true, resellerId: true, publicReference: true, sellingPriceMinor: true, basePriceMinor: true },
+  });
+  if (!orders.length) return { checked: 0, repaired: 0, skipped: 0, errors: 0 };
+
+  const existing = await db.resellerEarningsLedger.findMany({
+    where: { orderId: { in: orders.map((order) => order.id) }, creditMinor: { gt: 0 } },
+    select: { orderId: true },
+  });
+  const existingOrderIds = new Set(existing.map((row) => row.orderId).filter((id): id is string => Boolean(id)));
+  const { creditResellerForSale } = await import("@/lib/profit");
+  let repaired = 0;
+  let skipped = 0;
+  let errors = 0;
+  for (const order of orders) {
+    if (!order.resellerId || existingOrderIds.has(order.id)) { skipped += 1; continue; }
+    try {
+      const result = await creditResellerForSale({
+        resellerId: order.resellerId,
+        reference: order.publicReference,
+        sellingPriceMinor: order.sellingPriceMinor,
+        basePriceMinor: order.basePriceMinor,
+        orderId: order.id,
+      });
+      if (result.credited) repaired += 1;
+      else skipped += 1;
+    } catch {
+      errors += 1;
+    }
+  }
+  return { checked: orders.length, repaired, skipped, errors };
+}
+
 /** Refresh a paid in-flight order from the supplier's authoritative status. */
 export async function refreshPaidOrderStatus(publicReference: string): Promise<{ polled: boolean; completed: boolean }> {
   const order = await db.internalOrder.findUnique({

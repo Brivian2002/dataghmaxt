@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { err, ok } from "@/lib/api";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { reconcileOutstandingOrders, fulfilPaidOrder, healthCheckSupplier, snapshotWallet, repairCompletedOrderFinancials } from "@/lib/routing";
+import { reconcileOutstandingOrders, fulfilPaidOrder, healthCheckSupplier, snapshotWallet, repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
 import { verifyPendingPaystackIntents } from "@/lib/payment-reconciliation";
 
 /**
@@ -39,6 +39,7 @@ async function handle(req: NextRequest) {
   }
 
   const financialRepair = await repairCompletedOrderFinancials(50);
+  const missingProfitRepair = await repairMissingResellerProfits(100);
 
   const suppliers = await db.supplier.findMany({ where: { enabled: true } });
   const health: Array<{ code: string; status: string }> = [];
@@ -72,7 +73,7 @@ async function handle(req: NextRequest) {
     mashupDispatch.push(`${m.publicReference}: ${r.detail}`);
   }
 
-  return ok({ reconcile, paystackVerification, financialRepair, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
+  return ok({ reconcile, paystackVerification, financialRepair, missingProfitRepair, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
 }
 
 export const GET = handle;

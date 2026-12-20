@@ -72,6 +72,9 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
     if (user.role === "admin" || user.role === "super_admin") {
       if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId);
       if (conversation!.customer?.userId) recipients.add(conversation!.customer.userId);
+    } else if (conversation!.customer?.userId) {
+      if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId);
+      else for (const id of await adminIds()) recipients.add(id);
     } else {
       for (const id of await adminIds()) recipients.add(id);
     }

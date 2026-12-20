@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Message = { id: string; body: string; createdAt: string; sender: { email: string; role: string } };
 type Conversation = {
@@ -48,6 +48,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false,
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
+  const polling = useRef(false);
 
   const load = useCallback(async (quiet = false) => {
     const response = await fetch(`/api/messages?mode=${mode}`, { cache: "no-store" });
@@ -66,8 +67,15 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false,
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const timer = window.setInterval(() => { void load(true); }, 15000);
-    return () => window.clearInterval(timer);
+    let active = true;
+    const refresh = async () => {
+      if (!active || document.visibilityState !== "visible" || polling.current) return;
+      polling.current = true;
+      try { await load(true); } finally { polling.current = false; }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [load]);
 
   const selected = useMemo(() => conversations.find((conversation) => conversation.id === selectedId) ?? null, [conversations, selectedId]);

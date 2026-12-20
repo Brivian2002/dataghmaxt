@@ -42,10 +42,17 @@ export function DashNav({ groups, collapsed = false, onNavigate }: { groups: Nav
   const [unread, setUnread] = useState({ private: 0, customer: 0 });
   useEffect(() => {
     let active = true;
-    const load = async () => { const response = await fetch("/api/notifications", { cache: "no-store" }); const data = await response.json().catch(() => ({})); if (active && response.ok) setUnread({ private: Number(data.unreadPrivate ?? 0), customer: Number(data.unreadCustomer ?? 0) }); };
+    let loading = false;
+    const load = async () => {
+      if (!active || loading || document.visibilityState !== "visible") return;
+      loading = true;
+      try { const response = await fetch("/api/notifications", { cache: "no-store" }); const data = await response.json().catch(() => ({})); if (active && response.ok) setUnread({ private: Number(data.unreadPrivate ?? 0), customer: Number(data.unreadCustomer ?? 0) }); }
+      finally { loading = false; }
+    };
     void load();
-    const timer = window.setInterval(() => void load(), 15_000);
-    return () => { active = false; window.clearInterval(timer); };
+    const timer = window.setInterval(() => void load(), 5000);
+    document.addEventListener("visibilitychange", load);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", load); };
   }, []);
   return <nav className="dashboard-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4" aria-label="Dashboard navigation">
     {groups.map((g) => <div key={g.group} className="mb-5">

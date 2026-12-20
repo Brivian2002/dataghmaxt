@@ -49,7 +49,7 @@ export const GET = withAuth(async (_req, { user }) => {
       overrideEarnedMinor: overrideBySub.get(s.id) ?? 0,
       createdAt: s.createdAt,
     })),
-    inviteLink: `/register?type=reseller&ref=${reseller.code}`,
+    inviteLink: `${(process.env.APP_BASE_URL || "https://dataghmart.vercel.app").replace(/\/$/, "")}/register?type=reseller&ref=${encodeURIComponent(reseller.code)}`,
     totalOverrideMinor: overrideEntries.reduce((a, e) => a + e.creditMinor, 0),
     subAgentOverrideBp: reseller.subAgentOverrideBp,
   });

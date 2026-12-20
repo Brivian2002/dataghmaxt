@@ -5,6 +5,8 @@ import { StoreChrome } from "@/components/store-chrome";
 import { SectionHead } from "@/components/ui";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 import { ConnectivityHero } from "@/components/connectivity-hero";
+import { BundleTabs } from "@/components/bundle-tabs";
+import { fetchMashupPackages, getStorefrontCatalogue } from "@/lib/current-store";
 
 const STEPS = [
   { n: 1, title: "Select your network", text: "Choose MTN, Telecel or AirtelTigo — the same familiar Ghanaian networks." },
@@ -22,9 +24,30 @@ const FAQS = [
 export const dynamic = "force-dynamic";
 export const metadata = { alternates: { canonical: "/" } };
 
-export default function HomePage() {
+export default async function HomePage() {
+  const [products, mashupPackages] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages()]);
+  const bundles = products.map((product) => ({
+    sku: product.sku,
+    network: product.network,
+    capacityGb: product.capacityGb,
+    displayName: product.displayName,
+    priceMinor: product.priceMinor,
+    originalPriceMinor: product.originalPriceMinor,
+  }));
+
   return <div className="flex min-h-screen flex-col"><SiteHeader /><StoreChrome /><main className="flex-1">
     <ConnectivityHero />
+    <section id="bundles" className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
+      <SectionHead eyebrow="Shop data" title="Choose your network and bundle" sub="Browse live MTN, Telecel, AirtelTigo and MTN MashUp offers, with current prices shown upfront." center />
+      <div className="mt-8">
+        {bundles.length || mashupPackages.length ? <BundleTabs bundles={bundles} mashupPackages={mashupPackages} /> : (
+          <div className="rounded-2xl border border-brand-gold/40 bg-brand-goldLight/40 p-5 text-center text-sm text-brand-navy">
+            Our bundle catalogue is syncing from supplier stores. Please check back shortly or <Link href="/buy" className="font-bold underline">open the full buying page</Link>.
+          </div>
+        )}
+      </div>
+      <div className="mt-6 text-center"><Link href="/buy" className="btn-outline">Open full buying flow →</Link></div>
+    </section>
     <section className="mx-auto max-w-6xl px-4 pt-6"><DeliveryTrackerPanel compact /></section>
     <section className="mx-auto max-w-6xl px-4 pt-8"><div className="flex flex-col gap-4 rounded-2xl border border-brand-gold/30 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><p className="text-sm font-extrabold text-brand-navy">New to buying data for a number?</p><p className="mt-1 text-sm leading-relaxed text-brand-muted">For a new or unfamiliar number, start with a small 1GB bundle to confirm the recipient line and delivery before placing larger orders.</p></div><Link href="/buy" className="btn-outline shrink-0">Start with 1GB</Link></div></section>
 

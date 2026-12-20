@@ -21,6 +21,14 @@ const NETWORK_LABELS: Record<string, string> = {
   MASHUP: "MTN MashUp",
 };
 
+const NETWORK_TAB_STYLES: Record<string, { active: string; inactive: string; countActive: string; countInactive: string }> = {
+  ALL: { active: "border-brand-navy bg-brand-navy text-white shadow-card", inactive: "border-brand-line bg-white text-brand-navy hover:border-brand-gold", countActive: "bg-white/15 text-white", countInactive: "bg-brand-mist text-brand-muted" },
+  MTN: { active: "border-[#FFCC00] bg-[#FFCC00] text-[#171717] shadow-card", inactive: "border-[#FFCC00] bg-[#FFCC00]/10 text-[#171717] hover:bg-[#FFCC00]/20", countActive: "bg-black/10 text-[#171717]", countInactive: "bg-[#FFCC00]/25 text-[#171717]" },
+  TELECEL: { active: "border-[#E60000] bg-[#E60000] text-white shadow-card", inactive: "border-[#E60000] bg-[#E60000]/10 text-[#B00000] hover:bg-[#E60000]/20", countActive: "bg-white/20 text-white", countInactive: "bg-[#E60000]/10 text-[#B00000]" },
+  AIRTELTIGO: { active: "border-[#0066B3] bg-[#0066B3] text-white shadow-card", inactive: "border-[#0066B3] bg-[#0066B3]/10 text-[#00528F] hover:bg-[#0066B3]/20", countActive: "bg-white/20 text-white", countInactive: "bg-[#0066B3]/10 text-[#00528F]" },
+  MASHUP: { active: "border-brand-gold bg-brand-gold text-brand-navy shadow-card", inactive: "border-brand-gold bg-brand-gold/15 text-brand-navy hover:bg-brand-gold/25", countActive: "bg-brand-navy/10 text-brand-navy", countInactive: "bg-brand-gold/20 text-brand-navy" },
+};
+
 /** Per-network reseller prices; the server remains authoritative for price floors. */
 export default function ResellerPricingPage() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -170,8 +178,9 @@ export default function ResellerPricingPage() {
         {[{ key: "ALL", label: "All networks" }, ...networks.map((key) => ({ key, label: NETWORK_LABELS[key] ?? key }))].map((network) => {
           const count = network.key === "ALL" ? rows.length : rows.filter((row) => row.network === network.key).length;
           const active = selectedNetwork === network.key;
-          return <button key={network.key} id={`pricing-tab-${network.key}`} type="button" role="tab" aria-selected={active} aria-controls="pricing-products" onClick={() => setSelectedNetwork(network.key)} className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold transition ${active ? "bg-brand-navy text-white shadow-card" : "border border-brand-line bg-white text-brand-navy hover:border-brand-gold"}`}>
-            {network.label}<span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-white/15 text-white" : "bg-brand-mist text-brand-muted"}`}>{count}</span>
+          const styles = NETWORK_TAB_STYLES[network.key] ?? NETWORK_TAB_STYLES.ALL;
+          return <button key={network.key} id={`pricing-tab-${network.key}`} type="button" role="tab" aria-selected={active} aria-controls="pricing-products" onClick={() => setSelectedNetwork(network.key)} className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2 ${active ? styles.active : styles.inactive}`}>
+            {network.label}<span className={`rounded-full px-2 py-0.5 text-xs ${active ? styles.countActive : styles.countInactive}`}>{count}</span>
           </button>;
         })}
       </nav>

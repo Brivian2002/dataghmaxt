@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { BRAND } from "@/lib/brand";
 import { WhatsAppWidget } from "@/components/whatsapp-widget";
+import { CustomerSupportButton } from "@/components/customer-support-button";
 
 const SITE_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://dataghmart.vercel.app").replace(/\/$/, "");
 const SITE_URL = new URL(SITE_ORIGIN);
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema).replace(/</g, "\\u003c") }} />
         {children}
+        <CustomerSupportButton />
         <WhatsAppWidget />
       </body>
     </html>

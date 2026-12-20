@@ -15,7 +15,8 @@ const GROUPS = [
       { href: "/reseller/orders", label: "My Orders", icon: "bag" },
       { href: "/reseller/customers", label: "My Customers", icon: "users" },
       { href: "/reseller/team", label: "My Team", icon: "layers" },
-      { href: "/reseller/messages", label: "Messages", icon: "file" },
+      { href: "/reseller/messages", label: "Admin Messages", icon: "file" },
+      { href: "/reseller/support", label: "Customer Support", icon: "file" },
     ],
   },
   {

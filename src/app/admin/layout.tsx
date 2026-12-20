@@ -13,7 +13,8 @@ const GROUPS = [
       { href: "/admin/marketplace", label: "Marketplace", icon: "store" },
       { href: "/admin/products", label: "Store Products", icon: "box" },
       { href: "/admin/resellers", label: "Agents & Approvals", icon: "users" },
-      { href: "/admin/messages", label: "Support Inbox", icon: "file" },
+      { href: "/admin/messages", label: "Reseller Messages", icon: "file" },
+      { href: "/admin/support", label: "Customer Support", icon: "file" },
     ],
   },
   {

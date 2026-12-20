@@ -14,7 +14,7 @@ type Conversation = {
 };
 type ResellerContact = { id: string; storeName: string | null; username: string; storeLogoUrl?: string | null; status: string };
 
-type Props = { title: string; subtitle: string; allowNew?: boolean; adminMode?: boolean };
+type Props = { title: string; subtitle: string; allowNew?: boolean; adminMode?: boolean; mode?: "private" | "customer"; storeSlug?: string };
 
 function initials(label: string) {
   return label.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
@@ -27,7 +27,7 @@ function displayName(conversation: Conversation, adminMode: boolean) {
   return conversation.subject;
 }
 
-export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false }: Props) {
+export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false, mode = "private", storeSlug }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [resellers, setResellers] = useState<ResellerContact[]>([]);
   const [unreadByConversation, setUnreadByConversation] = useState<Record<string, number>>({});
@@ -41,7 +41,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false 
   const [mobileChat, setMobileChat] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
-    const response = await fetch("/api/messages", { cache: "no-store" });
+    const response = await fetch(`/api/messages?mode=${mode}`, { cache: "no-store" });
     const data = await response.json();
     if (response.ok) {
       setConversations(data.conversations ?? []);
@@ -55,7 +55,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false 
     } else if (!quiet) {
       setNotice(data.error ?? "Could not load messages");
     }
-  }, [adminMode, selectedId]);
+  }, [adminMode, mode, selectedId]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -90,7 +90,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false 
     if (!text.trim() || busy || (adminMode && !selected && !selectedReseller)) return;
     setBusy(true); setNotice(null);
     try {
-      const response = await fetch("/api/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversationId: selected?.id, resellerId: selectedReseller?.id, body: text, subject: subject || undefined }) });
+      const response = await fetch("/api/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conversationId: selected?.id, resellerId: selectedReseller?.id, resellerUsername: storeSlug, body: text, subject: subject || undefined }) });
       const data = await response.json();
       if (!response.ok) { setNotice(data.error ?? "Could not send message"); return; }
       setText(""); setSubject(""); setSelectedId(data.conversationId); setSelectedResellerId(null); await load();
@@ -110,7 +110,7 @@ export function ChatInbox({ title, subtitle, allowNew = true, adminMode = false 
         </div>
       </aside>
       <section className={`flex min-h-[620px] flex-col ${mobileChat ? "block" : "hidden lg:flex"}`}>
-        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3"><button type="button" onClick={() => setMobileChat(false)} className="rounded-lg px-2 py-1 text-lg text-slate-400 hover:bg-white/10 lg:hidden" aria-label="Back to conversations">←</button><span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-gold/20 text-xs font-black text-brand-goldLight">{initials(activeName)}</span><div className="min-w-0"><p className="truncate font-bold text-white">{activeName}</p><p className="mt-1 text-xs text-slate-500">{selected?.customer ? "Customer support" : "Private conversation"}</p></div></div>
+        <div className="flex items-center gap-3 border-b border-white/10 px-4 py-3"><button type="button" onClick={() => setMobileChat(false)} className="rounded-lg px-2 py-1 text-lg text-slate-400 hover:bg-white/10 lg:hidden" aria-label="Back to conversations">←</button><span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-gold/20 text-xs font-black text-brand-goldLight">{initials(activeName)}</span><div className="min-w-0"><p className="truncate font-bold text-white">{activeName}</p><p className="mt-1 text-xs text-slate-500">{mode === "customer" ? "Customer support" : "Private conversation"}</p></div></div>
         <div className="flex-1 space-y-3 overflow-y-auto p-4">{selected?.messages.map((message) => <div key={message.id} className={`max-w-[85%] rounded-2xl px-3 py-2.5 ${message.sender.role === "admin" || message.sender.role === "super_admin" ? "bg-brand-gold/15" : "bg-white/[0.06]"}`}><p className="text-xs font-bold text-brand-goldLight">{message.sender.role === "reseller" ? "Reseller" : message.sender.role === "customer" ? "Customer" : "Admin"}</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-200">{message.body}</p><p className="mt-1 text-[10px] text-slate-500">{new Date(message.createdAt).toLocaleString()}</p></div>)}{!selected?.messages.length ? <p className="py-16 text-center text-sm text-slate-500">Send a message to begin.</p> : null}{!selected && !selectedReseller ? <p className="py-16 text-center text-sm text-slate-500">Choose a contact to open a conversation.</p> : null}</div>
         <div className="border-t border-white/10 p-4">{allowNew && !selected && (selectedReseller || !adminMode) ? <input className="input-dark mb-2 w-full" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Subject (optional)" maxLength={100} /> : null}<div className="flex gap-2"><textarea className="input-dark min-h-11 flex-1 resize-none" value={text} onChange={(event) => setText(event.target.value)} placeholder={adminMode && !selected && !selectedReseller ? "Select a reseller first" : "Write a message…"} maxLength={2000} disabled={adminMode && !selected && !selectedReseller} /><button className="btn-gold self-end" disabled={busy || !text.trim() || (adminMode && !selected && !selectedReseller)} onClick={() => void send()}>{busy ? "Sending…" : "Send"}</button></div>{notice ? <p className="mt-2 text-xs text-rose-300">{notice}</p> : null}</div>
       </section>

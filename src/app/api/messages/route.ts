@@ -21,7 +21,7 @@ export const GET = withAuth(async (req: NextRequest, { user }) => {
   const mode = req.nextUrl.searchParams.get("mode");
   const baseWhere = await visibleWhere(user);
   const where = mode === "customer"
-    ? { ...baseWhere, customerId: { not: null } }
+    ? { ...baseWhere, customerId: { not: null }, ...((user.role === "admin" || user.role === "super_admin") ? { resellerId: null } : {}) }
     : mode === "private"
       ? { ...baseWhere, customerId: null, resellerId: { not: null } }
       : baseWhere;

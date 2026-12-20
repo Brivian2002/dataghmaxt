@@ -51,7 +51,7 @@ export function AdminAgentEarnings() {
     </div>
     {error ? <p role="alert" className="mt-2 text-xs text-rose-300">{error}</p> : null}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-gold/20 bg-brand-gold/5 p-3">
-      <div><p className="text-xs font-bold text-white">Reseller profit recovery</p><p className="mt-1 text-[11px] text-slate-400">Sync payments and repair missing completed-sale credits across all resellers.</p></div>
+      <div><p className="text-xs font-bold text-white">Reseller profit recovery</p><p className="mt-1 text-[11px] text-slate-400">Sync payments and repair missing verified-payment credits across all resellers, independent of supplier delivery.</p></div>
       <button type="button" onClick={() => void repairProfits()} disabled={repairing} className="btn-gold btn-sm">{repairing ? "Recovering…" : "Repair reseller profits"}</button>
     </div>
     {repairNotice ? <p role="status" className="mt-2 text-xs font-semibold text-slate-300">{repairNotice}</p> : null}

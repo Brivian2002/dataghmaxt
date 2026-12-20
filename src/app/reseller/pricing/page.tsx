@@ -132,11 +132,11 @@ export default function ResellerPricingPage() {
   function priceEditor(row: Row) {
     const minimum = (row.baseMinor / 100).toFixed(2);
     return <label className="block text-left">
-      <span className="mb-1.5 block text-xs font-bold text-brand-navy">Your selling price</span>
-      <span className="relative block">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-brand-navy">GH₵</span>
+      <span className="mb-2 block text-xs font-extrabold uppercase tracking-wide text-slate-200">Set your customer price</span>
+      <span className="flex min-w-0 items-stretch overflow-hidden rounded-xl border-2 border-brand-gold/60 bg-[#132238] shadow-sm focus-within:border-brand-gold focus-within:ring-2 focus-within:ring-brand-gold/25">
+        <span className="flex shrink-0 items-center border-r border-white/10 bg-brand-gold/15 px-3 text-sm font-extrabold text-brand-goldLight">GH₵</span>
         <input
-          className="input w-full border-brand-gold/50 bg-brand-gold/[0.06] pl-14 font-bold tabular-nums text-brand-navy shadow-sm focus:border-brand-gold focus:ring-brand-gold/20"
+          className="min-w-0 w-full border-0 bg-transparent px-3 py-2.5 text-base font-extrabold tabular-nums text-white outline-none focus:ring-0"
           type="number"
           min={minimum}
           step="0.01"
@@ -146,7 +146,7 @@ export default function ResellerPricingPage() {
           aria-label={`Selling price for ${row.displayName}`}
         />
       </span>
-      <span className="mt-1 block text-[11px] font-medium text-brand-muted">Minimum {formatGHC(row.baseMinor)} · base price floor</span>
+      <span className="mt-1.5 block text-[11px] font-semibold text-slate-400">Minimum allowed: <strong className="text-slate-200">{formatGHC(row.baseMinor)}</strong> · your profit is the amount above this.</span>
     </label>;
   }
 

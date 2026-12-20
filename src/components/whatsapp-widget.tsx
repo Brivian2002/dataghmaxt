@@ -24,6 +24,12 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
     return () => window.clearTimeout(timer);
   }, [store?.username]);
 
+  useEffect(() => {
+    const close = () => { setOpen(false); setTeaser(false); };
+    window.addEventListener("dgh:close-whatsapp", close);
+    return () => window.removeEventListener("dgh:close-whatsapp", close);
+  }, []);
+
   function dismissTeaser() {
     window.localStorage.setItem(`dgh-wa-teaser-dismissed-at:${store?.username ?? "main"}`, String(Date.now()));
     setTeaser(false);
@@ -135,6 +141,7 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
         type="button"
         aria-label="Open WhatsApp support"
         onClick={() => {
+          window.dispatchEvent(new Event("dgh:close-customer-support"));
           setOpen((v) => !v);
           dismissTeaser();
         }}

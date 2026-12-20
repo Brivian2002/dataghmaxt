@@ -44,7 +44,7 @@ export function DashNav({ groups, collapsed = false, onNavigate }: { groups: Nav
     let active = true;
     const load = async () => { const response = await fetch("/api/notifications", { cache: "no-store" }); const data = await response.json().catch(() => ({})); if (active && response.ok) setUnread(Number(data.unread ?? 0)); };
     void load();
-    const timer = window.setInterval(() => void load(), 60_000);
+    const timer = window.setInterval(() => void load(), 15_000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
   return <nav className="dashboard-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4" aria-label="Dashboard navigation">
@@ -52,7 +52,7 @@ export function DashNav({ groups, collapsed = false, onNavigate }: { groups: Nav
       <p className={`mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-brand-fog/50 ${collapsed ? "sr-only" : ""}`}>{g.group}</p>
       <div className="space-y-1">{g.items.map((item) => {
         const active = pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href));
-        return <Link key={item.href} href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{unread > 0 && item.href.includes("messages") ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{unread > 99 ? "99+" : unread}</span> : null}</Link>;
+        return <Link key={item.href} href={item.href} onClick={onNavigate} title={collapsed ? item.label : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-brand-fog hover:bg-white/10 hover:text-white"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{unread > 0 && (item.href.includes("messages") || item.href.includes("support")) ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{unread > 99 ? "99+" : unread}</span> : null}</Link>;
       })}</div>
     </div>)}
   </nav>;

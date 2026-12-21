@@ -66,7 +66,7 @@ export function StatCard({
   icon?: string;
 }) {
   return (
-    <div className={`admin-card admin-card-hover min-w-0 p-3.5 sm:p-5 ${accent ? "border-brand-gold/40" : ""}`}>
+    <div className={`admin-card admin-card-hover min-w-0 p-3 sm:p-4 ${accent ? "border-brand-gold/40" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:text-[11px] sm:tracking-wider">{label}</p>
         {icon ? (
@@ -75,7 +75,7 @@ export function StatCard({
           </span>
         ) : null}
       </div>
-      <p className={`mt-2 break-words text-xl font-extrabold leading-tight sm:text-2xl ${accent ? "text-brand-goldLight" : "text-white"}`}>{value}</p>
+      <p className={`mt-1.5 break-words text-lg font-extrabold leading-tight sm:text-xl ${accent ? "text-brand-goldLight" : "text-white"}`}>{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-400">{hint}</p> : null}
     </div>
   );

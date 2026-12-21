@@ -13,7 +13,13 @@ const GROUPS = [
       { href: "/admin/marketplace", label: "Marketplace", icon: "store" },
       { href: "/admin/products", label: "Products", icon: "box" },
       { href: "/admin/resellers", label: "Resellers", icon: "users" },
+    ],
+  },
+  {
+    group: "Communication",
+    items: [
       { href: "/admin/messages", label: "Messages", icon: "file" },
+      { href: "/admin/sms", label: "SMS campaigns", icon: "sms" },
       { href: "/admin/support", label: "Support", icon: "file" },
     ],
   },

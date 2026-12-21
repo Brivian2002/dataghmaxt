@@ -51,7 +51,7 @@ export default async function ResellerOverview() {
   const monthGross = monthSales._sum.sellingPriceMinor ?? 0;
 
   return (
-    <div className="min-w-0 space-y-6 sm:space-y-7">
+    <div className="min-w-0 space-y-4 sm:space-y-5">
       <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} icon={ICONS.users} />
         <StatCard label="Verified orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} />
@@ -60,7 +60,7 @@ export default async function ResellerOverview() {
       </div>
 
       {/* Balance card */}
-      <section className="balance-card rounded-2xl p-6 text-brand-navy shadow-dark">
+      <section className="balance-card rounded-2xl p-4 text-brand-navy shadow-dark sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-navy/10">
@@ -68,7 +68,7 @@ export default async function ResellerOverview() {
             </span>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-navy/70">Available balance</p>
-              <p className="text-3xl font-extrabold">{formatGHC(availableMinor)}</p>
+              <p className="text-2xl font-extrabold sm:text-3xl">{formatGHC(availableMinor)}</p>
             </div>
           </div>
           <div className="flex gap-3">
@@ -93,7 +93,7 @@ export default async function ResellerOverview() {
           <h2 className="text-lg font-extrabold text-white">Recent orders</h2>
           <Link href="/reseller/orders" className="text-sm font-bold text-brand-goldLight hover:underline">All orders</Link>
         </div>
-        <div className="admin-card mt-4 overflow-x-auto">
+        <div className="admin-card mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px]">
             <thead className="border-b border-white/10 bg-white/5">
               <tr>

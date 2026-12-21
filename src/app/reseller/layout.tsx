@@ -15,7 +15,13 @@ const GROUPS = [
       { href: "/reseller/orders", label: "Orders", icon: "bag" },
       { href: "/reseller/customers", label: "Customers", icon: "users" },
       { href: "/reseller/team", label: "Team", icon: "layers" },
+    ],
+  },
+  {
+    group: "Communication",
+    items: [
       { href: "/reseller/messages", label: "Messages", icon: "file" },
+      { href: "/reseller/sms", label: "SMS campaigns", icon: "sms" },
       { href: "/reseller/support", label: "Support", icon: "file" },
     ],
   },

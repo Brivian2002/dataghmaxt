@@ -50,14 +50,11 @@ export default async function AdminOverview() {
   }
 
   return (
-    <div className="space-y-5">
-      <section className="dark-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="section-eyebrow text-brand-goldLight">Platform overview</p>
-          <h2 className="mt-1 text-lg font-extrabold text-white">Store overview</h2>
-        </div>
-        <div className="flex flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Admin guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
-      </section>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-extrabold text-white">Store overview</h2>
+        <div className="flex flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
+      </div>
 
       <AdminAgentEarnings />
 
@@ -80,7 +77,7 @@ export default async function AdminOverview() {
           <h2 className="text-lg font-extrabold text-brand-navy">Supplier health</h2>
           <Link href="/admin/suppliers" className="text-sm font-bold text-brand-goldHover hover:underline">Manage →</Link>
         </div>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <div className="mt-2 grid gap-3 md:grid-cols-2">
           {supplierCards.map(({ s, snapshot, assigned, orderCount }) => (
             <div key={s.id} className="card p-4">
               <div className="flex items-start justify-between gap-3">
@@ -118,7 +115,7 @@ export default async function AdminOverview() {
           <h2 className="text-lg font-extrabold text-brand-navy">Recent orders</h2>
           <Link href="/admin/orders" className="text-sm font-bold text-brand-goldHover hover:underline">All orders →</Link>
         </div>
-        <div className="card mt-4 overflow-x-auto">
+        <div className="card mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px]">
             <thead className="border-b border-brand-line bg-brand-cloud">
               <tr>

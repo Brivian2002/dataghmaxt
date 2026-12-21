@@ -8,13 +8,13 @@ const GROUPS = [
     group: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: "grid" },
-      { href: "/admin/daily", label: "Daily Operations", icon: "file" },
-      { href: "/admin/ads", label: "Ads & Announcements", icon: "megaphone" },
+      { href: "/admin/daily", label: "Operations", icon: "file" },
+      { href: "/admin/ads", label: "Promotions", icon: "megaphone" },
       { href: "/admin/marketplace", label: "Marketplace", icon: "store" },
-      { href: "/admin/products", label: "Store Products", icon: "box" },
-      { href: "/admin/resellers", label: "Agents & Approvals", icon: "users" },
-      { href: "/admin/messages", label: "Reseller Messages", icon: "file" },
-      { href: "/admin/support", label: "Customer Support", icon: "file" },
+      { href: "/admin/products", label: "Products", icon: "box" },
+      { href: "/admin/resellers", label: "Resellers", icon: "users" },
+      { href: "/admin/messages", label: "Messages", icon: "file" },
+      { href: "/admin/support", label: "Support", icon: "file" },
     ],
   },
   {
@@ -22,7 +22,7 @@ const GROUPS = [
     items: [
       { href: "/admin/catalogue", label: "Catalogue", icon: "layers" },
       { href: "/admin/suppliers", label: "Suppliers", icon: "store" },
-      { href: "/admin/wallets", label: "Supplier Wallets", icon: "wallet" },
+      { href: "/admin/wallets", label: "Wallets", icon: "wallet" },
       { href: "/admin/routing", label: "Routing", icon: "route" },
     ],
   },
@@ -30,24 +30,24 @@ const GROUPS = [
     group: "Commerce",
     items: [
       { href: "/admin/orders", label: "Orders", icon: "bag" },
-      { href: "/admin/payments", label: "Transactions", icon: "cash" },
-      { href: "/admin/withdrawals", label: "Agent Withdrawals", icon: "coin" },
+      { href: "/admin/payments", label: "Payments", icon: "cash" },
+      { href: "/admin/withdrawals", label: "Withdrawals", icon: "coin" },
       { href: "/admin/platform-payouts", label: "Payouts", icon: "wallet" },
     ],
   },
   {
     group: "Services",
     items: [
-      { href: "/admin/delivery-tracker", label: "Delivery tracker", icon: "activity" },
-      { href: "/admin/checkers", label: "Result Checkers", icon: "file" },
-      { href: "/admin/bulk", label: "Bulk Purchase", icon: "box" },
+      { href: "/admin/delivery-tracker", label: "Delivery", icon: "activity" },
+      { href: "/admin/checkers", label: "Checkers", icon: "file" },
+      { href: "/admin/bulk", label: "Bulk", icon: "box" },
     ],
   },
   {
     group: "System",
     items: [
-      { href: "/admin/audit", label: "Audit Logs", icon: "file" },
-      { href: "/admin/docs", label: "Admin Guide", icon: "file" },
+      { href: "/admin/audit", label: "Audit", icon: "file" },
+      { href: "/admin/docs", label: "Guide", icon: "file" },
     ],
   },
 ];
@@ -60,7 +60,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user.role !== "super_admin" && user.role !== "admin") redirect("/login");
 
   return (
-    <DashboardShell user={user} groups={GROUPS} title="Super Admin" subtitle="Store control, catalogue, routing and finances">
+    <DashboardShell user={user} groups={GROUPS} title="Super Admin" subtitle="Operations · catalogue · finance">
       <AdminPaymentAutoVerifier />
       {children}
     </DashboardShell>

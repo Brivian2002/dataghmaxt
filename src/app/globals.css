@@ -71,12 +71,13 @@ img, video, canvas, svg {
 
 /* ---------- dashboard (datamart-style dark content) ---------- */
 .admin-content {
+  min-width: 0;
   background:
     radial-gradient(1200px 500px at 80% -10%, rgba(255, 196, 0, 0.06), transparent 60%),
     #0f1a2e;
 }
 .admin-card {
-  @apply rounded-2xl border border-white/5 bg-brand-panel text-white shadow-dark;
+  @apply min-w-0 rounded-2xl border border-white/10 bg-brand-panel text-white shadow-dark;
 }
 .admin-content .card {
   @apply border-white/5 bg-brand-panel text-slate-200 shadow-dark;
@@ -127,6 +128,9 @@ img, video, canvas, svg {
 .admin-content .text-brand-navy {
   color: #f8fafc;
 }
+.admin-content .dashboard-sidebar .text-brand-navy {
+  color: #17243a;
+}
 .admin-content .balance-card .text-brand-navy {
   color: #17243a;
 }
@@ -160,13 +164,16 @@ img, video, canvas, svg {
   background-color: rgba(255, 255, 255, 0.08);
 }
 .admin-card-hover {
-  @apply transition-colors hover:border-brand-gold/30;
+  @apply transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-gold/30 hover:shadow-dark;
 }
 .admin-head {
   @apply text-xl font-extrabold text-white sm:text-2xl;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .admin-sub {
   @apply text-sm text-brand-fog;
+  overflow-wrap: anywhere;
 }
 .stat-icon {
   @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg;
@@ -332,10 +339,23 @@ img, video, canvas, svg {
 .dashboard-nav-scroll::-webkit-scrollbar { height: 6px; }
 .dashboard-nav-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,.06); border-radius: 999px; }
 .dashboard-nav-scroll::-webkit-scrollbar-thumb { background: rgba(255,196,0,.82); border-radius: 999px; }
-.dashboard-sidebar-scroll { scrollbar-color: rgba(255,196,0,.75) rgba(255,255,255,.06); scrollbar-width: thin; }
+.dashboard-sidebar-scroll { scrollbar-color: #cbd5e1 #f8fafc; scrollbar-width: thin; }
 .dashboard-sidebar-scroll::-webkit-scrollbar { width: 6px; }
-.dashboard-sidebar-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,.04); border-radius: 999px; }
-.dashboard-sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,196,0,.72); border-radius: 999px; }
+.dashboard-sidebar-scroll::-webkit-scrollbar-track { background: #f8fafc; border-radius: 999px; }
+.dashboard-sidebar-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+.admin-content .grid,
+.admin-content .grid > *,
+.admin-content .flex,
+.admin-content section,
+.admin-content .overflow-x-auto { min-width: 0; }
+.admin-content .overflow-x-auto { max-width: 100%; overscroll-behavior-x: contain; }
+
+@media (max-width: 639px) {
+  .admin-content main { padding-left: 1rem; padding-right: 1rem; }
+  .admin-content .admin-card { border-radius: 14px; }
+  .admin-content .stat-icon { height: 2rem; width: 2rem; border-radius: .65rem; }
+}
 
 .tracker-tag { display:inline-flex; align-items:center; border-radius:5px; padding:1px 5px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10px; font-weight:800; line-height:1.35; }
 .tracker-tag-ref { background:rgba(110,231,183,.16); color:#a7f3d0; box-shadow:inset 0 0 0 1px rgba(110,231,183,.22); }

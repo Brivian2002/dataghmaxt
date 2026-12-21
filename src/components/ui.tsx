@@ -66,16 +66,16 @@ export function StatCard({
   icon?: string;
 }) {
   return (
-    <div className={`admin-card admin-card-hover p-5 ${accent ? "border-brand-gold/40" : ""}`}>
+    <div className={`admin-card admin-card-hover min-w-0 p-3.5 sm:p-5 ${accent ? "border-brand-gold/40" : ""}`}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+        <p className="min-w-0 text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:text-[11px] sm:tracking-wider">{label}</p>
         {icon ? (
           <span className={`stat-icon ${accent ? "bg-brand-gold/15 text-brand-goldLight" : "bg-white/5 text-slate-300"}`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
           </span>
         ) : null}
       </div>
-      <p className={`mt-2 text-2xl font-extrabold ${accent ? "text-brand-goldLight" : "text-white"}`}>{value}</p>
+      <p className={`mt-2 break-words text-xl font-extrabold leading-tight sm:text-2xl ${accent ? "text-brand-goldLight" : "text-white"}`}>{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-400">{hint}</p> : null}
     </div>
   );

@@ -53,24 +53,24 @@ export default async function AdminOverview() {
     <div className="space-y-5">
       <section className="dark-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="section-eyebrow text-brand-goldLight">Dataghmaxt control panel</p>
-          <h2 className="mt-1 text-lg font-extrabold text-white">Store and finance overview</h2>
+          <p className="section-eyebrow text-brand-goldLight">Platform overview</p>
+          <h2 className="mt-1 text-lg font-extrabold text-white">Store overview</h2>
         </div>
         <div className="flex flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Admin guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
       </section>
 
       <AdminAgentEarnings />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Customers" value={String(customers)} hint="All identified recipients" />
-        <StatCard label="Confirmed orders" value={String(confirmedOrders)} hint={`${orders} total created`} />
-        <StatCard label="Verified net sales" value={formatGHS(grossSalesMinor)} accent hint="Includes recorded refunds" />
-        <StatCard label="Platform profit" value={formatGHS(knownProfitMinor)} hint={`${unknownProfitOrders} verified orders lack exact cost or gateway-fee data`} />
-        <StatCard label="Profit — agent stores" value={formatGHS(agentProfitMinor)} hint="Verified orders with complete fee/cost ledger data" />
-        <StatCard label="Profit — direct sales" value={formatGHS(directProfitMinor)} hint="Verified orders with complete fee/cost ledger data" />
-        <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Unsettled reseller withdrawals + admin payouts" />
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard label="Customers" value={String(customers)} />
+        <StatCard label="Confirmed orders" value={String(confirmedOrders)} hint={`${orders} total`} />
+        <StatCard label="Verified net sales" value={formatGHS(grossSalesMinor)} accent hint="After refunds" />
+        <StatCard label="Platform profit" value={formatGHS(knownProfitMinor)} hint={unknownProfitOrders ? `${unknownProfitOrders} need cost data` : "All costs known"} />
+        <StatCard label="Agent profit" value={formatGHS(agentProfitMinor)} />
+        <StatCard label="Direct profit" value={formatGHS(directProfitMinor)} />
+        <StatCard label="Payouts owed" value={formatGHS((owedWithdrawals._sum.amountMinor ?? 0) + (owedPayouts._sum.amountMinor ?? 0))} hint="Awaiting settlement" />
         <StatCard label="Pending dispatch" value={String(pending)} />
-        <StatCard label="Unresolved attempts" value={String(unresolved)} hint={unresolved > 0 ? "Run reconciliation" : "All clear"} />
+        <StatCard label="Open attempts" value={String(unresolved)} hint={unresolved > 0 ? "Reconcile" : "All clear"} />
         <StatCard label="Suppliers" value={`${suppliers.filter((s) => s.enabled).length}/${suppliers.length} enabled`} />
         <StatCard label="Routing mode" value="Weighted" hint={suppliers.map((s) => `${s.storeType} ${s.weight}%`).join(" · ")} />
       </div>

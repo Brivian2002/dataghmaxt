@@ -9,14 +9,14 @@ import { DashboardShell } from "@/components/dashboard-shell";
  */
 const GROUPS = [
   {
-    group: "My business",
+    group: "Business",
     items: [
       { href: "/reseller", label: "Overview", icon: "grid" },
-      { href: "/reseller/orders", label: "My Orders", icon: "bag" },
-      { href: "/reseller/customers", label: "My Customers", icon: "users" },
-      { href: "/reseller/team", label: "My Team", icon: "layers" },
-      { href: "/reseller/messages", label: "Admin Messages", icon: "file" },
-      { href: "/reseller/support", label: "Customer Support", icon: "file" },
+      { href: "/reseller/orders", label: "Orders", icon: "bag" },
+      { href: "/reseller/customers", label: "Customers", icon: "users" },
+      { href: "/reseller/team", label: "Team", icon: "layers" },
+      { href: "/reseller/messages", label: "Messages", icon: "file" },
+      { href: "/reseller/support", label: "Support", icon: "file" },
     ],
   },
   {
@@ -28,9 +28,9 @@ const GROUPS = [
     ],
   },
   {
-    group: "My store",
+    group: "Store",
     items: [
-      { href: "/reseller/store", label: "Store Settings", icon: "store" },
+      { href: "/reseller/store", label: "Storefront", icon: "store" },
       { href: "/reseller/marketplace", label: "Marketplace", icon: "box" },
     ],
   },
@@ -55,7 +55,7 @@ export default async function ResellerLayout({ children }: { children: React.Rea
       user={user}
       groups={GROUPS}
       title={storeName}
-      subtitle={`Store /${reseller.username} · Agent ${reseller.code} · ${(reseller.commissionBp / 100).toFixed(1)}% commission${reseller.status === "pending" ? " · pending approval" : ""}`}
+      subtitle={`Agent ${reseller.code} · ${(reseller.commissionBp / 100).toFixed(1)}% commission`}
       brand={{
         name: storeName,
         logoUrl: reseller.storeLogoUrl,

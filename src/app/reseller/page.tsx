@@ -51,12 +51,12 @@ export default async function ResellerOverview() {
   const monthGross = monthSales._sum.sellingPriceMinor ?? 0;
 
   return (
-    <div className="space-y-7">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="My customers" value={String(customers)} hint="Linked by agent code" icon={ICONS.users} />
+    <div className="min-w-0 space-y-6 sm:space-y-7">
+      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard label="Customers" value={String(customers)} icon={ICONS.users} />
         <StatCard label="Verified orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} />
         <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} />
-            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available after Paystack verification: ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
+            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
       </div>
 
       {/* Balance card */}
@@ -82,8 +82,7 @@ export default async function ResellerOverview() {
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs font-bold text-brand-navy/80">
           <span>Commission rate: {(reseller.commissionBp / 100).toFixed(1)}%</span>
           <span>{completedCount} verified and delivered</span>
-          <span>Order-ledger earnings: {formatGHC(totalEarningsMinor)}</span>
-          <span>{Math.max(0, verifiedOrderCount - completedCount)} verified, not yet delivered</span>
+          <span>{Math.max(0, verifiedOrderCount - completedCount)} awaiting delivery</span>
         </div>
       </section>
 

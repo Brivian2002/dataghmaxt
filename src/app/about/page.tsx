@@ -3,7 +3,11 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { SectionHead } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 
-export const metadata = { title: "About Us" };
+export const metadata = {
+  title: "About Ghana Data Bundles",
+  description: "Learn how DataGHmart helps customers across Ghana compare and buy MTN, Telecel and AirtelTigo data bundles with tracked delivery and local support.",
+  alternates: { canonical: "/about" },
+};
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
   return (

@@ -5,9 +5,16 @@ import { SectionHead } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Resellers",
+  title: "Start a Data Reseller Store in Ghana",
   description:
-    "Run your own data resale store on DataGHmart: a self-contained storefront at your own link, live MTN, Telecel and AirtelTigo prices, automatic order attribution and platform-calculated earnings.",
+    "Start a Ghana data bundle reseller store with your own link. Sell MTN, Telecel and AirtelTigo bundles with automatic order tracking and platform-calculated earnings.",
+  alternates: { canonical: "/resellers" },
+  openGraph: {
+    title: "Start a Data Reseller Store in Ghana | DataGHmart",
+    description: "Get a branded storefront for selling MTN, Telecel and AirtelTigo data bundles across Ghana.",
+    url: "/resellers",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "DataGHmart logo" }],
+  },
 };
 
 const BENEFITS = [

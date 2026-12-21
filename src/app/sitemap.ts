@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
+import { fetchBlogPosts } from "@/lib/marketplace";
 
 /**
  * Site map for crawlers: every public page plus the active reseller
@@ -23,8 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/resellers`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
     { url: `${base}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${base}/register`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${base}/login`, lastModified: now, changeFrequency: "monthly", priority: 0.3 },
+    { url: `${base}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
   ];
 
   let storeRoutes: MetadataRoute.Sitemap = [];
@@ -44,5 +44,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("[sitemap] reseller store lookup failed:", e instanceof Error ? e.message : e);
   }
 
-  return [...staticRoutes, ...storeRoutes];
+  let blogRoutes: MetadataRoute.Sitemap = [];
+  try {
+    const posts = await fetchBlogPosts("main");
+    blogRoutes = posts
+      .filter((post) => post.title.trim() && post.excerpt.trim())
+      .map((post) => {
+        const published = post.published ? new Date(post.published) : null;
+        return {
+          url: `${base}${post.url}`,
+          ...(published && !Number.isNaN(published.getTime()) ? { lastModified: published } : {}),
+          changeFrequency: "monthly" as const,
+          priority: 0.5,
+        };
+      });
+  } catch (e) {
+    console.error("[sitemap] blog lookup failed:", e instanceof Error ? e.message : e);
+  }
+
+  return [...staticRoutes, ...storeRoutes, ...blogRoutes];
 }

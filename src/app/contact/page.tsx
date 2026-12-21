@@ -3,7 +3,11 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { SectionHead } from "@/components/ui";
 import { BRAND, waNumber } from "@/lib/brand";
 
-export const metadata = { title: "Contact Us" };
+export const metadata = {
+  title: "Customer Support and Contact",
+  description: "Get help with a DataGHmart data bundle order in Ghana. Contact support by phone or WhatsApp and include your order reference for faster assistance.",
+  alternates: { canonical: "/contact" },
+};
 
 function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
   return (

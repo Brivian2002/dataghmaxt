@@ -33,9 +33,17 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const { username } = await params;
   const store = await getStorefront(username);
   if (!store) return { title: "Storefront not found" };
+  const storeName = store.storeName ?? `@${store.username}`;
+  const title = `${storeName} Ghana Data Bundles`;
+  const description = store.storeTagline?.trim() || `Buy MTN, Telecel and AirtelTigo data bundles from ${storeName}, with secure checkout and order tracking, powered by DataGHmart.`;
+  const url = `/${store.username}`;
+  const image = store.storeLogoUrl || "/logo.png";
   return {
-    title: store.storeName ?? `@${store.username}`,
-    description: store.storeTagline ?? `Buy MTN, Telecel and AirtelTigo data bundles from ${store.storeName ?? store.username}, powered by DataGHmart.`,
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", siteName: storeName, title, description, url, images: [{ url: image, alt: `${storeName} storefront` }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

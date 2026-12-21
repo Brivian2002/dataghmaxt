@@ -93,7 +93,7 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
       .slice(0, 1000),
     campaigns: campaigns.map((campaign) => ({ id: campaign.id, createdAt: campaign.createdAt, data: parseCampaignData(campaign.newValue) })),
   });
-}, ["admin", "super_admin", "reseller"]);
+}, ["reseller"]);
 
 export const POST = withAuth(async (req: NextRequest, { user }) => {
   const body = await readJson<CampaignBody>(req);
@@ -198,4 +198,4 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
     status: "submitted",
     note: "Hubtel accepted the batch for processing; this does not confirm handset delivery.",
   }, 201);
-}, ["admin", "super_admin", "reseller"]);
+}, ["reseller"]);

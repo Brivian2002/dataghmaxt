@@ -19,7 +19,6 @@ const GROUPS = [
     group: "Communication",
     items: [
       { href: "/admin/messages", label: "Messages", icon: "file" },
-      { href: "/admin/sms", label: "SMS campaigns", icon: "sms" },
       { href: "/admin/support", label: "Support", icon: "file" },
     ],
   },

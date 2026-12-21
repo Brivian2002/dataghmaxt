@@ -7,8 +7,19 @@ import { BundleTabs } from "@/components/bundle-tabs";
 import { BuyFlow } from "@/components/buy-flow";
 import { BRAND } from "@/lib/brand";
 import { formatGHCFrom } from "@/lib/money";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Buy Data" };
+export const metadata: Metadata = {
+  title: "Buy Ghana Data Bundles Online",
+  description: "Compare current MTN, Telecel, AirtelTigo and MTN MashUp data bundles in Ghana cedis. Enter a recipient number, pay by mobile money or card, and track delivery.",
+  alternates: { canonical: "/buy" },
+  openGraph: {
+    title: "Buy Ghana Data Bundles Online | DataGHmart",
+    description: "Compare live MTN, Telecel, AirtelTigo and MTN MashUp offers, then check out and track your order.",
+    url: "/buy",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "DataGHmart logo" }],
+  },
+};
 export const dynamic = "force-dynamic";
 
 export default async function BuyPage() {

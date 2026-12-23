@@ -36,7 +36,7 @@ export default async function ResellerWithdrawPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-extrabold text-white">Withdraw earnings</h1><p className="mt-1 text-sm text-slate-400">Request a MoMo payout from your available balance.</p></div><div className="flex gap-2"><StatCard label="Withdrawn" value={`GH₵${(withdrawnMinor / 100).toFixed(2)}`} hint={`${completedPayouts._count} paid`} /><StatCard label="Pending" value={`GH₵${((pendingPayouts._sum.amountMinor ?? 0) / 100).toFixed(2)}`} hint={`${pendingPayouts._count} queued`} /></div></div>
+      <header className="space-y-4 xl:flex xl:items-end xl:justify-between xl:gap-5 xl:space-y-0"><div><p className="section-eyebrow">Payouts</p><h1 className="admin-head mt-1">Withdraw earnings</h1><p className="admin-sub mt-1">Request a MoMo payout from your available balance.</p></div><div className="grid grid-cols-2 gap-2 sm:max-w-xl xl:w-[min(100%,30rem)]"><StatCard label="Withdrawn" value={`GH₵${(withdrawnMinor / 100).toFixed(2)}`} hint={`${completedPayouts._count} paid`} /><StatCard label="Pending" value={`GH₵${((pendingPayouts._sum.amountMinor ?? 0) / 100).toFixed(2)}`} hint={`${pendingPayouts._count} queued`} /></div></header>
       <WithdrawClient availableMinor={availableMinor} />
     </div>
   );

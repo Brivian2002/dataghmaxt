@@ -58,19 +58,28 @@ export function StatCard({
   hint,
   accent,
   icon,
+  tone = "neutral",
 }: {
   label: string;
   value: string;
   hint?: string;
   accent?: boolean;
   icon?: string;
+  tone?: "neutral" | "blue" | "green" | "purple" | "gold";
 }) {
+  const iconTone = {
+    neutral: "bg-white/5 text-slate-300",
+    blue: "bg-blue-500/15 text-blue-300",
+    green: "bg-emerald-500/15 text-emerald-300",
+    purple: "bg-violet-500/15 text-violet-300",
+    gold: "bg-brand-gold/15 text-brand-goldLight",
+  }[tone];
   return (
     <div className={`admin-card admin-card-hover min-w-0 p-3 sm:p-4 ${accent ? "border-brand-gold/40" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 text-[10px] font-bold uppercase tracking-wide text-slate-400 sm:text-[11px] sm:tracking-wider">{label}</p>
         {icon ? (
-          <span className={`stat-icon ${accent ? "bg-brand-gold/15 text-brand-goldLight" : "bg-white/5 text-slate-300"}`}>
+          <span className={`stat-icon rounded-lg ${accent ? "bg-brand-gold/15 text-brand-goldLight" : iconTone}`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
           </span>
         ) : null}

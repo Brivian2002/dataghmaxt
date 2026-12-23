@@ -52,6 +52,7 @@ export default function ResellerTeamPage() {
 
   return (
     <div className="space-y-6">
+      <header><p className="section-eyebrow">Team growth</p><h1 className="admin-head mt-1">My Agents</h1><p className="admin-sub mt-1">Invite sub-agents and track their sales and your override earnings.</p></header>
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="admin-card p-5">
           <p className="text-xs font-bold uppercase tracking-wider text-brand-fog">Sub-agents</p>
@@ -90,7 +91,20 @@ export default function ResellerTeamPage() {
         </div>
       </div>
 
-      <div className="admin-card overflow-x-auto p-0">
+      <section className="admin-card overflow-hidden" aria-label="Sub-agent list">
+        <div className="divide-y divide-white/10 lg:hidden">
+          {subs.map((s) => <article key={s.id} className="min-w-0 space-y-3 p-4">
+            <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:justify-between"><div className="min-w-0"><p className="break-words font-extrabold text-white">{s.storeName}</p><p className="mt-0.5 text-xs text-slate-400">/{s.username}</p><p className="mt-1 break-all text-xs text-slate-500">{s.email}</p></div><span className={`chip shrink-0 ${STATUS_STYLES[s.status] ?? "bg-white/10 text-slate-300"}`}>{s.status}</span></div>
+            <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3">
+              <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Agent code</p><p className="mt-1 break-all font-mono text-xs font-semibold text-slate-200">{s.code}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Sales</p><p className="mt-1 text-xs font-semibold text-white">{s.orders} orders · {formatGHC(s.salesMinor)}</p></div>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-white/[0.035] px-3 py-2"><span className="text-xs text-slate-400">Your override</span><span className="text-sm font-extrabold text-brand-goldLight">{formatGHC(s.overrideEarnedMinor)}</span></div>
+          </article>)}
+          {subs.length === 0 && !busy ? <p className="p-5 text-sm text-slate-400">No sub-agents yet — share your invite link to build your team.</p> : null}
+          {busy && subs.length === 0 ? <p className="p-5 text-sm text-slate-400">Loading your agents…</p> : null}
+        </div>
+        <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[720px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
@@ -119,7 +133,8 @@ export default function ResellerTeamPage() {
             ) : null}
           </tbody>
         </table>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

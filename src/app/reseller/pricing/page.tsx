@@ -164,8 +164,8 @@ export default function ResellerPricingPage() {
     <div className="space-y-5 sm:space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="section-eyebrow">Storefront pricing</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-brand-navy">Manage network prices</h1>
+          <p className="section-eyebrow">Agent Pricing · Product catalog</p>
+          <h1 className="admin-head mt-1">Manage network prices</h1>
           <p className="mt-1 max-w-2xl text-sm text-brand-muted">Choose a network to manage its products. Your customer price cannot be lower than the admin/base price; your expected profit is shown for every product.</p>
         </div>
         <button onClick={save} disabled={busy || dirtyCount === 0} className="btn-gold w-full shrink-0 sm:w-auto">

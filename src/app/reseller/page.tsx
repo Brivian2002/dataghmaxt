@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-import { StatCard, PaymentPill, SupplierPill } from "@/components/ui";
+import { NetworkDot, StatCard, PaymentPill, SupplierPill } from "@/components/ui";
 import { formatGHC } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { StoreLinkCard } from "@/components/store-link-card";
@@ -51,76 +51,50 @@ export default async function ResellerOverview() {
   const monthGross = monthSales._sum.sellingPriceMinor ?? 0;
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-5">
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Customers" value={String(customers)} icon={ICONS.users} />
-        <StatCard label="Verified orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} />
-        <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} />
-            <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} />
-      </div>
+    <div className="dashboard-overview min-w-0 space-y-4 sm:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div><p className="section-eyebrow">YOUR STORE</p><h1 className="admin-head mt-1">Overview</h1></div>
+        <Link href="/reseller/store" className="btn-outline-dark btn-sm">Edit storefront</Link>
+      </header>
 
-      {/* Balance card */}
-      <section className="balance-card rounded-2xl p-4 text-brand-navy shadow-dark sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-navy/10">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /><path d="M16 12h4v4h-4a2 2 0 1 1 0-4Z" /></svg>
-            </span>
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-brand-navy/70">Available balance</p>
-              <p className="text-2xl font-extrabold sm:text-3xl">{formatGHC(availableMinor)}</p>
-            </div>
+      <section aria-label="Store performance" className="grid min-w-0 grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+        <StatCard label="Customers" value={String(customers)} icon={ICONS.users} tone="blue" />
+        <StatCard label="Orders" value={String(verifiedOrderCount)} hint={`${allOrderCount} total · ${completedCount} delivered`} icon={ICONS.bag} tone="purple" />
+        <StatCard label="Sales this month" value={formatGHC(monthGross)} accent icon={ICONS.cash} tone="gold" />
+        <StatCard label="Order earnings" value={formatGHC(totalEarningsMinor)} hint={`Available ${formatGHC(availableMinor)}`} icon={ICONS.coin} tone="green" />
+      </section>
+
+      <section className="balance-card dashboard-highlight rounded-2xl p-4 text-brand-navy shadow-dark sm:p-5" aria-label="Available balance">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-brand-navy/70">Available balance</p>
+            <p className="mt-1 text-3xl font-black leading-none sm:text-4xl">{formatGHC(availableMinor)}</p>
           </div>
-          <div className="flex gap-3">
-            <Link href="/reseller/earnings" className="inline-flex items-center gap-2 rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-bold text-brand-gold shadow-card transition-transform hover:scale-[1.03]">
-              View earnings
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-            </Link>
-            <Link href="/reseller/orders" className="inline-flex items-center gap-2 rounded-xl bg-white/70 px-4 py-2.5 text-sm font-bold text-brand-navy transition-colors hover:bg-white">My orders</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/reseller/withdraw" className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-navy px-3.5 py-2 text-xs font-extrabold text-brand-gold shadow-sm transition-colors hover:bg-slate-900">Withdraw <span aria-hidden="true">→</span></Link>
+            <Link href="/reseller/earnings" className="inline-flex items-center justify-center rounded-lg border border-brand-navy/20 bg-white/45 px-3.5 py-2 text-xs font-bold text-brand-navy transition-colors hover:bg-white/70">Earnings</Link>
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs font-bold text-brand-navy/80">
-          <span>Commission rate: {(reseller.commissionBp / 100).toFixed(1)}%</span>
-          <span>{completedCount} verified and delivered</span>
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] font-semibold text-brand-navy/75">
+          <span>Total earned {formatGHC(totalEarningsMinor)}</span>
+          <span>Commission {(reseller.commissionBp / 100).toFixed(1)}%</span>
+          <span>{completedCount} delivered</span>
           <span>{Math.max(0, verifiedOrderCount - completedCount)} awaiting delivery</span>
         </div>
       </section>
 
       <StoreLinkCard username={reseller.username} storeName={reseller.storeName ?? `@${reseller.username}`} code={reseller.code} />
 
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-white">Recent orders</h2>
-          <Link href="/reseller/orders" className="text-sm font-bold text-brand-goldLight hover:underline">All orders</Link>
-        </div>
-        <div className="admin-card mt-3 overflow-x-auto">
-          <table className="w-full min-w-[640px]">
-            <thead className="border-b border-white/10 bg-white/5">
-              <tr>
-                <th className="th">Reference</th>
-                <th className="th">Bundle</th>
-                <th className="th">Customer</th>
-                <th className="th">Amount</th>
-                <th className="th">Payment</th>
-                <th className="th">Fulfilment</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/10">
-              {orders.map((o) => (
-                <tr key={o.id} className="transition-colors hover:bg-white/5">
-                  <td className="td font-bold"><Link href={`/orders/${o.publicReference}`} className="hover:text-brand-goldLight">{o.publicReference}</Link></td>
-                  <td className="td whitespace-nowrap">{o.network} {o.capacityGb}GB</td>
-                  <td className="td">{maskPhone(o.customer.normalizedPhone)}</td>
-                  <td className="td font-semibold">{formatGHC(o.sellingPriceMinor)}</td>
-                  <td className="td"><PaymentPill status={o.paymentStatus} dark /></td>
-                  <td className="td"><SupplierPill status={o.supplierStatus} dark /></td>
-                </tr>
-              ))}
-              {orders.length === 0 ? (
-                <tr><td className="td text-slate-400" colSpan={6}>No orders yet — share your agent code to get started.</td></tr>
-              ) : null}
-            </tbody>
-          </table>
+      <section aria-labelledby="recent-orders-title">
+        <div className="flex items-center justify-between gap-3"><h2 id="recent-orders-title" className="text-base font-extrabold text-white sm:text-lg">Recent orders</h2><Link href="/reseller/orders" className="text-xs font-bold text-brand-goldLight hover:underline">All orders →</Link></div>
+        <div className="admin-card mt-2 overflow-hidden divide-y divide-white/[0.07]">
+          {orders.length ? orders.map((o) => (
+            <Link key={o.id} href={`/orders/${o.publicReference}`} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 p-3 transition-colors hover:bg-white/[0.035] sm:flex sm:items-center sm:gap-3.5 sm:px-4">
+              <span className="row-span-2 self-start"><NetworkDot network={o.network} /></span>
+              <div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-white">{maskPhone(o.customer.normalizedPhone)} <span className="font-medium text-slate-500">· {o.network} {o.capacityGb}GB</span></p><p className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{o.publicReference} · {new Date(o.createdAt).toLocaleDateString("en-GB")}</p></div>
+              <div className="col-start-2 flex min-w-0 flex-col items-start gap-1.5 sm:ml-auto sm:items-end"><p className="text-xs font-extrabold text-brand-goldLight">{formatGHC(o.sellingPriceMinor)}</p><div className="flex min-w-0 flex-wrap gap-1 sm:justify-end"><PaymentPill status={o.paymentStatus} dark /><SupplierPill status={o.supplierStatus} dark /></div></div>
+            </Link>
+          )) : <div className="p-4"><p className="text-sm font-semibold text-white">No orders yet</p><p className="mt-1 text-xs text-slate-400">Share your agent code to get started.</p></div>}
         </div>
       </section>
     </div>

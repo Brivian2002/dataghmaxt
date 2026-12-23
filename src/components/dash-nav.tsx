@@ -63,7 +63,7 @@ export function DashNav({ groups, collapsed = false, onNavigate }: { groups: Nav
         const isMessages = item.href.endsWith("/messages");
         const isSupport = item.href.endsWith("/support");
         const badge = isMessages ? unread.private : isSupport ? unread.customer : 0;
-        return <Link key={item.href} href={item.href} onClick={() => { if (isMessages || isSupport) void fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ inbox: isMessages ? "private" : "customer" }) }).then(() => setUnread((current) => ({ ...current, [isMessages ? "private" : "customer"]: 0 }))); onNavigate?.(); }} title={collapsed ? item.label : undefined} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "bg-brand-gold text-brand-navy shadow-pop" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{badge > 0 ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{badge > 99 ? "99+" : badge}</span> : null}</Link>;
+        return <Link key={item.href} href={item.href} onClick={() => { if (isMessages || isSupport) void fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ inbox: isMessages ? "private" : "customer" }) }).then(() => setUnread((current) => ({ ...current, [isMessages ? "private" : "customer"]: 0 }))); onNavigate?.(); }} title={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} className={`flex items-center gap-2.5 rounded-lg border-l-[3px] px-2.5 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${collapsed ? "justify-center" : ""} ${active ? "border-l-brand-navy bg-slate-100 text-slate-950" : "border-l-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}><span className="shrink-0 leading-none"><NavIcon name={item.icon} /></span><span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>{badge > 0 ? <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-black text-white">{badge > 99 ? "99+" : badge}</span> : null}</Link>;
       })}</div>
     </div>)}
   </nav>;
@@ -77,13 +77,14 @@ export function SignOutButton({ compact = false }: { compact?: boolean }) {
 function BrandMark({ brand, collapsed = false }: { brand?: DashboardBrand; collapsed?: boolean }) {
   const name = brand?.name ?? "DataGHmart";
   const initials = brand?.initials ?? (brand ? name.slice(0, 2).toUpperCase() : "DG");
-  const mark = brand?.logoUrl ? <img src={brand.logoUrl} alt={`${name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover" /> : <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">{initials}</span>;
+  const mark = brand?.logoUrl ? <img src={brand.logoUrl} alt={`${name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover" /> : brand ? <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-gold text-sm font-black text-brand-navy shadow-pop">{initials}</span> : <img src="/logo.jpg" alt="DataGHmart logo" className="h-9 w-9 rounded-full bg-white object-cover ring-1 ring-slate-200" />;
   return <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>{mark}<span className={collapsed ? "sr-only" : "text-base font-extrabold tracking-tight text-slate-900"}>{name}</span></div>;
 }
 
 export function DashboardChrome({ user, groups, title, subtitle, brand, children }: { user: { email: string; role: string }; groups: NavGroup[]; title: string; subtitle?: string; brand?: DashboardBrand; children: React.ReactNode }) {
   const homeHref = brand?.homeHref ?? "/";
   const pathname = usePathname();
+  const currentItem = groups.flatMap((group) => group.items).filter((item) => pathname === item.href || (item.href !== "/admin" && item.href !== "/reseller" && pathname.startsWith(item.href))).sort((a, b) => b.href.length - a.href.length)[0];
   const showResellerBackLink = Boolean(brand && pathname.startsWith("/reseller/") && pathname !== "/reseller");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -109,27 +110,34 @@ export function DashboardChrome({ user, groups, title, subtitle, brand, children
   }
 
   return <div className="admin-content min-h-screen">
-    {mobileOpen ? <button aria-label="Close dashboard navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-black/60 lg:hidden" /> : null}
-    <aside id="dashboard-sidebar" className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white shadow-xl shadow-slate-950/10 transition-[transform,width] duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${collapsed ? "lg:w-20" : "lg:w-64"}`}>
+    {mobileOpen ? <button aria-label="Close dashboard navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[1px] lg:hidden" /> : null}
+    <aside id="dashboard-sidebar" className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] flex-col border-r border-slate-200 bg-white shadow-xl shadow-slate-950/10 transition-[transform,width] duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${collapsed ? "lg:w-20" : "lg:w-64"}`}>
       <div className={`relative flex h-16 shrink-0 items-center border-b border-slate-200 px-3.5 ${collapsed ? "justify-center" : "justify-between"}`}>
         <Link href={homeHref} aria-label={`Back to ${brand?.name ?? "storefront"}`}><BrandMark brand={brand} collapsed={collapsed} /></Link>
         <button onClick={toggleCollapsed} aria-label={collapsed ? "Expand dashboard sidebar" : "Collapse dashboard sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className={`hidden rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:inline-flex ${collapsed ? "absolute right-1 top-1" : ""}`}>{collapsed ? "→" : "←"}</button>
         <button onClick={() => setMobileOpen(false)} aria-label="Close dashboard navigation" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden">×</button>
       </div>
-      {brand?.attribution && !collapsed ? <p className="shrink-0 px-5 pt-3 text-[10px] font-semibold text-slate-400">{brand.attribution}</p> : null}
+      {brand?.attribution && !collapsed ? <p className="shrink-0 px-5 pt-3 text-[10px] font-semibold text-slate-500">{brand.attribution}</p> : !brand && !collapsed ? <p className="shrink-0 px-5 pt-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">Admin workspace</p> : null}
       <DashNav groups={groups} collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
-      <div className={`shrink-0 border-t border-slate-200 p-3 lg:hidden ${collapsed ? "flex justify-center" : ""}`}><div className={collapsed ? "sr-only" : "mb-2 truncate text-[10px] text-slate-400"}>{user.email}</div><SignOutButton compact={collapsed} /></div>
+      <div className={`dashboard-sidebar-footer shrink-0 border-t border-slate-200 p-3 ${collapsed ? "flex flex-col items-center gap-2" : "space-y-2"}`}>
+        <Link href={homeHref} title={brand ? "View my storefront" : "View storefront"} aria-label={brand ? "View my storefront" : "View storefront"} className={`flex items-center justify-center gap-2 rounded-lg bg-brand-gold px-3 py-2 text-xs font-extrabold text-brand-navy transition-colors hover:bg-brand-yellow ${collapsed ? "h-9 w-9 px-0" : "w-full"}`}><span aria-hidden="true">↗</span><span className={collapsed ? "sr-only" : ""}>{brand ? "View my store" : "View storefront"}</span></Link>
+        <div className={`flex items-center justify-between gap-2 ${collapsed ? "flex-col" : ""}`}>
+          <span className={`min-w-0 truncate text-[10px] text-slate-400 ${collapsed ? "sr-only" : ""}`}>{user.email}</span>
+          <SignOutButton compact={collapsed} />
+        </div>
+      </div>
     </aside>
 
     <div className={`min-w-0 flex-1 bg-[#0f1a2e] transition-[margin] duration-200 ${collapsed ? "lg:ml-20" : "lg:ml-64"}`}>
-      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur sm:px-5">
-        <button onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen} aria-controls="dashboard-navigation" aria-label="Open dashboard navigation" className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden">☰</button>
-        <div className="min-w-0 flex-1 lg:flex-none"><p className="truncate text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">{user.role === "reseller" ? "Agent workspace" : "Admin workspace"}</p><p className="hidden truncate text-[10px] text-slate-400 sm:block">{user.email}</p></div>
-        <div className="hidden lg:block"><SignOutButton /></div>
+      <header aria-label={`${title} dashboard${subtitle ? ` · ${subtitle}` : ""}`} className="dashboard-topbar sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-slate-200 bg-slate-100/95 px-3 py-2 shadow-sm backdrop-blur sm:px-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <button onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen} aria-controls="dashboard-navigation" aria-label="Open dashboard navigation" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold lg:hidden">☰</button>
+          <div className="min-w-0"><p className="truncate text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-500">{user.role === "reseller" ? "Agent store" : "Admin console"}</p><p className="truncate text-sm font-bold text-slate-900">{currentItem?.label ?? title}</p></div>
+        </div>
+        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-3"><div className="hidden max-w-[min(38vw,22rem)] truncate text-right text-xs font-medium text-slate-500 sm:block">{user.email}</div><div id="dashboard-support-anchor" className="flex shrink-0 items-center" /></div>
       </header>
-      <main className="mx-auto min-h-screen w-full max-w-[1600px] min-w-0 bg-[#0f1a2e] px-4 py-4 sm:px-5 lg:px-6 lg:py-5">
+      <main id="dashboard-main" className="dashboard-main mx-auto min-h-[calc(100dvh-3.5rem)] w-full max-w-[1600px] min-w-0 px-3 py-4 sm:px-5 lg:px-6 lg:py-5">
         {showResellerBackLink ? <Link href="/reseller" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold text-brand-fog transition-colors hover:border-brand-gold/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold">← Back to reseller dashboard</Link> : null}
-        <div className="mb-4"><h1 className="admin-head">{title}</h1>{subtitle ? <p className="admin-sub mt-1">{subtitle}</p> : null}</div>
         {children}
       </main>
     </div>

@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-import { Badge } from "@/components/ui";
+import { BadgeDark } from "@/components/ui";
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 
@@ -19,7 +19,26 @@ export default async function ResellerCustomersPage() {
   });
 
   return (
-    <div className="admin-card overflow-x-auto">
+      <div className="space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div><p className="section-eyebrow">Customer activity</p><h1 className="admin-head mt-1">Customers</h1><p className="admin-sub mt-1">Order history and lifetime value for customers linked to your store.</p></div>
+          <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-slate-300">{customers.length} customers</span>
+        </header>
+        <section className="admin-card divide-y divide-white/10 overflow-hidden lg:hidden" aria-label="Customer list">
+          {customers.map((c) => {
+            const paidOrders = c.orders.filter((o) => o.paymentStatus === "payment_verified");
+            const lifetimeValue = paidOrders.reduce((a, o) => a + o.sellingPriceMinor, 0);
+            return <article key={c.id} className="min-w-0 space-y-3 p-4">
+              <div className="flex min-w-0 items-start justify-between gap-3"><div className="min-w-0"><p className="break-all text-base font-extrabold text-white">{maskPhone(c.normalizedPhone)}</p><p className="mt-1 text-xs text-slate-400">Customer since {new Date(c.createdAt).toLocaleDateString("en-GB")}</p></div><BadgeDark tone="success">{paidOrders.length} paid</BadgeDark></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-white/[0.035] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Orders</p><p className="mt-1 text-lg font-extrabold text-white">{c.orders.length}</p></div>
+                <div className="rounded-xl bg-white/[0.035] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Lifetime value</p><p className="mt-1 break-words text-base font-extrabold text-brand-goldLight">{formatGHS(lifetimeValue)}</p></div>
+              </div>
+            </article>;
+          })}
+          {customers.length === 0 ? <p className="p-5 text-sm text-slate-400">No customers linked yet — share your agent code.</p> : null}
+        </section>
+        <div className="admin-card hidden overflow-x-auto lg:block">
       <table className="w-full min-w-[640px]">
         <thead className="border-b border-white/10 bg-white/5">
           <tr>
@@ -36,7 +55,7 @@ export default async function ResellerCustomersPage() {
               <td className="td font-bold">{maskPhone(c.normalizedPhone)}</td>
               <td className="td">{c.orders.length}</td>
               <td className="td">
-                <Badge tone="success">{c.orders.filter((o) => o.paymentStatus === "payment_verified").length}</Badge>
+              <BadgeDark tone="success">{c.orders.filter((o) => o.paymentStatus === "payment_verified").length}</BadgeDark>
               </td>
               <td className="td font-semibold">
                 {formatGHS(c.orders.filter((o) => o.paymentStatus === "payment_verified").reduce((a, o) => a + o.sellingPriceMinor, 0))}
@@ -48,10 +67,9 @@ export default async function ResellerCustomersPage() {
             <tr><td className="td text-slate-400" colSpan={5}>No customers linked yet — share your agent code.</td></tr>
           ) : null}
         </tbody>
-      </table>
-      <p className="border-t border-white/10 px-4 py-3 text-xs text-slate-400">
-        Phone numbers are masked for privacy; full numbers are only visible to Super Admin and support flows.
-      </p>
-    </div>
+        </table>
+        </div>
+        <p className="rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3 text-xs text-slate-400">Phone numbers are masked for privacy; full numbers are only visible to Super Admin and support flows.</p>
+      </div>
   );
 }

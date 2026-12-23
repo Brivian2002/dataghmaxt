@@ -47,7 +47,36 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
         <ResellerOrdersRefresh />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2"><Link href="/reseller/orders" className={`btn-sm ${!historyView ? "btn-gold" : "btn-outline-dark"}`}>Verified orders</Link><Link href="/reseller/orders?view=history" className={`btn-sm ${historyView ? "btn-gold" : "btn-outline-dark"}`}>Payment history</Link></div><span className="text-xs text-slate-400">{historyView ? `${allOrderCount} lifetime orders` : `${orders.length} verified records shown`}</span></div>
-      <div className="admin-card overflow-x-auto">
+      <div className="admin-card overflow-hidden">
+        <div className="divide-y divide-white/10 lg:hidden">
+          {orders.map((o) => {
+            const profit = o.paymentStatus === "payment_verified" ? creditByOrder.get(o.id) ?? null : null;
+            return <article key={o.id} className="min-w-0 space-y-3 p-4">
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <Link href={`/orders/${o.publicReference}`} className="break-all text-sm font-extrabold text-brand-goldLight hover:underline">{o.publicReference}</Link>
+                  <p className="mt-1 text-xs text-slate-400">{new Date(o.createdAt).toLocaleString("en-GB")}</p>
+                </div>
+                <span className="shrink-0 rounded-lg bg-white/5 px-2.5 py-1 text-xs font-bold text-white">{o.network} {o.capacityGb}GB</span>
+              </div>
+              <div className="min-w-0 border-t border-white/10 pt-3">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Customer</p>
+                <p className="mt-0.5 break-words text-sm font-semibold text-white">{o.customer.name || o.customer.normalizedPhone}</p>
+                {o.customer.name ? <p className="mt-0.5 break-all text-xs text-slate-400">{o.customer.normalizedPhone}</p> : null}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-white/[0.035] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Sale price</p><p className="mt-1 text-sm font-extrabold text-white">{formatGHS(o.sellingPriceMinor)}</p></div>
+                <div className="rounded-xl bg-white/[0.035] p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Your profit</p><p className="mt-1 text-sm font-extrabold text-brand-goldLight">{profit != null ? formatGHS(profit) : "—"}</p></div>
+              </div>
+              <div className="flex min-w-0 flex-wrap gap-2 border-t border-white/10 pt-3">
+                <PaymentPill status={o.paymentStatus} dark />
+                <SupplierPill status={o.supplierStatus} dark />
+              </div>
+            </article>;
+          })}
+          {orders.length === 0 ? <p className="p-5 text-sm text-slate-400">No orders yet.</p> : null}
+        </div>
+        <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[860px]">
           <thead className="border-b border-white/10 bg-white/5">
             <tr>
@@ -90,6 +119,7 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
             ) : null}
           </tbody>
         </table>
+        </div>
       </div>
       <p className="text-xs text-slate-400">
         Profit is the net amount recorded in your order ledger after payment verification (base-priced referral sales earn the configured

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { formatGHC } from "@/lib/money";
 
@@ -52,6 +52,10 @@ function formatRemaining(totalSeconds: number) {
   return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
+function formatStatus(value: string) {
+  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 function timelineSteps(stage: string) {
   const idx = [
     "created",
@@ -64,11 +68,14 @@ function timelineSteps(stage: string) {
   return idx;
 }
 
-export function OrderTracker({ initial }: { initial: OrderView }) {
+export function OrderTracker({ initial, showPaymentBanner = false }: { initial: OrderView; showPaymentBanner?: boolean }) {
   const [order, setOrder] = useState(initial);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const refreshRef = useRef<((reason: "manual" | "return" | "interval") => void) | null>(null);
+  const refreshInFlight = useRef(false);
 
   /** Resume the saved provider checkout for an unpaid order and redirect. */
   async function resumePayment() {
@@ -120,20 +127,27 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
 
   useEffect(() => {
     if (TERMINAL.includes(order.stage) || order.fourStage?.terminal) return;
+    let active = true;
     let lastPaymentVerificationAt = 0;
     let lastExternalRefreshAt = 0;
-    const timer = setInterval(async () => {
+    const isDataMat = order.paymentProvider === "datamart_store" && !order.trackingSource;
+
+    async function refresh(reason: "manual" | "return" | "interval") {
+      if (refreshInFlight.current) return;
+      if (order.trackingSource === "current_store" && Date.now() - lastExternalRefreshAt < 30_000) return;
+      refreshInFlight.current = true;
+      if (active) setRefreshing(true);
       try {
+        const verificationInterval = isDataMat && reason !== "interval" ? 5_000 : 20_000;
         if (
           order.stage === "awaiting_payment" &&
           order.trackingSource !== "current_store" &&
           order.trackingSource !== "mashup" &&
-          Date.now() - lastPaymentVerificationAt >= 20_000
+          Date.now() - lastPaymentVerificationAt >= verificationInterval
         ) {
           lastPaymentVerificationAt = Date.now();
           await fetch(`/api/checkout/${encodeURIComponent(order.reference)}/status`, { cache: "no-store" });
         }
-        if (order.trackingSource === "current_store" && Date.now() - lastExternalRefreshAt < 30_000) return;
         if (order.trackingSource === "current_store") lastExternalRefreshAt = Date.now();
         const res = order.trackingSource === "current_store"
           ? await fetch("/api/current-store/track", {
@@ -142,17 +156,41 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
               body: JSON.stringify({ query: order.reference }),
               cache: "no-store",
             })
-          : await fetch(`/api/orders/${order.reference}`, { cache: "no-store" });
+          : await fetch(`/api/orders/${encodeURIComponent(order.reference)}`, { cache: "no-store" });
         if (res.ok) {
-          setOrder({ ...(await res.json()), paymentProvider: initial.paymentProvider });
-          setRefreshNote(null);
+          const updated = await res.json();
+          if (active) {
+            setOrder({ ...updated, paymentProvider: initial.paymentProvider, trackingSource: initial.trackingSource });
+            setRefreshNote(null);
+          }
+        } else if (active) {
+          setRefreshNote("Live updates paused - check the status again shortly.");
         }
       } catch {
-        setRefreshNote("Live updates paused - refresh to try again");
+        if (active) setRefreshNote("Live updates paused - check the status again shortly.");
+      } finally {
+        refreshInFlight.current = false;
+        if (active) setRefreshing(false);
       }
-    }, 15_000);
-    return () => clearInterval(timer);
-  }, [order.reference, order.stage]);
+    }
+
+    refreshRef.current = (reason) => { void refresh(reason); };
+    const onReturn = () => {
+      if (isDataMat && document.visibilityState === "visible") void refresh("return");
+    };
+    if (isDataMat) {
+      window.addEventListener("focus", onReturn);
+      document.addEventListener("visibilitychange", onReturn);
+    }
+    const timer = window.setInterval(() => { void refresh("interval"); }, 15_000);
+    return () => {
+      active = false;
+      refreshRef.current = null;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [order.reference, order.stage, order.fourStage?.terminal, order.paymentProvider, order.trackingSource, initial.paymentProvider, initial.trackingSource]);
 
   useEffect(() => {
     const eta = order.estimatedArrivalAt ? Date.parse(order.estimatedArrivalAt) : Number.NaN;
@@ -169,6 +207,10 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   const hasSupplierEta = Number.isFinite(etaTime);
   const etaLabel = hasSupplierEta ? new Date(etaTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
   const secondsRemaining = hasSupplierEta ? Math.max(0, Math.ceil((etaTime - now) / 1_000)) : null;
+  const isDataMatOrder = order.paymentProvider === "datamart_store" && !order.trackingSource;
+  const paymentVerified = order.paymentStatus === "payment_verified";
+  const paymentFailed = ["payment_failed", "abandoned"].includes(order.paymentStatus);
+  const paymentRefunded = ["refunded", "refund_pending", "chargeback"].includes(order.paymentStatus);
   const steps = [
     { label: "Order created", hint: "Bundle reserved at quoted price" },
     { label: "Payment", hint: "Awaiting secure card payment" },
@@ -178,7 +220,13 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
     { label: "Delivered", hint: "Bundle received by recipient" },
   ];
 
-  return (
+  return (<>
+    {showPaymentBanner ? (
+      <div role="status" aria-live="polite" className={`mb-8 rounded-2xl border px-4 py-3 text-sm ${paymentVerified ? "border-emerald-200 bg-emerald-50 text-emerald-800" : paymentFailed ? "border-red-200 bg-red-50 text-red-800" : "border-brand-gold/30 bg-brand-goldLight/30 text-brand-navy"}`}>
+        <p className="font-extrabold">{paymentVerified ? "Payment confirmed." : paymentFailed ? "Payment was not confirmed." : paymentRefunded ? "Refund status in progress." : "Payment pending — we are confirming your checkout."}</p>
+        <p className="mt-1 text-xs opacity-80">{isDataMatOrder && !paymentVerified && !paymentFailed && !paymentRefunded ? "After paying in the other tab, return to this DataGHmart tab. If another store appears, switch back here to check this order before paying again." : "This order remains on DataGHmart while payment verification and delivery updates are completed."}</p>
+      </div>
+    ) : null}
     <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
       <div className="card min-w-0 p-4 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -190,6 +238,29 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             {failed ? "Needs attention" : refunded ? "Refund path" : cancelled ? "Cancelled" : order.stage === "completed" ? "Delivered ✓" : order.fourStage?.awaitingPayment ? "Payment pending" : "In progress"}
           </span>
         </div>
+
+        <section aria-label="Live order status" className="mt-5 rounded-xl border border-brand-line bg-white p-3 shadow-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="text-xs font-extrabold text-brand-navy">Order progress</p>
+            <p className="text-[10px] text-brand-muted">Order updated {safeDateTime(order.updatedAt)}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="rounded-lg bg-brand-cloud px-3 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Payment</p>
+              <p className="mt-0.5 text-xs font-bold text-brand-navy">{formatStatus(order.paymentStatus)}</p>
+            </div>
+            <div className="rounded-lg bg-brand-cloud px-3 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Delivery</p>
+              <p className="mt-0.5 text-xs font-bold text-brand-navy">{formatStatus(order.supplierStatus)}</p>
+            </div>
+            {hasSupplierEta ? (
+              <div className="col-span-2 rounded-lg bg-brand-cloud px-3 py-2 sm:col-span-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-muted">Supplier ETA</p>
+                <p className="mt-0.5 text-xs font-bold text-brand-navy">{etaLabel}</p>
+              </div>
+            ) : null}
+          </div>
+        </section>
 
         {/* 4-stage tracker (Part 1.3): Payment Confirmed -> Order Processing -> Sending Data -> Successfully Delivered */}
         {order.fourStage ? (
@@ -285,6 +356,14 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/buy" className="btn-gold btn-sm">Buy another bundle</Link>
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
+          {isDataMatOrder && !TERMINAL.includes(order.stage) && !order.fourStage?.terminal ? (
+            <button type="button" onClick={() => refreshRef.current?.("manual")} disabled={refreshing} className="btn-outline btn-sm">
+              {refreshing ? "Checking status…" : "Check payment and delivery status"}
+            </button>
+          ) : null}
+          {isDataMatOrder && paymentVerified ? (
+            <Link href={`/payment-confirmation/${encodeURIComponent(order.reference)}`} className="btn-outline btn-sm">View DataGHmart confirmation</Link>
+          ) : null}
           {order.stage === "awaiting_payment" && order.trackingSource !== "current_store" && order.trackingSource !== "mashup" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
               {resuming ? "Opening checkout…" : order.paymentProvider === "datamart_store" ? "Open DataMat checkout" : "Resume payment"}
@@ -325,7 +404,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         </div>
       </aside>
     </div>
-  );
+  </>);
 }
 
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {

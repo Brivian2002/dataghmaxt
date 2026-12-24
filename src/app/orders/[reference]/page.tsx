@@ -101,12 +101,9 @@ export default async function OrderPage({ params }: { params: Promise<{ referenc
           Return to {orderReseller ? storeName : "the store"}
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </Link>
-        <div className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${order.paymentStatus === "payment_verified" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : order.paymentStatus === "payment_failed" || order.paymentStatus === "abandoned" ? "border-red-200 bg-red-50 text-red-800" : "border-brand-gold/30 bg-brand-goldLight/30 text-brand-navy"}`}>
-          <p className="font-extrabold">{order.paymentStatus === "payment_verified" ? "Payment successful — congratulations." : order.paymentStatus === "payment_failed" || order.paymentStatus === "abandoned" ? "Payment was not confirmed." : order.paymentStatus === "refunded" || order.paymentStatus === "refund_pending" || order.paymentStatus === "chargeback" ? "Refund status in progress." : "Payment pending — we are confirming your checkout."}</p>
-          <p className="mt-1 text-xs opacity-80">This order remains on DataGHmart while payment verification and delivery updates are completed.</p>
-        </div>
-        <div className="mt-8">
+        <div className="mt-6">
           <OrderTracker
+            showPaymentBanner
             initial={{
               reference: order.publicReference,
               paymentProvider: order.resellerId === null ? intent?.provider ?? null : null,

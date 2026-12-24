@@ -22,8 +22,8 @@ function newOrderReference(): string {
 
 /**
  * POST /api/checkout/create
- * Main-store orders retain the DataMat storefront's Paystack checkout. Reseller
- * storefronts use this platform's Paystack adapter so the charge is the exact
+ * Main-store and reseller orders use Paystack through the platform adapter. The
+ * main-store callback is pinned to APP_BASE_URL; the charge is the exact
  * reseller-published price, not the catalog item's admin-store price.
  *
  * Both paths persist a single order/payment intent. A paid reseller order is
@@ -110,45 +110,27 @@ export const POST = withPublic(async (req: NextRequest) => {
       provider = "paystack";
       checkoutUrl = checkout.checkoutUrl;
     } else {
-      // Main-store checkout deliberately remains with DataMat, whose storefront
-      // owns the catalog price. Do not use this route for reseller custom prices.
-      const meta = supplier.meta
-        ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string })
-        : {};
-      if (meta.checkoutProvider !== "current_store") return err("DataMat storefront checkout is not configured", 503, "checkout_unavailable");
-
-      const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
-      const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
-      const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
-      const returnUrl = `${req.nextUrl.origin}/payment-confirmation/${encodeURIComponent(publicReference)}`;
-      const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
-        body: JSON.stringify({
-          productId: currentProduct.upstreamProductId,
-          phoneNumber: recipient,
-          customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
-          customerName: body.recipientName ?? "DataGHmart customer",
-          quantity: 1,
-          callback_url: returnUrl,
-          return_url: returnUrl,
-        }),
-        signal: AbortSignal.timeout(15000),
+      // The admin/main storefront uses DataGHmart's central Paystack account.
+      // DataMart remains the fulfillment supplier, but must not own the hosted
+      // checkout redirect; otherwise customers land on cheapdata.shop after payment.
+      const checkout = await getPaymentAdapter("paystack").createCheckout({
+        orderReference: publicReference,
+        providerReference,
+        email: body.email?.trim() || `customer_${phone.replace(/\D/g, "")}@dataghmart.com`,
+        amountMinor: quote.sellingPriceMinor,
+        currency: "GHS",
+        callbackUrl: `${env.baseUrl}/payment-confirmation/${encodeURIComponent(publicReference)}`,
+        metadata: {
+          product: quote.sku,
+          network: quote.product.network,
+          recipient: phone,
+          storefront: "admin",
+          sellingPriceMinor: quote.sellingPriceMinor,
+          basePriceMinor: orderBasePriceMinor,
+        },
       });
-      const result = (await response.json().catch(() => ({}))) as {
-        status?: string;
-        message?: string;
-        data?: { authorizationUrl?: string; authorization_url?: string; checkoutUrl?: string; transactionId?: string; reference?: string };
-      };
-      const data = result.data;
-      const dataMatCheckoutUrl = data?.authorizationUrl ?? data?.authorization_url ?? data?.checkoutUrl;
-      if (!response.ok || result.status !== "success" || !dataMatCheckoutUrl) {
-        console.error("[checkout/create] DataMat checkout initialization rejected:", response.status, result.message ?? "unknown error");
-        return err("Could not initialize the DataMat main-store checkout. Please try again shortly.", 502, "checkout_unavailable");
-      }
-      provider = "datamart_store";
-      providerReference = data?.transactionId ?? data?.reference ?? publicReference;
-      checkoutUrl = dataMatCheckoutUrl;
+      provider = "paystack";
+      checkoutUrl = checkout.checkoutUrl;
     }
 
     const order = await db.internalOrder.create({
@@ -186,7 +168,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       {
         reference: publicReference,
         checkoutUrl,
-        provider: provider === "datamart_store" ? "datamart_store_paystack" : "paystack",
+        provider,
         amountMinor: quote.sellingPriceMinor,
       },
       201

@@ -23,6 +23,10 @@ export default async function PaymentConfirmationPage({
       publicReference: true,
       resellerId: true,
       createdAt: true,
+      sku: true,
+      network: true,
+      capacityGb: true,
+      recipient: true,
       sellingPriceMinor: true,
       paymentStatus: true,
       supplierStatus: true,
@@ -30,10 +34,10 @@ export default async function PaymentConfirmationPage({
   });
   if (!order || order.resellerId !== null) notFound();
 
-  // On the customer's return, recheck DataMat server-side; never trust a URL claim.
+  // On the customer's return, recheck the payment server-side; never trust a URL claim.
   if (order.paymentStatus !== "payment_verified") {
     const intent = await db.paymentIntent.findFirst({
-      where: { internalOrderId: order.id, provider: "datamart_store" },
+      where: { internalOrderId: order.id },
       orderBy: { createdAt: "desc" },
       select: { providerReference: true },
     });
@@ -45,6 +49,10 @@ export default async function PaymentConfirmationPage({
         publicReference: true,
         resellerId: true,
         createdAt: true,
+        sku: true,
+        network: true,
+        capacityGb: true,
+        recipient: true,
         sellingPriceMinor: true,
         paymentStatus: true,
         supplierStatus: true,
@@ -86,6 +94,14 @@ export default async function PaymentConfirmationPage({
             {order.publicReference}
           </p>
           <dl className="mt-4 divide-y divide-brand-line/70">
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm font-semibold text-brand-muted">Bundle</dt>
+              <dd className="text-right text-sm font-extrabold text-brand-navy">{order.capacityGb}GB {order.network} <span className="block text-xs font-medium text-brand-muted">{order.sku}</span></dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm font-semibold text-brand-muted">Sent to</dt>
+              <dd className="text-right font-mono text-sm font-bold text-brand-navy">{order.recipient}</dd>
+            </div>
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-sm font-semibold text-brand-muted">Date</dt>
               <dd className="text-right text-sm font-bold text-brand-navy">{new Date(order.createdAt).toLocaleString("en-GB")}</dd>

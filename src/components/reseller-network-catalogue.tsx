@@ -76,7 +76,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
             const price = startPrice(network.key);
             return (
               <button key={network.key} type="button" aria-pressed={selected === network.key} onClick={() => { chooseNetwork(network.key); document.getElementById("reseller-bundles")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`storefront-network-${network.key.toLowerCase()} group relative flex min-h-[104px] min-w-0 items-center gap-3 overflow-hidden rounded-2xl border bg-[#111c2b] p-3 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:gap-4 sm:p-4 ${selected === network.key ? "border-brand-gold ring-2 ring-brand-gold/60" : "border-white/10"}`}>
-                <span className="relative z-10 flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 !bg-white p-2">
+                <span className={`relative z-10 flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 p-2 ${network.key === "MTN" ? "!bg-[#ffcc00]" : "!bg-white"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={NETWORK_LOGOS[network.key as keyof typeof NETWORK_LOGOS]} alt={network.key === "MASHUP" ? "MTN logo for MashUp" : `${network.label} logo`} className="max-h-full max-w-full object-contain" />
                 </span>
@@ -125,19 +125,25 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                         ? Math.round(((bundle.originalPriceMinor - bundle.priceMinor) / bundle.originalPriceMinor) * 100)
                         : 0;
                       const expanded = selectedBundleSku === bundle.sku;
-                      return <div key={bundle.sku} className={`min-w-0 overflow-hidden rounded-xl bg-[#ffcc00] ${expanded ? "col-span-2 ring-2 ring-white/70" : ""}`}>
-                        <button type="button" aria-expanded={expanded} onClick={() => { setSelectedBundleSku(expanded ? null : bundle.sku); setActiveMashup(null); }} className="group relative flex min-h-[132px] w-full min-w-0 flex-col rounded-xl border border-[#e5b300] bg-[#ffcc00] p-3 text-left text-[#111111] shadow-sm transition-all hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black sm:min-h-[150px] sm:p-4">
+                      const colored = bundle.network === "TELECEL" || bundle.network === "AIRTELTIGO";
+                      const cardColors = bundle.network === "TELECEL"
+                        ? "border-[#991b1b] bg-[#b91c1c] text-white focus-visible:ring-white"
+                        : bundle.network === "AIRTELTIGO"
+                          ? "border-[#06467f] bg-[#0756a3] text-white focus-visible:ring-white"
+                          : "border-[#e5b300] bg-[#ffcc00] text-[#111111] focus-visible:ring-black";
+                      return <div key={bundle.sku} className={`min-w-0 overflow-hidden rounded-xl ${expanded ? "col-span-2 ring-2 ring-white/70" : ""}`}>
+                        <button type="button" aria-expanded={expanded} onClick={() => { setSelectedBundleSku(expanded ? null : bundle.sku); setActiveMashup(null); }} className={`group relative flex min-h-[132px] w-full min-w-0 flex-col rounded-xl border p-3 text-left shadow-sm transition-all hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset sm:min-h-[150px] sm:p-4 ${cardColors}`}>
                           <span className="flex w-full items-center justify-between gap-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={NETWORK_LOGOS[bundle.network as keyof typeof NETWORK_LOGOS]} alt="" className="h-5 max-w-10 object-contain" />
-                            <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-black/10 text-xs">{expanded ? "⌃" : "⌄"}</span>
+                            <img src={NETWORK_LOGOS[bundle.network as keyof typeof NETWORK_LOGOS]} alt="" className={`h-5 max-w-10 object-contain ${colored ? "rounded !bg-white px-0.5" : ""}`} />
+                            <span aria-hidden="true" className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${colored ? "bg-white/20" : "bg-black/10"}`}>{expanded ? "⌃" : "⌄"}</span>
                           </span>
-                          {discount > 0 ? <span className="absolute right-10 top-3 rounded-full bg-black px-2 py-0.5 text-[10px] font-extrabold text-[#ffcc00]">-{discount}%</span> : null}
+                          {discount > 0 ? <span className={`absolute right-10 top-3 rounded-full bg-black px-2 py-0.5 text-[10px] font-extrabold ${colored ? "text-white" : "text-[#ffcc00]"}`}>-{discount}%</span> : null}
                           <span className="mt-2 text-xl font-extrabold leading-tight sm:text-2xl">{bundle.capacityGb}GB</span>
-                          <span className="text-[11px] text-black/65">{NETWORK_NAMES[bundle.network] ?? bundle.network} Bundle</span>
-                          <span className="mt-auto flex w-full items-baseline gap-2 pt-2 text-base font-extrabold sm:text-lg">{formatGHC(bundle.priceMinor)}{discount > 0 && bundle.originalPriceMinor ? <span className="text-[10px] font-semibold text-black/55 line-through">{formatGHC(bundle.originalPriceMinor)}</span> : null}</span>
+                          <span className={`text-[11px] ${colored ? "text-white" : "text-black/65"}`}>{NETWORK_NAMES[bundle.network] ?? bundle.network} Bundle</span>
+                          <span className="mt-auto flex w-full items-baseline gap-2 pt-2 text-base font-extrabold sm:text-lg">{formatGHC(bundle.priceMinor)}{discount > 0 && bundle.originalPriceMinor ? <span className={`text-[10px] font-semibold line-through ${colored ? "text-white" : "text-black/55"}`}>{formatGHC(bundle.originalPriceMinor)}</span> : null}</span>
                         </button>
-                        {expanded ? <div className="storefront-bundle-checkout border-t border-black/10 bg-[#e9b400] p-2 sm:p-3"><Suspense fallback={<div className="p-4 text-sm text-[#17243a]">Loading secure checkout…</div>}><BuyFlow products={products} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialSku={bundle.sku} allowUrlResellerCode={allowUrlResellerCode} compact onClose={() => setSelectedBundleSku(null)} onPickBundle={setSelectedBundleSku} /></Suspense></div> : null}
+                        {expanded ? <div className={`storefront-bundle-checkout border-t border-black/10 p-2 sm:p-3 ${colored ? "bg-[#f8fafc]" : "bg-[#e9b400]"}`}><Suspense fallback={<div className="p-4 text-sm text-[#17243a]">Loading secure checkout…</div>}><BuyFlow products={products} lockedResellerCode={resellerCode} lockedStoreName={storeName} initialSku={bundle.sku} allowUrlResellerCode={allowUrlResellerCode} compact onClose={() => setSelectedBundleSku(null)} onPickBundle={setSelectedBundleSku} /></Suspense></div> : null}
                       </div>;
                     })}
                     {mashups.map((offer) => <article key={`mashup-${offer.dataMb}`} className="flex min-w-0 flex-col rounded-xl border border-[#e5b300] bg-[#ffcc00] p-3 text-[#111111] shadow-sm sm:p-4">

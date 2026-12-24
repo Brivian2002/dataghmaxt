@@ -81,11 +81,12 @@ export function PaymentsAdminClient() {
     }
   }
 
-  async function syncStore() {
+  async function syncStore(includePaystack = false) {
     setBusy(true);
     setNote(null);
     try {
-      const res = await fetch("/api/admin/orders/sync-store", { method: "POST" });
+      const endpoint = includePaystack ? "/api/admin/payments/sync" : "/api/admin/orders/sync-store";
+      const res = await fetch(endpoint, { method: "POST" });
       const data = await res.json();
       setNote(data.detail ?? data.error ?? "Sync done");
       if (res.ok) {
@@ -105,7 +106,15 @@ export function PaymentsAdminClient() {
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Payments</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-300">Review transactions, reconcile store handoffs, and verify provider references.</p>
         </div>
-        <button type="button" onClick={syncStore} disabled={busy} className="btn-gold min-h-11">{busy ? "Syncing…" : "Sync store transactions"}</button>
+        <button type="button" onClick={() => void syncStore(true)} disabled={busy} title="Sync DataMart store transactions and verify Paystack payments" aria-label="Sync store transactions and verify Paystack" className="btn-gold min-h-11 inline-flex items-center gap-2">
+          <svg aria-hidden="true" className={`h-4 w-4 shrink-0 ${busy ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 11a8.1 8.1 0 0 0-14.9-4L3 9" />
+            <path d="M3 4v5h5" />
+            <path d="M4 13a8.1 8.1 0 0 0 14.9 4L21 15" />
+            <path d="M21 20v-5h-5" />
+          </svg>
+          <span>{busy ? "Syncing…" : "Sync store + Paystack"}</span>
+        </button>
       </header>
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Payment summary">
@@ -184,7 +193,7 @@ export function PaymentsAdminClient() {
       </section>
 
       <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs leading-relaxed text-slate-400 sm:p-5">
-        Individual Paystack intents are checked automatically while an admin page is open. Aggregate checkouts are verified against their exact Paystack reference, amount and currency on return, webhook or manual verification. Legacy DataMart store handoffs still require explicit successful payment status and exact amount match; delivery status alone is not payment proof. Reseller earnings are credited only after verified payment and completed fulfilment.
+        The Sync store + Paystack action checks pending Paystack intents and bulk references alongside DataMart store transactions. Paystack success still requires an exact provider reference, amount and currency; DataMart handoffs require explicit successful payment status, completed order status and an exact amount match. Delivery status alone is not payment proof. Reseller earnings are credited only after verified payment and completed fulfilment.
       </p>
     </div>
   );

@@ -109,6 +109,26 @@ export function BuyFlow({
     setStep(3);
   }
 
+  async function checkRecipientNumber() {
+    const check = await fetch("/api/number-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }), cache: "no-store" });
+    const checkData = await check.json();
+    if (!check.ok) { setError(checkData.error ?? "Could not verify the recipient number"); return false; }
+    setVerification(checkData);
+    return true;
+  }
+
+  async function checkNumber() {
+    setError(null);
+    setBusy(true);
+    try {
+      await checkRecipientNumber();
+    } catch {
+      setError("Could not check the number. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function validateAndQuote() {
     setError(null);
     if (mashup && receiptEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(receiptEmail.trim())) {
@@ -117,10 +137,7 @@ export function BuyFlow({
     }
     setBusy(true);
     try {
-      const check = await fetch("/api/number-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }), cache: "no-store" });
-      const checkData = await check.json();
-      if (!check.ok) { setError(checkData.error ?? "Could not verify the recipient number"); return; }
-      setVerification(checkData);
+      if (!(await checkRecipientNumber())) return;
       // MashUp flow: no platform quote - the summary uses the live offer price.
       if (mashup) {
         setStep(4);
@@ -138,6 +155,8 @@ export function BuyFlow({
       }
       setQuote({ quoteId: data.quoteId, sellingPriceMinor: data.sellingPriceMinor });
       setStep(4);
+    } catch {
+      setError("Could not check the number or price. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -300,8 +319,19 @@ export function BuyFlow({
                 <p className="mt-1.5 text-xs text-brand-muted">MTN numbers only - MashUp combos do not work on Telecel or AirtelTigo lines.</p>
               </div>
             ) : null}
-            <p className="section-eyebrow">{compact ? "Complete this order" : "Almost done - just two details"}</p>
-            {compact && selected ? <p className="mt-1 text-sm font-bold text-brand-navy">{NETWORK_NAMES[selected.network]} {selected.capacityGb}GB bundle · {formatGHC(selected.priceMinor)}</p> : null}
+            {!compact ? <p className="section-eyebrow">Almost done - just two details</p> : null}
+            {!storefrontModal ? <div className={compact ? "mt-0" : "mt-4"}>
+              <label className="label" htmlFor={`${fieldId}-name`}>Recipient name <span className="font-medium text-brand-muted">(optional)</span></label>
+              <input
+                id={`${fieldId}-name`}
+                className={`input ${compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`}
+                placeholder="e.g. Ama Mensah"
+                autoComplete="off"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              {!compact ? <p className="mt-1.5 text-xs text-brand-muted">Enter the recipient’s name if you know it. This is manually entered and not verified.</p> : null}
+            </div> : null}
             <div className="mt-4">
               <label className="label" htmlFor={`${fieldId}-phone`}>Phone number to receive the data</label>
               <input
@@ -311,30 +341,17 @@ export function BuyFlow({
                 inputMode="tel"
                 autoFocus={storefrontModal}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => { setPhone(e.target.value); setVerification(null); }}
               />
-              <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p>
+              {!compact ? <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p> : null}
               {verification ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
             </div>
             {mashup ? <div className="mt-4">
               <label className="label" htmlFor={`${fieldId}-email`}>Email for your receipt <span className="font-medium normal-case tracking-normal">(optional)</span></label>
               <input id={`${fieldId}-email`} className={`input ${storefrontModal ? "!border-slate-300 !bg-white !text-[#17243a] placeholder:!text-slate-400" : compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={receiptEmail} onChange={(e) => setReceiptEmail(e.target.value)} />
             </div> : null}
-            <div className="mt-4">
-              <label className="label" htmlFor={`${fieldId}-name`}>Recipient name <span className="font-medium text-brand-muted">(optional)</span></label>
-              <input
-                id={`${fieldId}-name`}
-                className={`input ${storefrontModal ? "!border-slate-300 !bg-white !text-[#17243a] placeholder:!text-slate-400" : compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`}
-                placeholder="e.g. Ama Mensah"
-                autoComplete="off"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <p className="mt-1.5 text-xs text-brand-muted">Enter the recipient’s name if you know it. This is manually entered and not verified.</p>
-            </div>
-
             {/* First-timer guidance */}
-            <details open={!compact} className="mt-5 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
+            {!compact ? <details open className="mt-5 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
               <summary className="cursor-pointer text-sm font-bold text-brand-navy">First time buying data here?</summary>
               <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-brand-muted">
                 <li>1. Check the number well - data cannot be reversed once delivered.</li>
@@ -347,23 +364,24 @@ export function BuyFlow({
                   Switch to 1GB ({formatGHC(oneGbBundle.priceMinor)})
                 </button>
               ) : null}
-            </details>
+            </details> : null}
 
-            {lockedResellerCode ? (
+            {lockedResellerCode && !compact ? (
               <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-2 text-xs font-semibold text-brand-navy">
                 Shopping via {lockedStoreName ?? "reseller storefront"} - credited automatically.
               </p>
             ) : null}
 
-            <div className="mt-6 flex gap-3">
-              <button onClick={() => compact ? onClose?.() : setStep(2)} className={storefrontModal ? "rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" : compact ? "rounded-xl border border-black/30 bg-[#ffe875] px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-[#fff0a3]" : "btn-outline"}>{compact ? "Choose another" : "Back"}</button>
+            <div className={compact ? "mt-4 flex flex-col gap-2" : "mt-6 flex gap-3"}>
+              {!compact ? <button onClick={() => setStep(2)} className="btn-outline">Back</button> : null}
               <button
                 onClick={validateAndQuote}
                 disabled={busy || phone.length < 9}
                 className={storefrontModal || compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}
               >
-                {busy ? <CheckingLabel /> : "Continue to payment"}
+                {busy ? <CheckingLabel /> : compact ? `Review ${formatGHC(mashup?.priceMinor ?? selected?.priceMinor ?? 0)}` : "Continue to payment"}
               </button>
+              {compact && !storefrontModal ? <button type="button" onClick={() => void checkNumber()} disabled={busy || phone.length < 9} className="min-h-11 rounded-xl border border-black/30 px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-black/5 disabled:opacity-50">Check number</button> : null}
             </div>
           </div>
         ) : null}

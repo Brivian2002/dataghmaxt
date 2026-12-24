@@ -9,10 +9,13 @@ const STANDARD_NETWORKS = new Set(["MTN", "TELECEL", "AIRTELTIGO"]);
 const MAX_ITEMS = 10;
 
 export const POST = withPublic(async (req: NextRequest) => {
-  const body = await readJson<{ resellerCode?: string; items?: Array<{ sku?: string; phone?: string }> }>(req);
+  const body = await readJson<{ storeScope?: "main" | "reseller"; resellerCode?: string; items?: Array<{ sku?: string; phone?: string }> }>(req);
   const resellerCode = body.resellerCode?.trim() ?? "";
-  const reseller = await activeResellerByCode(resellerCode);
-  if (!reseller) return err("This reseller storefront is unavailable", 404, "reseller_unavailable");
+  const storeScope = body.storeScope ?? (resellerCode ? "reseller" : null);
+  if (storeScope !== "main" && storeScope !== "reseller") return err("Choose a storefront for this bulk checkout", 422, "store_scope_required");
+  if (storeScope === "main" && resellerCode) return err("Main-store bulk checkout cannot include reseller attribution", 422, "store_scope_mismatch");
+  const reseller = storeScope === "reseller" ? await activeResellerByCode(resellerCode) : null;
+  if (storeScope === "reseller" && !reseller) return err("This reseller storefront is unavailable", 404, "reseller_unavailable");
   const items = Array.isArray(body.items) ? body.items : [];
   if (items.length < 2 || items.length > MAX_ITEMS) return err(`Choose between 2 and ${MAX_ITEMS} bundles`, 422);
 
@@ -29,7 +32,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       if (!product || !product.isActive || !STANDARD_NETWORKS.has(product.network)) throw new Error("Bulk checkout supports standard MTN, Telecel and AirtelTigo bundles only");
       const phoneNetwork = detectNetwork(phone);
       if (phoneNetwork && phoneNetwork !== product.network) throw new Error(`That number is an ${phoneNetwork} line - choose a ${phoneNetwork} bundle for this recipient`);
-      quotes.push(await createQuote(sku, phone, { resellerCode: reseller.code }));
+      quotes.push(await createQuote(sku, phone, reseller ? { resellerCode: reseller.code } : undefined));
     }
     const totalMinor = quotes.reduce((sum, quote) => sum + quote.sellingPriceMinor, 0);
     return ok({ items: quotes.map(({ quoteId, sku, displayName, network, capacityGb, sellingPriceMinor, expiresAt }) => ({ quoteId, sku, displayName, network, capacityGb, sellingPriceMinor, expiresAt })), totalMinor, expiresAt: quotes.reduce((latest, quote) => quote.expiresAt > latest ? quote.expiresAt : latest, quotes[0].expiresAt) }, 201);

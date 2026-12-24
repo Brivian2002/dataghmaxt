@@ -109,7 +109,7 @@ export function PaymentsAdminClient() {
       </header>
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Payment summary">
-        <SummaryTile label="Transactions" value={rows.length.toLocaleString("en-GB")} detail="All recorded payment intents" tone="gold" />
+        <SummaryTile label="Transactions" value={rows.length.toLocaleString("en-GB")} detail="Intents and aggregate checkouts" tone="gold" />
         <SummaryTile label="Verified" value={verifiedRows.length.toLocaleString("en-GB")} detail="Provider-confirmed payments" tone="green" />
         <SummaryTile label="Not verified" value={notVerifiedCount.toLocaleString("en-GB")} detail="Includes pending and failed checks" tone="amber" />
         <SummaryTile label="Verified value" value={formatGHC(verifiedValueMinor)} detail="Total verified amount" tone="blue" />
@@ -121,15 +121,17 @@ export function PaymentsAdminClient() {
             <h2 className="text-base font-extrabold text-white">Transaction ledger</h2>
             <p className="mt-1 text-xs text-slate-400">{visibleRows.length} shown · {rows.length} total</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <label className="text-xs font-semibold text-slate-300">Status
-              <select aria-label="Filter payments by status" className="input-dark ml-2 !w-auto !min-w-36 !py-2" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <div className="grid w-full gap-2 sm:flex sm:w-auto">
+            <label className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-2 text-xs font-semibold text-slate-300 sm:flex sm:items-center">
+              <span>Status</span>
+              <select aria-label="Filter payments by status" className="input-dark min-w-0 !w-full !py-2 sm:!w-auto sm:!min-w-36" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="all">All statuses</option>
                 {statuses.map((status) => <option key={status} value={status}>{status.replace(/_/g, " ")}</option>)}
               </select>
             </label>
-            <label className="text-xs font-semibold text-slate-300">Provider
-              <select aria-label="Filter payments by provider" className="input-dark ml-2 !w-auto !min-w-32 !py-2" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+            <label className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-2 text-xs font-semibold text-slate-300 sm:flex sm:items-center">
+              <span>Provider</span>
+              <select aria-label="Filter payments by provider" className="input-dark min-w-0 !w-full !py-2 sm:!w-auto sm:!min-w-32" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
                 <option value="all">All providers</option>
                 {providers.map((provider) => <option key={provider} value={provider}>{provider.replace(/_/g, " ")}</option>)}
               </select>
@@ -139,7 +141,7 @@ export function PaymentsAdminClient() {
         {note ? <p role="status" aria-live="polite" className="rounded-xl border border-brand-gold/20 bg-brand-gold/10 px-4 py-3 text-sm font-semibold text-brand-goldHover">{note}</p> : null}
 
         {busy && rows.length === 0 ? <div className="space-y-3" aria-label="Loading payments"><div className="h-20 animate-pulse rounded-2xl bg-white/5" /><div className="h-20 animate-pulse rounded-2xl bg-white/5" /></div> : null}
-        {!busy && visibleRows.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 px-5 py-10 text-center"><p className="font-bold text-white">{rows.length ? "No transactions match these filters." : "No payment intents recorded yet."}</p><p className="mt-1 text-sm text-slate-400">Try another filter or sync store transactions.</p></div> : null}
+        {!busy && visibleRows.length === 0 ? <div className="rounded-2xl border border-dashed border-white/15 px-5 py-10 text-center"><p className="font-bold text-white">{rows.length ? "No transactions match these filters." : "No payment records yet."}</p><p className="mt-1 text-sm text-slate-400">Try another filter or sync store transactions.</p></div> : null}
 
         {visibleRows.length > 0 ? <>
           <div className="space-y-3 md:hidden">
@@ -182,7 +184,7 @@ export function PaymentsAdminClient() {
       </section>
 
       <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs leading-relaxed text-slate-400 sm:p-5">
-        Paystack payments are checked automatically every 30 seconds while an admin page is open, using the provider&apos;s exact reference, amount and currency. Legacy DataMart store handoffs still require an explicit successful payment status and exact amount match; delivery status alone is not payment proof. Reseller earnings are credited only after verified payment and completed fulfilment.
+        Individual Paystack intents are checked automatically while an admin page is open. Aggregate checkouts are verified against their exact Paystack reference, amount and currency on return, webhook or manual verification. Legacy DataMart store handoffs still require explicit successful payment status and exact amount match; delivery status alone is not payment proof. Reseller earnings are credited only after verified payment and completed fulfilment.
       </p>
     </div>
   );
@@ -190,7 +192,8 @@ export function PaymentsAdminClient() {
 
 function SummaryTile({ label, value, detail, tone }: { label: string; value: string; detail: string; tone: "gold" | "green" | "amber" | "blue" }) {
   const accent = { gold: "text-brand-gold", green: "text-emerald-300", amber: "text-amber-300", blue: "text-sky-300" }[tone];
-  return <article className="admin-card min-w-0 p-4 sm:p-5"><p className="text-xs font-bold text-slate-400">{label}</p><p className={`mt-2 truncate text-xl font-black sm:text-2xl ${accent}`}>{value}</p><p className="mt-1 text-[11px] leading-relaxed text-slate-500">{detail}</p></article>;
+  const accentBorder = { gold: "border-t-brand-gold", green: "border-t-emerald-400", amber: "border-t-amber-400", blue: "border-t-sky-400" }[tone];
+  return <article className={`admin-card min-w-0 border-t-2 p-4 sm:p-5 ${accentBorder}`}><p className="text-xs font-bold text-slate-400">{label}</p><p className={`mt-2 truncate text-xl font-black sm:text-2xl ${accent}`}>{value}</p><p className="mt-1 text-[11px] leading-relaxed text-slate-500">{detail}</p></article>;
 }
 
 function Detail({ label, value, strong = false }: { label: string; value: React.ReactNode; strong?: boolean }) {

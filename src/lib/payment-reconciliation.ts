@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
+import { confirmBulkPaymentSuccess, confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
 
 export interface PaystackReconciliationResult {
   checked: number;
@@ -51,5 +51,49 @@ export async function verifyPendingPaystackIntents(maxIntents = 9): Promise<Pays
     }
   };
   await Promise.all(Array.from({ length: Math.min(3, intents.length) }, () => worker()));
+  return result;
+}
+
+/** Recover main-store aggregate payments when a callback or webhook was missed. */
+export async function verifyPendingMainBulkCheckouts(maxCheckouts = 3): Promise<PaystackReconciliationResult> {
+  const take = Number.isFinite(maxCheckouts) ? Math.max(1, Math.min(10, Math.floor(maxCheckouts))) : 3;
+  const batches = await db.bulkCheckout.findMany({
+    where: { provider: "paystack", storeScope: "main", resellerId: null, paymentStatus: { in: ["created", "payment_pending"] } },
+    select: { id: true, providerReference: true },
+    orderBy: { updatedAt: "asc" },
+    take,
+  });
+  const result: PaystackReconciliationResult = { checked: batches.length, verified: 0, failed: 0, pending: 0, mismatched: 0, errors: 0 };
+  for (const batch of batches) {
+    try {
+      // Rotate unknown checkouts so an old unresolved reference cannot starve newer ones.
+      await db.bulkCheckout.updateMany({ where: { id: batch.id, paymentStatus: { in: ["created", "payment_pending"] } }, data: { updatedAt: new Date() } });
+      const verified = await getPaymentAdapter("paystack").verify(batch.providerReference);
+      if (verified.reference !== batch.providerReference) {
+        result.pending += 1;
+      } else if (verified.status === "payment_verified") {
+        const confirmation = await confirmBulkPaymentSuccess(batch.providerReference, {
+          amountMinor: verified.amountMinor, currency: verified.currency, gatewayFeeMinor: verified.feeMinor,
+        });
+        if (confirmation.mismatch) result.mismatched += 1;
+        else result.verified += 1;
+      } else if (verified.status === "payment_failed") {
+        const marked = await db.$transaction(async (tx) => {
+          const parent = await tx.bulkCheckout.updateMany({ where: { id: batch.id, paymentStatus: { in: ["created", "payment_pending"] } }, data: { paymentStatus: "payment_failed" } });
+          if (!parent.count) return false;
+          const items = await tx.bulkCheckoutItem.findMany({ where: { bulkCheckoutId: batch.id }, select: { internalOrderId: true } });
+          await tx.internalOrder.updateMany({ where: { id: { in: items.map((item) => item.internalOrderId) }, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } }, data: { paymentStatus: "payment_failed" } });
+          return true;
+        });
+        if (marked) result.failed += 1;
+        else result.pending += 1;
+      } else {
+        result.pending += 1;
+      }
+    } catch {
+      // A provider, network or configuration error is not evidence of failure.
+      result.errors += 1;
+    }
+  }
   return result;
 }

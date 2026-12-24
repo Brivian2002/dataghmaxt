@@ -3,7 +3,7 @@ import { err, ok } from "@/lib/api";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { reconcileOutstandingOrders, fulfilPaidOrder, healthCheckSupplier, snapshotWallet, repairCompletedOrderFinancials, repairMissingResellerProfits } from "@/lib/routing";
-import { verifyPendingPaystackIntents } from "@/lib/payment-reconciliation";
+import { verifyPendingMainBulkCheckouts, verifyPendingPaystackIntents } from "@/lib/payment-reconciliation";
 
 /**
  * GET|POST /api/cron/reconcile - scheduled ops worker (section 10.3):
@@ -21,6 +21,7 @@ async function handle(req: NextRequest) {
 
   const reconcile = await reconcileOutstandingOrders(20);
   const paystackVerification = await verifyPendingPaystackIntents();
+  const mainBulkVerification = await verifyPendingMainBulkCheckouts();
 
   // Recover paid orders whose first dispatch was interrupted, plus queued
   // orders whose supplier was temporarily unavailable.
@@ -73,7 +74,7 @@ async function handle(req: NextRequest) {
     mashupDispatch.push(`${m.publicReference}: ${r.detail}`);
   }
 
-  return ok({ reconcile, paystackVerification, financialRepair, missingProfitRepair, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
+  return ok({ reconcile, paystackVerification, mainBulkVerification, financialRepair, missingProfitRepair, retried, health, expiredOrders: stale.count, storeSync, mashupDispatch });
 }
 
 export const GET = handle;

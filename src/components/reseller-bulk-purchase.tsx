@@ -28,7 +28,9 @@ export function ResellerBulkPurchase({
   resellerCode: string;
   storeName: string;
 }) {
-  const firstSku = products[0]?.sku ?? "";
+  const eligibleProducts = products.filter((product) => ["MTN", "TELECEL", "AIRTELTIGO"].includes(product.network));
+  const firstSku = eligibleProducts[0]?.sku ?? "";
+  const isMainStore = !resellerCode.trim();
   const [lines, setLines] = useState<BasketLine[]>([
     { id: 1, sku: firstSku, phone: "", recipientName: "" },
     { id: 2, sku: firstSku, phone: "", recipientName: "" },
@@ -109,6 +111,7 @@ export function ResellerBulkPurchase({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          storeScope: isMainStore ? "main" : "reseller",
           resellerCode,
           items: lines.map((line) => ({ sku: line.sku, phone: line.phone, recipientName: line.recipientName.trim() || undefined })),
         }),
@@ -135,6 +138,7 @@ export function ResellerBulkPurchase({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          storeScope: isMainStore ? "main" : "reseller",
           resellerCode,
           email: email.trim() || undefined,
           items: quote.items.map((item, index) => ({ quoteId: item.quoteId, recipientName: lines[index]?.recipientName.trim() || undefined })),
@@ -142,24 +146,24 @@ export function ResellerBulkPurchase({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.checkoutUrl) {
-        setQuote(null);
+        if (!isMainStore || ["quote_expired", "quote_invalid", "price_changed", "supplier_unavailable"].includes(data.code)) setQuote(null);
         setError(data.error ?? "Secure checkout could not be opened. Review the basket total again before retrying.");
         return;
       }
       window.location.assign(data.checkoutUrl);
     } catch {
-      setQuote(null);
+      if (!isMainStore) setQuote(null);
       setError("Connection interrupted. Review the basket total again before retrying.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (products.length === 0) {
+  if (eligibleProducts.length === 0) {
     return <div className="card p-6 text-center text-sm text-brand-muted">There are no standard bundles available for bulk checkout right now.</div>;
   }
 
-  const productBySku = new Map(products.map((product) => [product.sku, product]));
+  const productBySku = new Map(eligibleProducts.map((product) => [product.sku, product]));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -193,7 +197,7 @@ export function ResellerBulkPurchase({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-bold text-brand-navy">Bundle
                       <select className="input mt-1 w-full" value={line.sku} onChange={(event) => updateLine(line.id, "sku", event.target.value)}>
-                        {products.map((product) => <option key={product.sku} value={product.sku}>{product.network} · {product.capacityGb}GB · {formatGHC(product.priceMinor)}</option>)}
+                        {eligibleProducts.map((product) => <option key={product.sku} value={product.sku}>{product.network} · {product.capacityGb}GB · {formatGHC(product.priceMinor)}</option>)}
                       </select>
                     </label>
                     <label className="block text-xs font-bold text-brand-navy">Recipient phone number
@@ -238,7 +242,7 @@ export function ResellerBulkPurchase({
             <p className="mt-3 text-xs text-brand-muted">Each bundle becomes its own tracked order, all paid together.</p>
           </>}
         </div>
-        <div className="mt-3 rounded-2xl border border-brand-gold/30 bg-brand-goldLight/35 p-4 text-xs leading-relaxed text-brand-muted">Bulk checkout is available here for standard MTN, Telecel and AirtelTigo bundles. MTN MashUp and the DataGHmart main-store checkout keep their existing single-item payment flows.</div>
+        <div className="mt-3 rounded-2xl border border-brand-gold/30 bg-brand-goldLight/35 p-4 text-xs leading-relaxed text-brand-muted">{isMainStore ? "One verified total covers 2–10 standard MTN, Telecel or AirtelTigo bundles; each recipient is tracked separately. MTN MashUp keeps its existing single-item checkout." : "Bulk checkout is available here for standard MTN, Telecel and AirtelTigo bundles. MTN MashUp keeps its existing single-item checkout."}</div>
       </aside>
     </div>
   );

@@ -1,29 +1,114 @@
 import { NextRequest } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { activeResellerByCode, effectiveResellerPriceMinor, resellerBasePriceMinor } from "@/lib/storefront-pricing";
 import { getCurrentStoreProduct } from "@/lib/current-store";
 import { normalizeGhanaPhone } from "@/lib/phone";
-import { getPaymentAdapter } from "@/lib/payments";
+import { confirmBulkPaymentSuccess, getPaymentAdapter } from "@/lib/payments";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
-import { randomBytes } from "node:crypto";
 
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+type StoreScope = "main" | "reseller";
 function reference(prefix: string) {
   const bytes = randomBytes(7);
   let value = "";
   for (const byte of bytes) value += REF_ALPHABET[byte % REF_ALPHABET.length];
   return `${prefix}-${value}`;
 }
+function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+function returnUrl(origin: string, storeScope: StoreScope, resellerUsername: string | null, publicReference: string) {
+  const path = storeScope === "main"
+    ? `/bulk/${encodeURIComponent(publicReference)}`
+    : `/${encodeURIComponent(resellerUsername ?? "")}/bulk/${encodeURIComponent(publicReference)}`;
+  return new URL(path, origin).toString();
+}
+
+async function resumeMainCheckout(
+  existing: { id: string; publicReference: string; providerReference: string; email: string | null; amountMinor: number; currency: string; paymentStatus: string; checkoutUrl: string | null; payloadHash: string | null; _count: { items: number } },
+  payloadHash: string,
+  origin: string,
+) {
+  if (existing.payloadHash !== payloadHash) return err("This basket already has a different checkout request. Review the basket again before starting a new payment.", 409, "idempotency_conflict");
+  const statusUrl = returnUrl(origin, "main", null, existing.publicReference);
+  if (existing.paymentStatus !== "payment_pending" && existing.paymentStatus !== "created") {
+    return ok({ checkoutUrl: statusUrl, reference: existing.publicReference, statusOnly: true });
+  }
+  if (existing.checkoutUrl) return ok({ checkoutUrl: existing.checkoutUrl, reference: existing.publicReference, resumed: true });
+  if (existing.currency.toUpperCase() !== "GHS") return err("This checkout cannot be resumed with the current currency.", 409, "currency_mismatch");
+
+  const adapter = getPaymentAdapter("paystack");
+  try {
+    const verification = await adapter.verify(existing.providerReference);
+    if (verification.status === "payment_verified" && verification.reference === existing.providerReference) {
+      await confirmBulkPaymentSuccess(existing.providerReference, {
+        amountMinor: verification.amountMinor,
+        currency: verification.currency,
+        gatewayFeeMinor: verification.feeMinor,
+      });
+      return ok({ checkoutUrl: statusUrl, reference: existing.publicReference, statusOnly: true });
+    }
+    if (verification.status === "payment_failed" && verification.reference === existing.providerReference) {
+      return ok({ checkoutUrl: statusUrl, reference: existing.publicReference, statusOnly: true });
+    }
+  } catch {
+    // A verification/network error is not evidence that the payment failed.
+    // Retry initialization with the same reference below; never create a second parent.
+  }
+
+  try {
+    const checkout = await adapter.createCheckout({
+      orderReference: existing.publicReference,
+      providerReference: existing.providerReference,
+      email: existing.email ?? `bulk_${existing.publicReference.toLowerCase()}@dataghmart.com`,
+      amountMinor: existing.amountMinor,
+      currency: "GHS",
+      callbackUrl: statusUrl,
+      metadata: { bulkScope: "main", bulkReference: existing.publicReference, itemCount: existing._count.items, aggregateAmountMinor: existing.amountMinor },
+    });
+    await db.bulkCheckout.update({ where: { id: existing.id }, data: { checkoutUrl: checkout.checkoutUrl } });
+    return ok({ checkoutUrl: checkout.checkoutUrl, reference: existing.publicReference, resumed: true });
+  } catch (error) {
+    console.error("[checkout/bulk/create] main Paystack resume failed", error instanceof Error ? error.message : error);
+    return err("The existing payment session is still being checked. Retry this same basket shortly.", 502, "payment_initialization_pending");
+  }
+}
 
 export const POST = withPublic(async (req: NextRequest) => {
-  const body = await readJson<{ resellerCode?: string; email?: string; items?: Array<{ quoteId?: string; recipientName?: string }> }>(req);
-  const reseller = await activeResellerByCode(body.resellerCode?.trim() ?? "");
-  if (!reseller) return err("This reseller storefront is unavailable", 404, "reseller_unavailable");
+  const body = await readJson<{
+    storeScope?: StoreScope;
+    resellerCode?: string;
+    email?: string;
+    items?: Array<{ quoteId?: string; recipientName?: string }>;
+  }>(req);
+  const resellerCode = body.resellerCode?.trim() ?? "";
+  const storeScope = body.storeScope ?? (resellerCode ? "reseller" : null);
+  if (storeScope !== "main" && storeScope !== "reseller") return err("Choose a storefront for this bulk checkout", 422, "store_scope_required");
+  if (storeScope === "main" && resellerCode) return err("Main-store bulk checkout cannot include reseller attribution", 422, "store_scope_mismatch");
+  const reseller = storeScope === "reseller" ? await activeResellerByCode(resellerCode) : null;
+  if (storeScope === "reseller" && !reseller) return err("This reseller storefront is unavailable", 404, "reseller_unavailable");
+
   const requested = Array.isArray(body.items) ? body.items : [];
   if (requested.length < 2 || requested.length > 10) return err("Choose between 2 and 10 bundles", 422);
   const quoteIds = requested.map((item) => item.quoteId?.trim() ?? "");
   if (quoteIds.some((id) => !id) || new Set(quoteIds).size !== quoteIds.length) return err("Refresh the basket and try again", 422, "quote_invalid");
+
+  const checkoutEmail = body.email?.trim() || null;
+  const normalizedEmail = checkoutEmail?.toLowerCase() ?? null;
+  const recipientNames = requested.map((item) => item.recipientName?.trim().slice(0, 120) || null);
+  const payloadHash = hash(JSON.stringify({ storeScope, resellerId: reseller?.id ?? null, email: normalizedEmail, items: quoteIds.map((quoteId, index) => ({ quoteId, recipientName: recipientNames[index] })) }));
+  // Main-store retries reuse the same parent reference for this exact quote basket.
+  // Reseller requests keep their existing checkout behavior unchanged.
+  const idempotencyKey = storeScope === "main" ? hash(JSON.stringify({ storeScope, quoteIds })) : null;
+  if (idempotencyKey) {
+    const existing = await db.bulkCheckout.findUnique({
+      where: { idempotencyKey },
+      include: { _count: { select: { items: true } } },
+    });
+    if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
+  }
 
   const quotes = await db.quote.findMany({ where: { id: { in: quoteIds } }, include: { product: true } });
   const byId = new Map(quotes.map((quote) => [quote.id, quote]));
@@ -41,34 +126,68 @@ export const POST = withPublic(async (req: NextRequest) => {
     const phone = normalizeGhanaPhone(quote.customerPhone);
     if (!phone) return err("One or more recipient numbers are invalid. Refresh the basket and try again.", 422, "phone_invalid");
     const current = await getCurrentStoreProduct(quote.sku);
-    const expected = (await effectiveResellerPriceMinor(reseller.code, quote.sku, current?.priceMinor ?? 0)) ?? null;
+    const expected = storeScope === "reseller"
+      ? (await effectiveResellerPriceMinor(reseller!.code, quote.sku, current?.priceMinor ?? 0)) ?? null
+      : current?.priceMinor ?? null;
     if (!current || !current.upstreamProductId || expected == null || expected !== quote.sellingPriceMinor) return err("A bundle price has changed. Refresh the basket and review the current total.", 409, "price_changed");
     const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
     const mapping = supplier ? await db.supplierCatalogueProduct.findFirst({ where: { supplierId: supplier.id, canonicalSku: quote.sku, availability: "available" } }) : null;
     if (!supplier || !mapping) return err("A selected bundle is temporarily unavailable", 409, "supplier_unavailable");
-    lines.push({ quote, phone, recipientName: requested[i].recipientName?.trim().slice(0, 120) || null, basePriceMinor: await resellerBasePriceMinor(quote.sku, current.priceMinor), costMinor: current.costMinor, supplierId: supplier.id });
+    const basePriceMinor = storeScope === "reseller" ? await resellerBasePriceMinor(quote.sku, current.priceMinor) : current.priceMinor;
+    lines.push({ quote, phone, recipientName: recipientNames[i], basePriceMinor, costMinor: current.costMinor, supplierId: supplier.id });
   }
 
   const publicReference = reference("DGH-B");
-  const email = body.email?.trim() || `bulk_${Date.now()}@dataghmart.com`;
+  const email = checkoutEmail ?? `bulk_${publicReference.toLowerCase()}@dataghmart.com`;
   const totalMinor = lines.reduce((sum, line) => sum + line.quote.sellingPriceMinor, 0);
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0) return err("The total could not be verified. Please review the basket again.", 422, "invalid_total");
   try {
     await db.$transaction(async (tx) => {
-      const parent = await tx.bulkCheckout.create({ data: { publicReference, resellerId: reseller.id, email, amountMinor: totalMinor, providerReference: publicReference } });
+      const parent = await tx.bulkCheckout.create({ data: {
+        publicReference,
+        storeScope,
+        resellerId: reseller?.id ?? null,
+        email,
+        amountMinor: totalMinor,
+        providerReference: publicReference,
+        ...(idempotencyKey ? { idempotencyKey, payloadHash } : {}),
+      } });
       for (const line of lines) {
-        const customer = await tx.customer.upsert({ where: { normalizedPhone: line.phone }, create: { normalizedPhone: line.phone, resellerId: reseller.id, name: line.recipientName }, update: { resellerId: reseller.id, ...(line.recipientName ? { name: line.recipientName } : {}) } });
-        const child = await tx.internalOrder.create({ data: { publicReference: reference("DGH"), customerId: customer.id, resellerId: reseller.id, sku: line.quote.sku, network: line.quote.product.network, capacityGb: line.quote.product.capacityGb, recipient: line.phone, sellingPriceMinor: line.quote.sellingPriceMinor, basePriceMinor: line.basePriceMinor, costPriceMinor: line.costMinor, paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING, supplierStatus: SUPPLIER_STATUS.NONE, homeSupplierId: line.supplierId } });
+        const customer = await tx.customer.upsert({
+          where: { normalizedPhone: line.phone },
+          create: { normalizedPhone: line.phone, resellerId: reseller?.id ?? null, name: line.recipientName },
+          update: { ...(reseller ? { resellerId: reseller.id } : {}), ...(line.recipientName ? { name: line.recipientName } : {}) },
+        });
+        const child = await tx.internalOrder.create({ data: {
+          publicReference: reference("DGH"),
+          customerId: customer.id,
+          resellerId: reseller?.id ?? null,
+          sku: line.quote.sku,
+          network: line.quote.product.network,
+          capacityGb: line.quote.product.capacityGb,
+          recipient: line.phone,
+          sellingPriceMinor: line.quote.sellingPriceMinor,
+          basePriceMinor: line.basePriceMinor,
+          costPriceMinor: line.costMinor,
+          paymentStatus: PAYMENT_STATUS.PAYMENT_PENDING,
+          supplierStatus: SUPPLIER_STATUS.NONE,
+          homeSupplierId: line.supplierId,
+        } });
         await tx.bulkCheckoutItem.create({ data: { bulkCheckoutId: parent.id, internalOrderId: child.id, quoteId: line.quote.id, recipientName: line.recipientName } });
         const consumed = await tx.quote.updateMany({ where: { id: line.quote.id, status: "active", expiresAt: { gte: new Date() } }, data: { status: "consumed" } });
         if (consumed.count !== 1) throw new Error("A quote expired during checkout");
       }
     });
-  } catch (e) {
-    console.error("[checkout/bulk/create] database persistence failed", e instanceof Error ? e.message : e);
+  } catch (error) {
+    console.error("[checkout/bulk/create] database persistence failed", error instanceof Error ? error.message : error);
+    if (idempotencyKey) {
+      const existing = await db.bulkCheckout.findUnique({ where: { idempotencyKey }, include: { _count: { select: { items: true } } } });
+      if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
+    }
     return err("Checkout could not be prepared. Please review prices and try again.", 409, "checkout_not_created");
   }
 
-  let checkoutUrl: string;
+  const callbackUrl = returnUrl(req.nextUrl.origin, storeScope, reseller?.username ?? null, publicReference);
   try {
     const checkout = await getPaymentAdapter("paystack").createCheckout({
       orderReference: publicReference,
@@ -76,22 +195,31 @@ export const POST = withPublic(async (req: NextRequest) => {
       email,
       amountMinor: totalMinor,
       currency: "GHS",
-      callbackUrl: `${req.nextUrl.origin}/${encodeURIComponent(reseller.username)}/bulk/${encodeURIComponent(publicReference)}`,
-      metadata: { bulkReference: publicReference, resellerId: reseller.id, itemCount: lines.length, aggregateAmountMinor: totalMinor },
+      callbackUrl,
+      metadata: {
+        bulkReference: publicReference,
+        bulkScope: storeScope,
+        ...(reseller ? { resellerId: reseller.id } : {}),
+        itemCount: lines.length,
+        aggregateAmountMinor: totalMinor,
+      },
     });
-    checkoutUrl = checkout.checkoutUrl;
-  } catch (e) {
-    console.error("[checkout/bulk/create] Paystack initialization failed", e instanceof Error ? e.message : e);
-    await db.$transaction(async (tx) => {
-      const failed = await tx.bulkCheckout.updateMany({ where: { publicReference, paymentStatus: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
-      if (!failed.count) return;
-      const batch = await tx.bulkCheckout.findUnique({ where: { publicReference }, select: { items: { select: { internalOrderId: true } } } });
-      const orderIds = batch?.items.map((item) => item.internalOrderId) ?? [];
-      if (orderIds.length) await tx.internalOrder.updateMany({ where: { id: { in: orderIds }, paymentStatus: { in: ["created", "awaiting_payment", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
-    }).catch((failureError) => console.error("[checkout/bulk/create] failed to record initialization failure", failureError instanceof Error ? failureError.message : failureError));
-    return err("Secure payment checkout is temporarily unavailable. Review the basket again before trying once more.", 502, "payment_unavailable");
+    await db.bulkCheckout.update({ where: { publicReference }, data: { checkoutUrl: checkout.checkoutUrl } }).catch((error) => console.error("[checkout/bulk/create] could not persist checkout URL", error instanceof Error ? error.message : error));
+    return ok({ checkoutUrl: checkout.checkoutUrl, reference: publicReference }, 201);
+  } catch (error) {
+    console.error("[checkout/bulk/create] Paystack initialization failed", error instanceof Error ? error.message : error);
+    if (storeScope === "reseller") {
+      await db.$transaction(async (tx) => {
+        const failed = await tx.bulkCheckout.updateMany({ where: { publicReference, paymentStatus: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
+        if (!failed.count) return;
+        const batch = await tx.bulkCheckout.findUnique({ where: { publicReference }, select: { items: { select: { internalOrderId: true } } } });
+        const orderIds = batch?.items.map((item) => item.internalOrderId) ?? [];
+        if (orderIds.length) await tx.internalOrder.updateMany({ where: { id: { in: orderIds }, paymentStatus: { in: ["created", "awaiting_payment", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
+      }).catch((failureError) => console.error("[checkout/bulk/create] failed to record initialization failure", failureError instanceof Error ? failureError.message : failureError));
+      return err("Secure payment checkout is temporarily unavailable. Review the basket again before trying once more.", 502, "payment_unavailable");
+    }
+    // An initialization/network error cannot establish that Paystack did not
+    // create a session; keep the same parent and allow retry with this same basket.
+    return err("Secure payment checkout could not be confirmed yet. Retry this same basket shortly.", 502, "payment_initialization_pending");
   }
-
-  await db.bulkCheckout.update({ where: { publicReference }, data: { checkoutUrl } }).catch((e) => console.error("[checkout/bulk/create] could not persist checkout URL", e instanceof Error ? e.message : e));
-  return ok({ checkoutUrl }, 201);
 });

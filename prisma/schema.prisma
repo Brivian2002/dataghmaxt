@@ -396,19 +396,22 @@ model PaymentEvent {
   @@index([paymentIntentId])
 }
 
-/// Aggregate Paystack checkout for 2-10 standard reseller bundles. This is a
-/// payment container only; each child remains an ordinary InternalOrder and
-/// receives its own sale/commission/fulfilment lifecycle after verification.
+/// Aggregate Paystack checkout for 2-10 standard bundles. This is a payment
+/// container only; each child remains an ordinary InternalOrder and receives
+/// its own sale/commission/fulfilment lifecycle after verification.
 model BulkCheckout {
   id                String   @id @default(cuid())
   publicReference   String   @unique // DGH-B-XXXXXX
-  resellerId        String
-  reseller          Reseller @relation(fields: [resellerId], references: [id])
+  storeScope        String   @default("reseller") // main | reseller
+  resellerId        String?
+  reseller          Reseller? @relation(fields: [resellerId], references: [id])
   email             String?
   amountMinor       Int
   currency          String   @default("GHS")
   provider          String   @default("paystack")
   providerReference String   @unique
+  idempotencyKey    String?  @unique
+  payloadHash       String?
   checkoutUrl       String?
   paymentStatus     String   @default("payment_pending")
   fulfilmentStatus  String   @default("pending") // pending | processing | completed | attention
@@ -419,6 +422,7 @@ model BulkCheckout {
   items             BulkCheckoutItem[]
 
   @@index([resellerId, createdAt])
+  @@index([storeScope, createdAt])
   @@index([paymentStatus, fulfilmentStatus, createdAt])
 }
 

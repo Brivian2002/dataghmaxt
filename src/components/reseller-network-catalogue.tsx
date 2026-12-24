@@ -103,7 +103,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
         </div>
 
         {selected === "BULK" ? <div className="storefront-bulk mt-5">
-          {resellerCode ? <ResellerBulkPurchase products={products} resellerCode={resellerCode} storeName={storeName} /> : <p className="rounded-2xl border border-white/15 p-5 text-sm text-slate-200">Bulk checkout is available through participating reseller storefronts.</p>}
+          <ResellerBulkPurchase products={products} resellerCode={resellerCode} storeName={storeName} />
         </div> : null}
 
         {!selected ? <p className="mt-8 rounded-2xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-slate-400">Choose a network above to see its bundles.</p> : null}
@@ -187,9 +187,10 @@ function OfferIcon({ type }: { type: "data" | "phone" | "message" | "calendar" }
 }
 
 function FilterButton({ network, label, active, onClick }: { network: NetworkKey; label: string; active: boolean; onClick: () => void }) {
+  const badgeSurface = network === "MTN" ? "!bg-[#ffcc00]" : network === "MASHUP" ? "storefront-mashup-badge" : "!bg-white";
   return <button type="button" aria-pressed={active} onClick={onClick} className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${active ? "border-brand-navy bg-brand-navy text-white shadow-card" : "border-brand-line bg-white text-brand-navy hover:border-brand-gold"}`}>
-    <span aria-hidden="true" className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full !bg-white p-1 text-base font-bold text-[#17243a]">
-      {network === "BULK" ? "+" : <img src={NETWORK_LOGOS[network]} alt="" className="max-h-full max-w-full object-contain" />}
+    <span aria-hidden="true" className={`inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full p-1 text-base font-bold text-[#17243a] ${badgeSurface}`}>
+      {network === "BULK" ? "+" : <img src={NETWORK_LOGOS[network]} alt="" className={`max-h-full max-w-full object-contain ${network === "MASHUP" ? "relative z-10" : ""}`} />}
     </span>{label}
   </button>;
 }

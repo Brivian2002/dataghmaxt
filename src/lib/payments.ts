@@ -4,6 +4,7 @@
  * Raw card data NEVER touches this platform - hosted checkout only (security rule 6.6).
  */
 import { db } from "@/lib/db";
+import { validBulkComposition } from "@/lib/bulk-checkout";
 import { env } from "@/lib/env";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { fulfilPaidOrder } from "@/lib/routing";
@@ -207,8 +208,8 @@ export async function confirmPaymentSuccess(
   return { alreadyVerified: false, mismatch: false };
 }
 
-/** Confirm an aggregate reseller checkout. The aggregate is never stored on a
- * child PaymentIntent; child sale rows are posted only after the parent claim. */
+/** Confirm a main-store or reseller aggregate checkout. Child sale rows are
+ * posted only after the exact parent composition has been re-read and claimed. */
 export async function confirmBulkPaymentSuccess(
   providerReference: string,
   verified: { amountMinor: number | null; currency: string | null; gatewayFeeMinor?: number | null },
@@ -216,6 +217,10 @@ export async function confirmBulkPaymentSuccess(
   const bulk = await db.bulkCheckout.findUnique({ where: { providerReference }, include: { items: { include: { internalOrder: true } } } });
   if (!bulk) throw new Error("Bulk checkout not found");
   const fee = verified.gatewayFeeMinor != null && Number.isSafeInteger(verified.gatewayFeeMinor) && verified.gatewayFeeMinor >= 0 ? verified.gatewayFeeMinor : null;
+  if (!validBulkComposition(bulk)) {
+    await writeAudit({ action: "bulk_payment.structure_mismatch", entityType: "bulk_checkout", entityId: bulk.id, newValue: { scope: bulk.storeScope, itemCount: bulk.items.length, expectedAmountMinor: bulk.amountMinor, childAmountMinor: bulk.items.reduce((sum, item) => sum + item.internalOrder.sellingPriceMinor, 0) } });
+    return { alreadyVerified: false, mismatch: true };
+  }
   if (bulk.paymentStatus === PAYMENT_STATUS.PAYMENT_VERIFIED) {
     await fanOutBulkFulfilment(bulk.id);
     return { alreadyVerified: true, mismatch: false };
@@ -226,17 +231,27 @@ export async function confirmBulkPaymentSuccess(
     await writeAudit({ action: "bulk_payment.mismatch", entityType: "bulk_checkout", entityId: bulk.id, newValue: { expected: bulk.amountMinor, received: verified.amountMinor, currency: verified.currency } });
     return { alreadyVerified: false, mismatch: true };
   }
+  let structureMismatch = false;
   const claimed = await db.$transaction(async (tx) => {
-    const parent = await tx.bulkCheckout.updateMany({ where: { id: bulk.id, paymentStatus: { in: ["payment_pending", "created", PAYMENT_STATUS.PAYMENT_FAILED] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date(), gatewayFeeMinor: fee } });
+    const current = await tx.bulkCheckout.findUnique({ where: { id: bulk.id }, include: { items: { include: { internalOrder: true } } } });
+    if (!current || !validBulkComposition(current)) {
+      structureMismatch = true;
+      return false;
+    }
+    const parent = await tx.bulkCheckout.updateMany({ where: { id: current.id, paymentStatus: { in: ["payment_pending", "created", PAYMENT_STATUS.PAYMENT_FAILED] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date(), gatewayFeeMinor: fee } });
     if (!parent.count) return false;
-    for (const item of bulk.items) {
+    for (const item of current.items) {
       const child = await tx.internalOrder.updateMany({ where: { id: item.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING, PAYMENT_STATUS.PAYMENT_FAILED] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED } });
       if (!child.count) throw new Error("Bulk child is no longer awaiting payment");
-      await tx.platformLedgerEntry.create({ data: { orderId: item.internalOrderId, entryType: "sale", amountMinor: item.internalOrder.sellingPriceMinor, currency: bulk.currency, reference: `${bulk.providerReference}:${item.internalOrder.publicReference}` } });
+      await tx.platformLedgerEntry.create({ data: { orderId: item.internalOrderId, entryType: "sale", amountMinor: item.internalOrder.sellingPriceMinor, currency: current.currency, reference: `${current.providerReference}:${item.internalOrder.publicReference}` } });
     }
-    if (fee != null) await tx.platformLedgerEntry.create({ data: { orderId: null, entryType: "gateway_fee", amountMinor: -fee, currency: bulk.currency, reference: `paystack-fee:${bulk.providerReference}` } });
+    if (fee != null) await tx.platformLedgerEntry.create({ data: { orderId: null, entryType: "gateway_fee", amountMinor: -fee, currency: current.currency, reference: `paystack-fee:${current.providerReference}` } });
     return true;
   });
+  if (structureMismatch) {
+    await writeAudit({ action: "bulk_payment.structure_mismatch", entityType: "bulk_checkout", entityId: bulk.id, newValue: { scope: bulk.storeScope, itemCount: bulk.items.length, expectedAmountMinor: bulk.amountMinor, childAmountMinor: bulk.items.reduce((sum, item) => sum + item.internalOrder.sellingPriceMinor, 0) } });
+    return { alreadyVerified: false, mismatch: true };
+  }
   if (claimed) await fanOutBulkFulfilment(bulk.id);
   return { alreadyVerified: !claimed, mismatch: false };
 }

@@ -384,3 +384,5 @@ img, video, canvas, svg {
 .storefront-network-airteltigo { background:linear-gradient(115deg,rgba(20,113,198,.67),rgba(27,80,157,.28)),#111c2b; border-color:rgba(96,165,250,.4); }
 .storefront-network-mashup { background:#ffcc00; border-color:#e5b300; }
 .storefront-network-mashup::before { content:""; position:absolute; inset:0 0 0 48%; opacity:.24; background-image:repeating-linear-gradient(45deg,transparent 0 11px,#785d00 12px,transparent 13px 24px),repeating-linear-gradient(-45deg,transparent 0 11px,#785d00 12px,transparent 13px 24px); mask-image:linear-gradient(to right,transparent,#000 45%); pointer-events:none; }
+.storefront-mashup-badge { position:relative; isolation:isolate; background-color:#ffcc00!important; }
+.storefront-mashup-badge::before { content:""; position:absolute; z-index:0; inset:0; border-radius:inherit; opacity:.32; background-image:repeating-linear-gradient(45deg,transparent 0 3px,#785d00 4px,transparent 5px 8px),repeating-linear-gradient(-45deg,transparent 0 3px,#785d00 4px,transparent 5px 8px); pointer-events:none; }

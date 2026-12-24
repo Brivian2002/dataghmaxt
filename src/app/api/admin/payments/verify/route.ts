@@ -16,14 +16,14 @@ export const POST = withAuth(async (req: NextRequest) => {
   const bulk = await db.bulkCheckout.findUnique({ where: { providerReference: ref } });
   if (bulk) {
     const verified = await getPaymentAdapter("paystack").verify(ref);
-    if (verified.status !== "payment_verified") return err("Paystack has not confirmed a successful payment", 422, "payment_not_verified");
+    if (verified.status !== "payment_verified" || verified.reference !== ref) return err("Paystack has not confirmed this exact payment reference", 422, "payment_not_verified");
     const confirmation = await confirmBulkPaymentSuccess(ref, { amountMinor: verified.amountMinor, currency: verified.currency, gatewayFeeMinor: verified.feeMinor });
     return ok({ ok: !confirmation.mismatch, verified: !confirmation.mismatch, mismatch: confirmation.mismatch, provider: "paystack", bulk: true }, confirmation.mismatch ? 422 : 200);
   }
   const intent = await db.paymentIntent.findUnique({ where: { providerReference: ref } });
   if (intent?.provider === "paystack") {
     const verified = await getPaymentAdapter("paystack").verify(ref);
-    if (verified.status !== "payment_verified") return err("Paystack has not confirmed a successful payment", 422, "payment_not_verified");
+    if (verified.status !== "payment_verified" || verified.reference !== ref) return err("Paystack has not confirmed this exact payment reference", 422, "payment_not_verified");
     const confirmation = await confirmPaymentSuccess(intent.id, { amountMinor: verified.amountMinor, currency: verified.currency, gatewayFeeMinor: verified.feeMinor });
     return ok({ ok: !confirmation.mismatch, verified: !confirmation.mismatch, mismatch: confirmation.mismatch, provider: "paystack" }, confirmation.mismatch ? 422 : 200);
   }

@@ -33,7 +33,7 @@ export function StoreLinkCard({ username, storeName, code }: { username: string;
   }
 
   return (
-    <section className="admin-card min-w-0 p-3.5 sm:p-4" aria-label="Your public storefront">
+    <section className="admin-card min-w-0 p-3 sm:p-4" aria-label="Your public storefront">
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-extrabold text-white sm:text-sm">Your storefront</p>

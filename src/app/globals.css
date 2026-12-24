@@ -352,9 +352,10 @@ img, video, canvas, svg {
 .admin-content .overflow-x-auto { max-width: 100%; overscroll-behavior-x: contain; }
 
 @media (max-width: 639px) {
-  .admin-content main { padding-left: 1rem; padding-right: 1rem; }
+  .admin-content main { padding: .75rem; }
   .admin-content .admin-card { border-radius: 14px; }
   .admin-content .stat-icon { height: 2rem; width: 2rem; border-radius: .65rem; }
+  .admin-content .dashboard-overview .btn-sm { min-height: 2.5rem; }
 }
 
 .tracker-tag { display:inline-flex; align-items:center; border-radius:5px; padding:1px 5px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:10px; font-weight:800; line-height:1.35; }

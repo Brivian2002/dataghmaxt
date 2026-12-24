@@ -102,9 +102,10 @@ export const POST = withPublic(async (req: NextRequest) => {
   // Main-store retries reuse the same parent reference for this exact quote basket.
   // Reseller requests keep their existing checkout behavior unchanged.
   const idempotencyKey = storeScope === "main" ? hash(JSON.stringify({ storeScope, quoteIds })) : null;
-  if (idempotencyKey) {
+  const retryReference = idempotencyKey ? `DGH-B-${idempotencyKey.slice(0, 24).toUpperCase()}` : null;
+  if (retryReference) {
     const existing = await db.bulkCheckout.findUnique({
-      where: { idempotencyKey },
+      where: { publicReference: retryReference },
       include: { _count: { select: { items: true } } },
     });
     if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
@@ -137,7 +138,7 @@ export const POST = withPublic(async (req: NextRequest) => {
     lines.push({ quote, phone, recipientName: recipientNames[i], basePriceMinor, costMinor: current.costMinor, supplierId: supplier.id });
   }
 
-  const publicReference = reference("DGH-B");
+  const publicReference = retryReference ?? reference("DGH-B");
   const email = checkoutEmail ?? `bulk_${publicReference.toLowerCase()}@dataghmart.com`;
   const totalMinor = lines.reduce((sum, line) => sum + line.quote.sellingPriceMinor, 0);
   if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0) return err("The total could not be verified. Please review the basket again.", 422, "invalid_total");
@@ -150,7 +151,7 @@ export const POST = withPublic(async (req: NextRequest) => {
         email,
         amountMinor: totalMinor,
         providerReference: publicReference,
-        ...(idempotencyKey ? { idempotencyKey, payloadHash } : {}),
+        ...(retryReference ? { payloadHash } : {}),
       } });
       for (const line of lines) {
         const customer = await tx.customer.upsert({
@@ -180,8 +181,8 @@ export const POST = withPublic(async (req: NextRequest) => {
     });
   } catch (error) {
     console.error("[checkout/bulk/create] database persistence failed", error instanceof Error ? error.message : error);
-    if (idempotencyKey) {
-      const existing = await db.bulkCheckout.findUnique({ where: { idempotencyKey }, include: { _count: { select: { items: true } } } });
+    if (retryReference) {
+      const existing = await db.bulkCheckout.findUnique({ where: { publicReference: retryReference }, include: { _count: { select: { items: true } } } });
       if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
     }
     return err("Checkout could not be prepared. Please review prices and try again.", 409, "checkout_not_created");

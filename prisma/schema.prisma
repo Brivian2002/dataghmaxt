@@ -410,7 +410,6 @@ model BulkCheckout {
   currency          String   @default("GHS")
   provider          String   @default("paystack")
   providerReference String   @unique
-  idempotencyKey    String?  @unique
   payloadHash       String?
   checkoutUrl       String?
   paymentStatus     String   @default("payment_pending")

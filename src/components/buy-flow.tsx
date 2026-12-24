@@ -304,15 +304,15 @@ export function BuyFlow({
               {verification ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
             </div>
             <div className="mt-4">
-              <p className="label">Your name</p>
+              <p className="label">Recipient name <span className="font-medium text-brand-muted">(optional)</span></p>
               <input
                 className="input"
                 placeholder="e.g. Ama Mensah"
-                autoComplete="name"
+                autoComplete="off"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
-              <p className="mt-1.5 text-xs text-brand-muted">So we know who the order belongs to. No email or account needed.</p>
+              <p className="mt-1.5 text-xs text-brand-muted">Enter the recipient's name if you know it. This is manually entered and not verified by Paystack; no email or account needed.</p>
             </div>
 
             {/* First-timer guidance */}
@@ -341,7 +341,7 @@ export function BuyFlow({
               <button onClick={() => compact ? onClose?.() : setStep(2)} className="btn-outline">{compact ? "Choose another" : "Back"}</button>
               <button
                 onClick={validateAndQuote}
-                disabled={busy || phone.length < 9 || name.trim().length < 2}
+                disabled={busy || phone.length < 9}
                 className="btn-gold flex-1"
               >
                 {busy ? <CheckingLabel /> : "Continue to payment"}
@@ -357,7 +357,7 @@ export function BuyFlow({
               <Row label="Package" value={mashup.title} />
               <Row label="Contents" value={`${mashup.dataMb >= 1024 ? `${(mashup.dataMb / 1024).toFixed(2)} GB` : `${mashup.dataMb} MB`} · ${mashup.onnetMinutes} MTN mins · ${mashup.offnetMinutes} other mins · ${mashup.sms} SMS`} />
               <Row label="Recipient" value={phone} />
-              <Row label="Buyer" value={name.trim() || "-"} />
+              <Row label="Recipient name" value={name.trim() || "Not provided"} />
               <Row label="Validity" value={`${mashup.validityDays} days`} />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">
@@ -382,7 +382,7 @@ export function BuyFlow({
             <div className="mt-4 space-y-3">
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
               <Row label="Recipient" value={phone} />
-              <Row label="Buyer" value={name.trim() || "-"} />
+              <Row label="Recipient name" value={name.trim() || "Not provided"} />
               <Row label="Validity" value="No expiry" />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
               <div className="border-t border-brand-line pt-3">

@@ -78,7 +78,8 @@ export default function AdminResellersPage() {
       {note ? <div className="rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{note}</div> : null}
 
       <div className="card hidden overflow-hidden p-0 md:block">
-        <table className="w-full text-sm">
+        <div className="max-w-full overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-brand-line bg-brand-mist/60 text-left text-xs uppercase tracking-wider text-brand-muted">
               <th className="px-4 py-3">Store</th>
@@ -110,6 +111,7 @@ export default function AdminResellersPage() {
             ) : null}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="grid gap-3 md:hidden">

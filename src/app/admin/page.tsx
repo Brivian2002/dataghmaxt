@@ -55,8 +55,8 @@ export default async function AdminOverview() {
   return (
     <div className="dashboard-overview space-y-3 sm:space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div><p className="section-eyebrow">ADMIN OVERVIEW</p><h1 className="admin-head mt-1">Store overview</h1></div>
-        <div className="flex flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
+        <div className="min-w-0"><p className="section-eyebrow">ADMIN OVERVIEW</p><h1 className="admin-head mt-1">Store overview</h1></div>
+        <div className="flex shrink-0 flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
       </header>
 
       <section aria-label="Store performance" className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
@@ -106,7 +106,7 @@ export default async function AdminOverview() {
         <div className="mt-2 grid min-w-0 gap-2 sm:gap-3 md:grid-cols-2">
           {supplierCards.map(({ s, snapshot, assigned, orderCount }) => (
             <div key={s.id} className="admin-card min-w-0 p-3 sm:p-4">
-              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-extrabold text-white">{s.displayName}</p><p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{s.storeType} · {s.internalCode}</p></div><HealthPill status={s.healthStatus} dark /></div>
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-extrabold text-white">{s.displayName}</p><p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{s.storeType} · {s.internalCode}</p></div><span className="shrink-0"><HealthPill status={s.healthStatus} dark /></span></div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center sm:mt-3">
                 <div className="rounded-lg bg-white/[0.035] py-2"><p className="text-[9px] font-bold uppercase text-slate-500">Deposit</p><p className="mt-1 text-xs font-extrabold text-white">{formatGHS(snapshot?.depositMinor ?? 0)}</p></div>
                 <div className="rounded-lg bg-white/[0.035] py-2"><p className="text-[9px] font-bold uppercase text-slate-500">Available</p><p className="mt-1 text-xs font-extrabold text-white">{formatGHS(snapshot?.earningsAvailableMinor ?? 0)}</p></div>

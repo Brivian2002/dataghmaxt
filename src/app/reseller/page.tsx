@@ -53,8 +53,8 @@ export default async function ResellerOverview() {
   return (
     <div className="dashboard-overview min-w-0 space-y-3 sm:space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-        <div><p className="section-eyebrow">YOUR STORE</p><h1 className="admin-head mt-1">Overview</h1></div>
-        <Link href="/reseller/store" className="btn-outline-dark btn-sm">Edit storefront</Link>
+        <div className="min-w-0"><p className="section-eyebrow">YOUR STORE</p><h1 className="admin-head mt-1">Overview</h1></div>
+        <Link href="/reseller/store" className="btn-outline-dark btn-sm shrink-0">Edit storefront</Link>
       </header>
 
       <section aria-label="Store performance" className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
@@ -70,7 +70,7 @@ export default async function ResellerOverview() {
             <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-brand-navy/70">Available balance</p>
             <p className="mt-1 text-3xl font-black leading-none sm:text-4xl">{formatGHC(availableMinor)}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Link href="/reseller/withdraw" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand-navy px-3.5 py-2 text-xs font-extrabold text-brand-gold shadow-sm transition-colors hover:bg-slate-900">Withdraw <span aria-hidden="true">→</span></Link>
             <Link href="/reseller/earnings" className="inline-flex min-h-10 items-center justify-center rounded-lg border border-brand-navy/20 bg-white/45 px-3.5 py-2 text-xs font-bold text-brand-navy transition-colors hover:bg-white/70">Earnings</Link>
           </div>

@@ -7,13 +7,17 @@ import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { StorefrontProduct, MashupPackage } from "@/lib/current-store";
 import { BuyFlow } from "@/components/buy-flow";
 
-type NetworkKey = "ALL" | "MTN" | "TELECEL" | "AIRTELTIGO" | "MASHUP";
-const NETWORKS: { key: Exclude<NetworkKey, "ALL">; label: string; short: string; blurb: string; ring: string; chip: string }[] = [
-  { key: "MTN", label: "MTN", short: "M", blurb: "Live bundle offers", ring: "border-l-[#FFCC00]", chip: "bg-[#FFCC00] text-black" },
-  { key: "TELECEL", label: "Telecel", short: "T", blurb: "Live bundle offers", ring: "border-l-[#E60000]", chip: "bg-[#E60000] text-white" },
-  { key: "AIRTELTIGO", label: "AirtelTigo", short: "AT", blurb: "Live bundle offers", ring: "border-l-[#0066B3]", chip: "bg-[#0066B3] text-white" },
-  { key: "MASHUP", label: "MTN MashUp", short: "M+", blurb: "Data + minutes combos", ring: "border-l-brand-gold", chip: "bg-brand-gold text-white" },
+type NetworkKey = "MTN" | "TELECEL" | "AIRTIME" | "3GO" | "MASHUP" | "BULK" | "AIRTELTIGO";
+const FILTERS: { key: NetworkKey; label: string; short: string; chip: string }[] = [
+  { key: "MTN", label: "MTN", short: "M", chip: "bg-[#FFCC00] text-black" },
+  { key: "TELECEL", label: "Telecel", short: "T", chip: "bg-[#E60000] text-white" },
+  { key: "AIRTIME", label: "Airtime", short: "A", chip: "bg-emerald-600 text-white" },
+  { key: "3GO", label: "3Go", short: "3", chip: "bg-indigo-600 text-white" },
+  { key: "MASHUP", label: "MashUp", short: "M+", chip: "bg-brand-gold text-brand-navy" },
+  { key: "BULK", label: "Bulk Purchase", short: "+", chip: "bg-brand-navy text-white" },
+  { key: "AIRTELTIGO", label: "AirtelTigo", short: "AT", chip: "bg-[#0066B3] text-white" },
 ];
+const NETWORK_CARDS = FILTERS.filter((item) => ["MTN", "TELECEL", "AIRTELTIGO", "MASHUP"].includes(item.key));
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
 export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName, resellerCode, initialNetwork = null, allowUrlResellerCode = true }: {
@@ -22,10 +26,9 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
   username: string;
   storeName: string;
   resellerCode: string;
-  initialNetwork?: Exclude<NetworkKey, "ALL"> | null;
+  initialNetwork?: NetworkKey | null;
   allowUrlResellerCode?: boolean;
 }) {
-  // Match the main storefront's initial MTN tab; All Networks remains available to browse every group.
   const [selected, setSelected] = useState<NetworkKey | null>(initialNetwork);
   const [selectedBundleSku, setSelectedBundleSku] = useState<string | null>(null);
   const [selectedMashupMb, setSelectedMashupMb] = useState<number | null>(null);
@@ -45,61 +48,57 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
     const prices = key === "MASHUP" ? mashupPackages.map((offer) => offer.priceMinor) : (grouped.get(key) ?? []).map((product) => product.priceMinor);
     return prices.length ? Math.min(...prices) : null;
   };
-  const visibleNetworks = NETWORKS.filter((network) => selected === "ALL" || network.key === selected);
-  const chooseNetwork = (key: Exclude<NetworkKey, "ALL">) => {
+  const visibleNetworks = FILTERS.filter((network) => network.key === selected && network.key !== "BULK");
+  const chooseNetwork = (key: NetworkKey) => {
     setSelected(key);
     setSelectedBundleSku(null);
     setSelectedMashupMb(null);
   };
 
   return (
-    <section className="mt-6" aria-labelledby="reseller-network-title">
-      <div className="py-8 sm:py-10">
-        <div className="text-center">
-          <p className="section-eyebrow">All networks</p>
-          <h2 id="reseller-network-title" className="mt-1 text-2xl font-extrabold text-brand-navy">Choose your network</h2>
-          <div className="underline-bar mx-auto" />
-          <p className="mt-2 text-sm text-brand-muted">Live Ghana network offers, clearly priced and ready for secure checkout.</p>
+    <section className="mt-2" aria-labelledby="reseller-network-title">
+      <div className="py-5 sm:py-7">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="section-eyebrow">Shop your way</p>
+            <h2 id="reseller-network-title" className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy sm:text-3xl">Choose your network</h2>
+            <p className="mt-2 text-sm text-brand-muted">Choose a network to explore its available offers.</p>
+          </div>
+          <span className="rounded-full border border-brand-line bg-white px-3 py-1.5 text-xs font-bold text-brand-muted">Live catalogue</span>
         </div>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {NETWORKS.map((network) => {
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {NETWORK_CARDS.map((network) => {
             const offers = count(network.key);
             const price = startPrice(network.key);
             return (
-              <div key={network.key} className={`card flex min-w-0 items-center justify-between gap-3 border-l-4 ${network.ring} p-4`}>
-                <div className="min-w-0">
-                  <span className={`chip ${network.chip}`}>{network.label}</span>
-                  <p className="mt-1 truncate text-xs text-brand-muted">{network.blurb}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-lg font-extrabold text-brand-navy">{offers} <span className="text-sm font-bold text-brand-muted">{network.key === "MASHUP" ? "offers" : "bundles"}</span></p>
-                  <p className="text-xs text-brand-muted">from <span className="font-bold text-brand-goldHover">{price === null ? "—" : formatGHCFrom(price)}</span></p>
-                </div>
-                <button type="button" onClick={() => chooseNetwork(network.key)} className="btn-outline btn-sm shrink-0">View</button>
-              </div>
+              <button key={network.key} type="button" aria-pressed={selected === network.key} onClick={() => { chooseNetwork(network.key); document.getElementById("reseller-bundles")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`group min-w-0 rounded-2xl border p-3.5 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:p-4 ${selected === network.key ? "border-brand-gold bg-brand-goldLight/30 ring-1 ring-brand-gold/40" : "border-brand-line bg-white"}`}>
+                <span className="flex items-start justify-between gap-2">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black ${network.chip}`}>{network.short}</span>
+                  <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-mist text-brand-navy transition group-hover:bg-brand-gold">↗</span>
+                </span>
+                <span className="mt-3 block truncate text-sm font-extrabold text-brand-navy sm:text-base">{network.label}</span>
+                <span className="mt-1 block text-xs text-brand-muted">{offers} {offers === 1 ? "offer" : "offers"}</span>
+                <span className="mt-3 block border-t border-brand-line/70 pt-2.5 text-xs text-brand-muted">{price === null ? "Currently unavailable" : <>From <strong className="text-sm text-brand-navy">{formatGHCFrom(price)}</strong></>}</span>
+              </button>
             );
           })}
         </div>
       </div>
 
-      <div id="reseller-bundles" className="scroll-mt-24 py-8 sm:py-10">
-        <div className="text-center">
-          <p className="section-eyebrow">Data bundles available</p>
-          <h2 className="mt-1 text-2xl font-extrabold text-brand-navy">Pick your bundle</h2>
-          <div className="underline-bar mx-auto" />
-          <p className="mt-2 text-sm text-brand-muted">Select a network, compare sizes and checkout with confidence.</p>
+      <div id="reseller-bundles" className="scroll-mt-32 py-6 sm:py-8">
+        <div>
+          <p className="section-eyebrow">Explore offers</p>
+          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy">Find your bundle</h2>
+          <p className="mt-2 text-sm text-brand-muted">Select a category to browse its available offers.</p>
         </div>
-        <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label="Filter bundles by network">
-          {NETWORKS.map((network) => <FilterButton key={network.key} label={network.label} short={network.short} network={network.key} active={selected === network.key} onClick={() => chooseNetwork(network.key)} />)}
+        <div className="nice-scroll -mx-1 mt-5 flex gap-2 overflow-x-auto px-1 pb-2" role="group" aria-label="Filter offers by category">
+          {FILTERS.map((network) => <FilterButton key={network.key} label={network.label} short={network.short} chip={network.chip} active={selected === network.key} onClick={() => chooseNetwork(network.key)} />)}
         </div>
 
-        <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-brand-gold/30 bg-brand-goldLight/30 p-4 sm:flex-row sm:items-center sm:px-5">
-          <div className="min-w-0">
-            <p className="font-extrabold text-brand-navy">Buying for more than one number?</p>
-            <p className="mt-1 text-sm text-brand-muted">Add 2–10 standard bundles and pay once. Each recipient gets a separate tracked order.</p>
-          </div>
-          <Link href={`/${username}/bulk`} className="btn-gold min-h-11 w-full shrink-0 sm:w-auto">Bulk purchase</Link>
-        </div>
+        {selected === "BULK" ? <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-brand-gold/30 bg-brand-goldLight/30 p-5 sm:flex-row sm:items-center sm:px-6">
+          <div className="min-w-0"><p className="font-extrabold text-brand-navy">Buying for more than one number?</p><p className="mt-1 text-sm leading-relaxed text-brand-muted">{resellerCode ? "Add 2–10 standard bundles and pay once. Each recipient gets a separate tracked order." : "Bulk checkout is available through participating reseller storefronts."}</p></div>
+          {resellerCode ? <Link href={`/${encodeURIComponent(username)}/bulk`} className="btn-gold min-h-11 w-full shrink-0 sm:w-auto">Open bulk purchase</Link> : null}
+        </div> : null}
 
         {!selected ? <p className="mt-8 rounded-2xl border border-dashed border-brand-line px-4 py-8 text-center text-sm text-brand-muted">Choose a network above to see its bundles.</p> : null}
         <div className="mt-8 space-y-8">
@@ -153,9 +152,8 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
   );
 }
 
-function FilterButton({ label, short, network, active, onClick }: { label: string; short?: string; network?: string; active: boolean; onClick: () => void }) {
-  const badgeStyle = network === "MTN" ? "bg-[#FFCC00] text-black" : network === "TELECEL" ? "bg-[#E60000] text-white" : network === "AIRTELTIGO" ? "bg-[#0066B3] text-white" : "bg-brand-gold text-white";
-  return <button type="button" aria-pressed={active} onClick={onClick} className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold transition-all ${active ? "bg-brand-navy text-white shadow-card" : "border border-brand-line bg-white text-brand-navy hover:border-brand-gold"}`}>
-    {short ? <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-extrabold ${badgeStyle}`}>{short}</span> : null}{label}
+function FilterButton({ label, short, chip, active, onClick }: { label: string; short: string; chip: string; active: boolean; onClick: () => void }) {
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${active ? "border-brand-navy bg-brand-navy text-white shadow-card" : "border-brand-line bg-white text-brand-navy hover:border-brand-gold"}`}>
+    <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-extrabold ${chip}`}>{short}</span>{label}
   </button>;
 }

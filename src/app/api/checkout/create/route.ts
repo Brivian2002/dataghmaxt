@@ -120,7 +120,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
       const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
       const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
-      const returnUrl = `${req.nextUrl.origin}${originCheckoutPath(null, publicReference)}`;
+      const returnUrl = `${req.nextUrl.origin}/payment-confirmation/${encodeURIComponent(publicReference)}`;
       const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },

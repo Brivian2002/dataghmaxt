@@ -7,6 +7,7 @@ import { getCurrentStoreProduct } from "@/lib/current-store";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { confirmBulkPaymentSuccess, getPaymentAdapter } from "@/lib/payments";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
+import { env } from "@/lib/env";
 
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 type StoreScope = "main" | "reseller";
@@ -108,7 +109,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       where: { publicReference: retryReference },
       include: { _count: { select: { items: true } } },
     });
-    if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
+    if (existing) return resumeMainCheckout(existing, payloadHash, env.baseUrl);
   }
 
   const quotes = await db.quote.findMany({ where: { id: { in: quoteIds } }, include: { product: true } });
@@ -183,12 +184,14 @@ export const POST = withPublic(async (req: NextRequest) => {
     console.error("[checkout/bulk/create] database persistence failed", error instanceof Error ? error.message : error);
     if (retryReference) {
       const existing = await db.bulkCheckout.findUnique({ where: { publicReference: retryReference }, include: { _count: { select: { items: true } } } });
-      if (existing) return resumeMainCheckout(existing, payloadHash, req.nextUrl.origin);
+      if (existing) return resumeMainCheckout(existing, payloadHash, env.baseUrl);
     }
     return err("Checkout could not be prepared. Please review prices and try again.", 409, "checkout_not_created");
   }
 
-  const callbackUrl = returnUrl(req.nextUrl.origin, storeScope, reseller?.username ?? null, publicReference);
+  const callbackUrl = storeScope === "main"
+    ? returnUrl(env.baseUrl, "main", null, publicReference)
+    : returnUrl(req.nextUrl.origin, "reseller", reseller?.username ?? null, publicReference);
   try {
     const checkout = await getPaymentAdapter("paystack").createCheckout({
       orderReference: publicReference,

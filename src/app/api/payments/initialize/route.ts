@@ -5,6 +5,7 @@ import { getPaymentAdapter } from "@/lib/payments";
 import { confirmPaymentSuccess } from "@/lib/payments";
 import { PAYMENT_STATUS } from "@/lib/state";
 import { originCheckoutPath } from "@/lib/finance";
+import { env } from "@/lib/env";
 
 /**
  * POST /api/payments/initialize - (re)initialize hosted checkout for an unpaid order.
@@ -24,21 +25,24 @@ export const POST = withPublic(async (req: NextRequest) => {
     return ok({ reference: order.publicReference, checkoutUrl: intent.checkoutUrl, paid: true });
   }
 
-  // Main-store checkout belongs to DataMat. Reuse its existing hosted session;
-  // never send that order through the platform Paystack account on a retry.
+  // Legacy DataMart intents can still be resumed safely. New main-store orders
+  // use the platform Paystack account and the canonical DataGHmart callback.
   if (intent.provider === "datamart_store") {
     if (!intent.checkoutUrl) return err("This DataMat checkout cannot be resumed safely. Please start a new order.", 409, "checkout_unavailable");
     return ok({ reference: order.publicReference, checkoutUrl: intent.checkoutUrl, paid: false, provider: "datamart_store" });
   }
 
   const adapter = getPaymentAdapter(intent.provider);
+  const callbackUrl = reseller
+    ? `${req.nextUrl.origin}${originCheckoutPath(reseller.username, order.publicReference)}`
+    : `${env.baseUrl}/payment-confirmation/${encodeURIComponent(order.publicReference)}`;
   const session = await adapter.createCheckout({
     orderReference: order.publicReference,
     providerReference: intent.providerReference,
     email: `guest.${order.recipient.slice(-4)}@dataghmart.com`,
     amountMinor: intent.amountMinor,
     currency: "GHS",
-    callbackUrl: `${req.nextUrl.origin}${originCheckoutPath(reseller?.username ?? null, order.publicReference)}`,
+    callbackUrl,
   });
   await db.paymentIntent.update({ where: { id: intent.id }, data: { checkoutUrl: session.checkoutUrl } });
   return ok({ reference: order.publicReference, checkoutUrl: session.checkoutUrl, paid: false });

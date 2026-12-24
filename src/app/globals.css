@@ -362,3 +362,19 @@ img, video, canvas, svg {
 .tracker-tag-ref { background:rgba(110,231,183,.16); color:#a7f3d0; box-shadow:inset 0 0 0 1px rgba(110,231,183,.22); }
 .tracker-tag-date { background:rgba(250,204,21,.16); color:#fde68a; box-shadow:inset 0 0 0 1px rgba(250,204,21,.22); }
 .tracker-tag-time { background:rgba(250,204,21,.24); color:#fef08a; box-shadow:inset 0 0 0 1px rgba(250,204,21,.3); }
+
+/* Screenshot-referenced storefront checkout surfaces retain readable colors in either theme. */
+.storefront-bundle-checkout .text-brand-navy,
+.storefront-modal-checkout .text-brand-navy { color:#17243a; }
+.storefront-bundle-checkout .text-brand-muted,
+.storefront-modal-checkout .text-brand-muted,
+.storefront-bundle-checkout .label,
+.storefront-modal-checkout .label { color:#475569; }
+.storefront-bundle-checkout .section-eyebrow,
+.storefront-bundle-checkout .text-brand-goldHover,
+.storefront-modal-checkout .section-eyebrow { color:#745100; }
+.theme-dark .storefront-checkout-dialog { background-color:#fff; color:#17243a; }
+.theme-dark .storefront-modal-checkout .bg-white { background-color:#fff; }
+.theme-dark .storefront-modal-checkout .text-brand-navy { color:#17243a; }
+.theme-dark .storefront-modal-checkout .text-brand-muted,
+.theme-dark .storefront-modal-checkout .label { color:#475569; }

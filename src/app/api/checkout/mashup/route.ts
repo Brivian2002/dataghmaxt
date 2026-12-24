@@ -16,9 +16,13 @@ import { activeResellerByCode, effectiveResellerMashupPriceMinor } from "@/lib/s
  * WhatsApp ordering is NOT part of this flow.
  */
 export const POST = withPublic(async (req: NextRequest) => {
-  const body = await readJson<{ dataMb?: number; phone?: string; recipientName?: string; resellerCode?: string }>(req);
+  const body = await readJson<{ dataMb?: number; phone?: string; recipientName?: string; receiptEmail?: string; resellerCode?: string }>(req);
   const phone = normalizeGhanaPhone(body.phone ?? "");
   if (!phone) return err("A valid MTN phone number is required");
+  const receiptEmail = typeof body.receiptEmail === "string" ? body.receiptEmail.trim() : "";
+  if (receiptEmail && (receiptEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(receiptEmail))) {
+    return err("Enter a valid email address for your receipt.", 422, "invalid_receipt_email");
+  }
   if (detectNetwork(phone) !== "MTN") {
     return err("MTN MashUp packages work on MTN numbers only. Please choose a standard bundle for other networks.", 422, "not_mtn");
   }
@@ -82,7 +86,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: `mashup_${emailLocal}@dataghmart.com`,
+        email: receiptEmail || `mashup_${emailLocal}@dataghmart.com`,
         amount: sellingPriceMinor, // pesewas
         currency: "GHS",
         reference,

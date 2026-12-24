@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatGHC } from "@/lib/money";
@@ -29,7 +29,9 @@ export function BuyFlow({
   initialSku,
   initialMashupDataMb,
   compact = false,
+  storefrontModal = false,
   onClose,
+  onPickBundle,
 }: {
   products: ProductLite[];
   /** Live MTN MashUp offers from the DataMart feed (synced fallback included). */
@@ -42,10 +44,13 @@ export function BuyFlow({
   initialSku?: string;
   initialMashupDataMb?: number;
   compact?: boolean;
+  storefrontModal?: boolean;
   onClose?: () => void;
+  onPickBundle?: (sku: string) => void;
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  const fieldId = useId();
   const preSku = initialSku || params.get("sku") || "";
   const preNetwork = params.get("network") ?? "";
   const preMashupMb = initialMashupDataMb ?? Number(params.get("mashup") ?? "");
@@ -62,6 +67,7 @@ export function BuyFlow({
   const [mashup, setMashup] = useState<MashupPackage | null>(preMashup);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
+  const [receiptEmail, setReceiptEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
@@ -105,6 +111,10 @@ export function BuyFlow({
 
   async function validateAndQuote() {
     setError(null);
+    if (mashup && receiptEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(receiptEmail.trim())) {
+      setError("Enter a valid email address for your receipt, or leave it blank.");
+      return;
+    }
     setBusy(true);
     try {
       const check = await fetch("/api/number-check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }), cache: "no-store" });
@@ -147,6 +157,7 @@ export function BuyFlow({
             dataMb: mashup.dataMb,
             phone,
             recipientName: name.trim() || undefined,
+            receiptEmail: receiptEmail.trim() || undefined,
             resellerCode,
           }),
         });
@@ -182,7 +193,7 @@ export function BuyFlow({
   }
 
   return (
-    <div className={compact ? "w-full" : "grid gap-8 lg:grid-cols-[1fr_320px]"}>
+    <div className={compact ? `w-full ${storefrontModal ? "storefront-modal-checkout" : "storefront-bundle-checkout"}` : "grid gap-8 lg:grid-cols-[1fr_320px]"}>
       <div>
         {/* Stepper */}
         {!compact ? <ol className="mb-8 flex items-center gap-2">
@@ -276,8 +287,8 @@ export function BuyFlow({
         ) : null}
 
         {step === 3 ? (
-          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
-            {mashup ? (
+          <div className={compact ? storefrontModal ? "rounded-2xl bg-white p-0 text-[#17243a]" : "rounded-2xl border border-[#e5b300] bg-[#ffcc00] p-3 text-[#17243a] sm:p-4" : "card max-w-lg p-6"}>
+            {mashup && !storefrontModal ? (
               <div className="mb-5 rounded-2xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-extrabold text-brand-navy">{mashup.title}</p>
@@ -292,32 +303,39 @@ export function BuyFlow({
             <p className="section-eyebrow">{compact ? "Complete this order" : "Almost done - just two details"}</p>
             {compact && selected ? <p className="mt-1 text-sm font-bold text-brand-navy">{NETWORK_NAMES[selected.network]} {selected.capacityGb}GB bundle · {formatGHC(selected.priceMinor)}</p> : null}
             <div className="mt-4">
-              <p className="label">Phone number to receive the data</p>
+              <label className="label" htmlFor={`${fieldId}-phone`}>Phone number to receive the data</label>
               <input
-                className="input"
+                id={`${fieldId}-phone`}
+                className={`input ${storefrontModal ? "!border-slate-300 !bg-white !text-[#17243a] placeholder:!text-slate-400" : compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`}
                 placeholder="e.g. 024 123 4567"
                 inputMode="tel"
+                autoFocus={storefrontModal}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
               <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p>
               {verification ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
             </div>
+            {mashup ? <div className="mt-4">
+              <label className="label" htmlFor={`${fieldId}-email`}>Email for your receipt <span className="font-medium normal-case tracking-normal">(optional)</span></label>
+              <input id={`${fieldId}-email`} className={`input ${storefrontModal ? "!border-slate-300 !bg-white !text-[#17243a] placeholder:!text-slate-400" : compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`} type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={receiptEmail} onChange={(e) => setReceiptEmail(e.target.value)} />
+            </div> : null}
             <div className="mt-4">
-              <p className="label">Recipient name <span className="font-medium text-brand-muted">(optional)</span></p>
+              <label className="label" htmlFor={`${fieldId}-name`}>Recipient name <span className="font-medium text-brand-muted">(optional)</span></label>
               <input
-                className="input"
+                id={`${fieldId}-name`}
+                className={`input ${storefrontModal ? "!border-slate-300 !bg-white !text-[#17243a] placeholder:!text-slate-400" : compact ? "!border-[#e5b300] !bg-[#ffe875] !text-[#17243a] placeholder:!text-slate-600" : ""}`}
                 placeholder="e.g. Ama Mensah"
                 autoComplete="off"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
-              <p className="mt-1.5 text-xs text-brand-muted">Enter the recipient's name if you know it. This is manually entered and not verified by Paystack; no email or account needed.</p>
+              <p className="mt-1.5 text-xs text-brand-muted">Enter the recipient’s name if you know it. This is manually entered and not verified.</p>
             </div>
 
             {/* First-timer guidance */}
-            <div className="mt-5 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
-              <p className="text-sm font-bold text-brand-navy">First time buying data here?</p>
+            <details open={!compact} className="mt-5 rounded-xl border border-brand-gold/40 bg-brand-goldLight/40 p-4">
+              <summary className="cursor-pointer text-sm font-bold text-brand-navy">First time buying data here?</summary>
               <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-brand-muted">
                 <li>1. Check the number well - data cannot be reversed once delivered.</li>
                 <li>2. New or unfamiliar number? Start with the smallest 1GB bundle to confirm delivery first.</li>
@@ -325,11 +343,11 @@ export function BuyFlow({
                 <li>4. Save the tracking reference you get after payment and follow it on the Track Order page.</li>
               </ul>
               {oneGbBundle && selected?.capacityGb !== 1 && !mashup ? (
-                <button type="button" onClick={() => pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
+                <button type="button" onClick={() => onPickBundle ? onPickBundle(oneGbBundle.sku) : pickBundle(oneGbBundle.sku)} className="mt-3 text-sm font-bold text-brand-goldHover underline underline-offset-4">
                   Switch to 1GB ({formatGHC(oneGbBundle.priceMinor)})
                 </button>
               ) : null}
-            </div>
+            </details>
 
             {lockedResellerCode ? (
               <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-2 text-xs font-semibold text-brand-navy">
@@ -338,11 +356,11 @@ export function BuyFlow({
             ) : null}
 
             <div className="mt-6 flex gap-3">
-              <button onClick={() => compact ? onClose?.() : setStep(2)} className="btn-outline">{compact ? "Choose another" : "Back"}</button>
+              <button onClick={() => compact ? onClose?.() : setStep(2)} className={storefrontModal ? "rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" : compact ? "rounded-xl border border-black/30 bg-[#ffe875] px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-[#fff0a3]" : "btn-outline"}>{compact ? "Choose another" : "Back"}</button>
               <button
                 onClick={validateAndQuote}
                 disabled={busy || phone.length < 9}
-                className="btn-gold flex-1"
+                className={storefrontModal || compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}
               >
                 {busy ? <CheckingLabel /> : "Continue to payment"}
               </button>
@@ -351,12 +369,13 @@ export function BuyFlow({
         ) : null}
 
         {step === 4 && mashup ? (
-          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
+          <div className={compact ? storefrontModal ? "rounded-2xl bg-white p-0 text-[#17243a]" : "rounded-2xl border border-[#e5b300] bg-[#ffcc00] p-3 text-[#17243a] sm:p-4" : "card max-w-lg p-6"}>
             <p className="section-eyebrow">Order summary</p>
             <div className="mt-4 space-y-3">
               <Row label="Package" value={mashup.title} />
               <Row label="Contents" value={`${mashup.dataMb >= 1024 ? `${(mashup.dataMb / 1024).toFixed(2)} GB` : `${mashup.dataMb} MB`} · ${mashup.onnetMinutes} MTN mins · ${mashup.offnetMinutes} other mins · ${mashup.sms} SMS`} />
               <Row label="Recipient" value={phone} />
+              {receiptEmail.trim() ? <Row label="Receipt email" value={receiptEmail.trim()} /> : null}
               <Row label="Recipient name" value={name.trim() || "Not provided"} />
               <Row label="Validity" value={`${mashup.validityDays} days`} />
               <Row label="Payment" value="Card or mobile money via secure hosted checkout" />
@@ -365,8 +384,8 @@ export function BuyFlow({
               </div>
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(3)} className="btn-outline">Back</button>
-              <button onClick={pay} disabled={busy} className="btn-gold flex-1">
+              <button onClick={() => setStep(3)} className={compact ? "rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" : "btn-outline"}>Back</button>
+              <button onClick={pay} disabled={busy} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
                 {busy ? <OpeningLabel /> : `Pay ${formatGHC(mashup.priceMinor)}`}
               </button>
             </div>
@@ -377,7 +396,7 @@ export function BuyFlow({
         ) : null}
 
         {step === 4 && selected && quote ? (
-          <div className={compact ? "rounded-2xl border border-brand-gold/30 bg-white p-4 shadow-card sm:p-5" : "card max-w-lg p-6"}>
+          <div className={compact ? "rounded-2xl border border-[#e5b300] bg-[#ffcc00] p-3 text-[#17243a] sm:p-4" : "card max-w-lg p-6"}>
             <p className="section-eyebrow">Order summary</p>
             <div className="mt-4 space-y-3">
               <Row label="Bundle" value={`${NETWORK_NAMES[selected.network]} ${selected.capacityGb}GB`} />
@@ -390,8 +409,8 @@ export function BuyFlow({
               </div>
             </div>
             <div className="mt-6 flex gap-3">
-              <button onClick={() => setStep(3)} className="btn-outline">Back</button>
-              <button onClick={pay} disabled={busy} className="btn-gold flex-1">
+              <button onClick={() => setStep(3)} className={compact ? "rounded-xl border border-black/20 px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-black/5" : "btn-outline"}>Back</button>
+              <button onClick={pay} disabled={busy} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
                 {busy ? <OpeningLabel /> : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>

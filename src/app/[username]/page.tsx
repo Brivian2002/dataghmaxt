@@ -146,8 +146,6 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
           />
         </section>
 
-        {waNumber ? <a href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello ${storeName}, I need help with an order.`)}`} target="_blank" rel="noopener noreferrer" className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 text-xs font-extrabold text-white shadow-2xl transition-transform hover:scale-105" aria-label={`Chat ${storeName} on WhatsApp`}><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20">✆</span>Chat on WhatsApp</a> : null}
-
         {/* How it works */}
         <section className="mt-14">
           <h2 className="section-title">How it works</h2>

@@ -33,7 +33,23 @@ interface OrderView {
 
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
-const TERMINAL = ["completed", "refunded", "cancelled", "manual_review"];
+const TERMINAL = ["completed", "refunded", "cancelled", "manual_review", "supplier_failed", "refund_pending"];
+
+function safeDateTime(value?: string) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-GB");
+}
+
+function formatRemaining(totalSeconds: number) {
+  const seconds = Math.max(0, Math.ceil(totalSeconds));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  if (minutes < 60) return `${minutes}m ${String(remainingSeconds).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
 
 function timelineSteps(stage: string) {
   const idx = [
@@ -51,6 +67,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   const [order, setOrder] = useState(initial);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   /** Resume the saved provider checkout for an unpaid order and redirect. */
   async function resumePayment() {
@@ -76,6 +93,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
   useEffect(() => {
     if (TERMINAL.includes(order.stage) || order.fourStage?.terminal) return;
     let lastPaymentVerificationAt = 0;
+    let lastExternalRefreshAt = 0;
     const timer = setInterval(async () => {
       try {
         if (
@@ -87,6 +105,8 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
           lastPaymentVerificationAt = Date.now();
           await fetch(`/api/checkout/${encodeURIComponent(order.reference)}/status`, { cache: "no-store" });
         }
+        if (order.trackingSource === "current_store" && Date.now() - lastExternalRefreshAt < 30_000) return;
+        if (order.trackingSource === "current_store") lastExternalRefreshAt = Date.now();
         const res = order.trackingSource === "current_store"
           ? await fetch("/api/current-store/track", {
               method: "POST",
@@ -102,16 +122,25 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
       } catch {
         setRefreshNote("Live updates paused - refresh to try again");
       }
-    }, 6000);
+    }, 15_000);
     return () => clearInterval(timer);
   }, [order.reference, order.stage]);
 
+  useEffect(() => {
+    const eta = order.estimatedArrivalAt ? Date.parse(order.estimatedArrivalAt) : Number.NaN;
+    if (!Number.isFinite(eta) || eta <= Date.now() || order.stage === "completed") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [order.estimatedArrivalAt, order.stage]);
+
   const activeIdx = timelineSteps(order.stage);
-  const failed = ["manual_review", "supplier_failed"].includes(order.supplierStatus);
-  const refunded = ["refunded", "refund_pending"].includes(order.paymentStatus);
-  const etaLabel = order.estimatedArrivalAt
-    ? new Date(order.estimatedArrivalAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })
-    : null;
+  const failed = ["payment_failed", "abandoned"].includes(order.paymentStatus) || ["manual_review", "supplier_failed", "cancelled"].includes(order.supplierStatus) || order.stage === "cancelled";
+  const refunded = ["refunded", "refund_pending", "chargeback"].includes(order.paymentStatus);
+  const cancelled = order.stage === "cancelled" && !failed;
+  const etaTime = order.estimatedArrivalAt ? Date.parse(order.estimatedArrivalAt) : Number.NaN;
+  const hasSupplierEta = Number.isFinite(etaTime);
+  const etaLabel = hasSupplierEta ? new Date(etaTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : null;
+  const secondsRemaining = hasSupplierEta ? Math.max(0, Math.ceil((etaTime - now) / 1_000)) : null;
   const steps = [
     { label: "Order created", hint: "Bundle reserved at quoted price" },
     { label: "Payment", hint: "Awaiting secure card payment" },
@@ -123,14 +152,14 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
-      <div className="card p-6 sm:p-8">
+      <div className="card min-w-0 p-4 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="section-eyebrow">Order reference</p>
             <p className="mt-1 text-2xl font-extrabold tracking-tight text-brand-navy">{order.reference}</p>
           </div>
-          <span className={`chip ${failed ? "bg-brand-danger/15 text-red-700" : refunded ? "bg-brand-info/15 text-blue-700" : order.stage === "completed" ? "bg-brand-success/15 text-emerald-700" : "bg-brand-gold/15 text-brand-goldHover"}`}>
-            {failed ? "Needs attention" : refunded ? "Refund path" : order.stage === "completed" ? "Delivered ✓" : "In progress"}
+          <span className={`chip ${failed ? "bg-brand-danger/15 text-red-700" : refunded ? "bg-brand-info/15 text-blue-700" : cancelled ? "bg-brand-line text-brand-muted" : order.stage === "completed" ? "bg-brand-success/15 text-emerald-700" : "bg-brand-gold/15 text-brand-goldHover"}`}>
+            {failed ? "Needs attention" : refunded ? "Refund path" : cancelled ? "Cancelled" : order.stage === "completed" ? "Delivered ✓" : order.fourStage?.awaitingPayment ? "Payment pending" : "In progress"}
           </span>
         </div>
 
@@ -166,7 +195,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
                     <p className={`text-sm font-bold ${done || current ? "text-brand-navy" : "text-brand-muted"}`}>{s.label}</p>
                     <p className="text-xs text-brand-muted">
                       {i === 0
-                        ? "Confirmed server-side with the payment gateway"
+                        ? "Confirmed server-side by the payment gateway"
                         : i === 1
                           ? "Order queued with our supplier store"
                           : i === 2
@@ -246,11 +275,24 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             <Row label="Bundle" value={order.bundleSummary ?? `${NETWORK_NAMES[order.network] ?? order.network} ${order.capacityGb}GB`} />
             <Row label="Amount" value={formatGHC(order.amountMinor)} strong />
             <Row label="Recipient" value={order.recipient} />
-            <Row label="Placed" value={new Date(order.createdAt).toLocaleString("en-GB")} />
+            <Row label="Placed" value={safeDateTime(order.createdAt)} />
+            <Row label="Updated" value={safeDateTime(order.updatedAt)} />
             {order.supplierName ? <Row label="Fulfilled by" value={order.supplierName} /> : null}
           </div>
           <div className="mt-4 rounded-xl bg-brand-cloud px-4 py-3 text-xs text-brand-muted">
-            {etaLabel ? <>Estimated arrival: <strong className="text-brand-navy">{etaLabel}</strong>. This estimate updates with the live order status.</> : "Delivered. Keep this reference for support."}
+            {order.stage === "completed" ? (
+              <>Delivery confirmed. Keep this reference for support.</>
+            ) : hasSupplierEta ? (
+              <>
+                Supplier estimate: <strong className="text-brand-navy">{etaLabel}</strong>.
+                {secondsRemaining !== null && secondsRemaining > 0 ? <span className="mt-1 block font-semibold text-brand-navy">Approx. {formatRemaining(secondsRemaining)} remaining</span> : secondsRemaining === 0 ? <span className="mt-1 block">Estimate time reached; the live status is still being checked.</span> : null}
+                <span className="mt-1 block text-[10px]">This estimate is provided by the supplier and refreshed with tracking.</span>
+              </>
+            ) : TERMINAL.includes(order.stage) || order.fourStage?.terminal ? (
+              <>Tracking has ended. See the order status above for the latest result.</>
+            ) : (
+              <>No supplier ETA is available yet. This timeline continues to refresh with the order status.</>
+            )}
           </div>
         </div>
       </aside>

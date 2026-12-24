@@ -8,14 +8,10 @@ import { getPaymentAdapter } from "@/lib/payments";
 const API_BASE = (process.env.DATAMART_PUBLIC_API_BASE_URL ?? "https://api.datamartgh.shop/api/v1").replace(/\/$/, "");
 const STORE_SLUG = process.env.DATAMART_PUBLIC_STORE_SLUG ?? "brivian-ltd";
 
-function stageFor(status: string, tracking: string) {
-  const value = `${status} ${tracking}`.toLowerCase();
-  if (/(deliver|complete|success|fulfilled)/.test(value)) return "completed";
-  if (/(refund|cancel|fail|reject)/.test(value)) return value.includes("refund") ? "refunded" : "manual_review";
-  if (/(process|dispatch|deliver|transit)/.test(value)) return "supplier_processing";
-  if (/(paid|confirm|verified)/.test(value)) return "payment_verified";
-  if (/(pending|await)/.test(value)) return "awaiting_payment";
-  return "created";
+function safeProviderEta(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
 function amountMinor(order: Record<string, unknown>) {
@@ -56,7 +52,7 @@ function mapPlatformOrder(order: {
     supplierName: "DataGHmart",
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
-    estimatedArrivalAt: stage === "completed" ? null : new Date(order.createdAt.getTime() + 24 * 60 * 60 * 1000),
+    estimatedArrivalAt: null,
     trackingSource: "dataghmart" as const,
   };
 }
@@ -123,13 +119,33 @@ function mapStoreOrder(order: Record<string, unknown>) {
   const network = upstreamNetwork === "YELLO" ? "MTN" : upstreamNetwork === "AT_PREMIUM" ? "AIRTELTIGO" : upstreamNetwork;
   const capacityGb = Number(product.capacity ?? product.capacityGb ?? order.capacity ?? 0);
   const reference = String(order.orderReference ?? order.reference ?? order.transactionId ?? "");
-  const status = String(order.status ?? order.paymentStatus ?? "pending");
+  const status = String(order.status ?? "pending");
   const tracking = String(order.tracking ?? order.deliveryStatus ?? "");
+  const paymentEvidence = String(order.paymentStatus ?? order.payment_status ?? order.paymentState ?? order.payment_state ?? "");
   const createdAt = String(order.createdAt ?? order.created_at ?? order.date ?? new Date().toISOString());
   const updatedAt = String(order.updatedAt ?? order.updated_at ?? order.lastUpdated ?? createdAt);
   const providerEta = order.estimatedDeliveryAt ?? order.estimated_delivery_at ?? order.eta ?? order.deliveryEta;
-  const mappedStatus = /refund/i.test(status) ? "refunded" : /paid|success|complete|delivered/i.test(status) ? "paid" : "awaiting_payment";
-  const mappedDispatch = /deliver|complete|success/i.test(`${status} ${tracking}`) ? "completed" : /refund|cancel|fail/i.test(status) ? "manual_review" : "supplier_processing";
+  const estimatedArrivalAt = safeProviderEta(providerEta);
+  const statusValue = status.toLowerCase().trim();
+  const paymentValue = paymentEvidence.toLowerCase().trim();
+  const providerValue = `${statusValue} ${paymentValue}`;
+  const mappedStatus = /refund|chargeback/.test(providerValue)
+    ? "refunded"
+    : /fail|declin|reject|abandon/.test(providerValue)
+      ? "payment_failed"
+      : /^(paid|success|successful|verified|payment_verified)$/.test(statusValue) || /^(paid|success|successful|verified|payment_verified)$/.test(paymentValue)
+        ? "payment_verified"
+        : "awaiting_payment";
+  const dispatchValue = `${statusValue} ${tracking.toLowerCase()}`;
+  const mappedDispatch = /deliver|complete|fulfilled/.test(dispatchValue)
+    ? "completed"
+    : /refund|cancel/.test(dispatchValue)
+      ? "cancelled"
+      : /fail|reject/.test(dispatchValue)
+        ? "supplier_failed"
+        : /process|dispatch|transit/.test(dispatchValue)
+          ? "supplier_processing"
+          : "none";
   const four: FourStageTrackerView = fourStageTracker(mappedStatus, mappedDispatch);
   return {
     reference,
@@ -139,14 +155,14 @@ function mapStoreOrder(order: Record<string, unknown>) {
     amountMinor: amountMinor(order),
     recipient: String(order.phoneNumber ?? order.recipient ?? order.recipientPhone ?? "Not provided"),
     paymentStatus: mappedStatus,
-    supplierStatus: status,
-    stage: stageFor(status, tracking),
-    progress: stageProgress(stageFor(status, tracking)),
+    supplierStatus: mappedDispatch,
+    stage: orderStage(mappedStatus, mappedDispatch),
+    progress: stageProgress(orderStage(mappedStatus, mappedDispatch)),
     fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
     supplierName: "DataGHmart",
     createdAt,
     updatedAt,
-    estimatedArrivalAt: providerEta ? String(providerEta) : mappedDispatch === "completed" ? null : new Date(new Date(createdAt).getTime() + 24 * 60 * 60 * 1000).toISOString(),
+    estimatedArrivalAt,
     trackingSource: "current_store" as const,
   };
 }

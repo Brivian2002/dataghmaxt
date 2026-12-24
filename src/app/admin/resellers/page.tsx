@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatGHC } from "@/lib/money";
 
 interface Row {
   id: string;
@@ -21,6 +20,10 @@ const STATUS_STYLES: Record<string, string> = {
   active: "bg-emerald-100 text-emerald-700",
   suspended: "bg-red-100 text-red-700",
 };
+
+function resellerName(row: Row) {
+  return row.storeName ?? `@${row.username}`;
+}
 
 export default function AdminResellersPage() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -58,14 +61,23 @@ export default function AdminResellersPage() {
     }
   }
 
+  function actionButton(row: Row, compact = false) {
+    return row.status !== "active" ? (
+      <button onClick={() => act(row.id, "approve")} disabled={busy} className={`btn-gold ${compact ? "flex-1" : "btn-sm"}`}>Approve</button>
+    ) : (
+      <button onClick={() => act(row.id, "suspend")} disabled={busy} className={`btn-outline ${compact ? "flex-1" : "btn-sm"}`}>Suspend</button>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-brand-navy">Resellers &amp; approvals</h1>
-        <p className="mt-1 text-sm text-brand-muted">Approve new agent registrations, suspend stores, adjust commission. Approving unlocks the public storefront and the agent dashboard.</p>
+        <p className="mt-1 text-sm text-brand-muted">Approve new agent registrations, suspend stores and review commissions.</p>
       </div>
       {note ? <div className="rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{note}</div> : null}
-      <div className="card overflow-hidden p-0">
+
+      <div className="card hidden overflow-hidden p-0 md:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-brand-line bg-brand-mist/60 text-left text-xs uppercase tracking-wider text-brand-muted">
@@ -79,26 +91,18 @@ export default function AdminResellersPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-brand-line/70">
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b border-brand-line/70">
                 <td className="px-4 py-3">
-                  <Link href={`/admin/resellers/${r.id}`} className="font-bold text-brand-navy hover:underline">{r.storeName ?? `@${r.username}`}</Link>
-                  <p className="text-xs text-brand-muted">/{r.username}</p>
+                  <Link href={`/admin/resellers/${row.id}`} className="font-bold text-brand-navy hover:underline">{resellerName(row)}</Link>
+                  <p className="text-xs text-brand-muted">/{row.username}</p>
                 </td>
-                <td className="px-4 py-3 text-brand-muted">{r.email}</td>
-                <td className="px-4 py-3 font-mono text-xs">{r.code}</td>
-                <td className="px-4 py-3"><span className={`chip ${STATUS_STYLES[r.status] ?? "bg-brand-mist text-brand-muted"}`}>{r.status}</span></td>
-                <td className="px-4 py-3">{(r.commissionBp / 100).toFixed(1)}%</td>
-                <td className="px-4 py-3">{r.orders}</td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    {r.status !== "active" ? (
-                      <button onClick={() => act(r.id, "approve")} disabled={busy} className="btn-gold btn-sm">Approve</button>
-                    ) : (
-                      <button onClick={() => act(r.id, "suspend")} disabled={busy} className="btn-outline btn-sm">Suspend</button>
-                    )}
-                  </div>
-                </td>
+                <td className="px-4 py-3 text-brand-muted">{row.email}</td>
+                <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
+                <td className="px-4 py-3"><span className={`chip ${STATUS_STYLES[row.status] ?? "bg-brand-mist text-brand-muted"}`}>{row.status}</span></td>
+                <td className="px-4 py-3">{(row.commissionBp / 100).toFixed(1)}%</td>
+                <td className="px-4 py-3">{row.orders}</td>
+                <td className="px-4 py-3"><div className="flex justify-end gap-2">{actionButton(row)}</div></td>
               </tr>
             ))}
             {rows.length === 0 && !busy ? (
@@ -107,7 +111,38 @@ export default function AdminResellersPage() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-brand-muted">Verified Paystack sales release reseller earnings immediately; fulfillment status remains tracked separately. Per-bundle storefront prices are managed by each agent under Dashboard &gt; My Prices.</p>
+
+      <div className="grid gap-3 md:hidden">
+        {rows.map((row) => (
+          <article key={row.id} className="card space-y-3 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <Link href={`/admin/resellers/${row.id}`} className="block truncate text-base font-extrabold text-brand-navy hover:underline">{resellerName(row)}</Link>
+                <p className="mt-0.5 text-xs text-brand-muted">/{row.username} <span className="px-1">·</span> <span className="font-mono">{row.code}</span></p>
+              </div>
+              <span className={`chip shrink-0 ${STATUS_STYLES[row.status] ?? "bg-brand-mist text-brand-muted"}`}>{row.status}</span>
+            </div>
+            <p className="break-all text-xs text-brand-muted">{row.email}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-brand-line bg-brand-mist/60 px-3 py-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">Commission</p>
+                <p className="mt-1 text-lg font-extrabold text-brand-navy">{(row.commissionBp / 100).toFixed(1)}%</p>
+              </div>
+              <div className="rounded-xl border border-brand-line bg-brand-mist/60 px-3 py-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-brand-muted">Orders</p>
+                <p className="mt-1 text-lg font-extrabold text-brand-navy">{row.orders.toLocaleString("en-GB")}</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Link href={`/admin/resellers/${row.id}`} className="btn-outline btn-sm flex-1 text-center">Details</Link>
+              {actionButton(row, true)}
+            </div>
+          </article>
+        ))}
+        {rows.length === 0 && !busy ? <div className="card p-6 text-center text-sm text-brand-muted">No reseller accounts yet.</div> : null}
+        {rows.length === 0 && busy ? <div className="card p-6 text-center text-sm text-brand-muted">Loading resellers…</div> : null}
+      </div>
+      <p className="text-xs text-brand-muted">Verified Paystack sales release reseller earnings immediately; fulfillment status is tracked separately. Per-bundle prices are managed under Dashboard &gt; My Prices.</p>
     </div>
   );
 }

@@ -70,22 +70,23 @@ export function AdminWalletLive({ initialWallets }: { initialWallets: SupplierWa
   }, [refresh]);
 
   return (
-    <div className="space-y-8">
-      <div className="admin-card flex flex-col gap-3 border-l-4 border-l-brand-gold p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm text-slate-300">
-          <span className="font-bold text-white">Live balance monitor.</span> DataMart deposit funds are fetched from the supplier when this page opens and every 60 seconds while it stays open. This is separate from reseller earnings and does not initiate a top-up.
-          <p className="mt-1 text-xs text-slate-400">
-            {lastCheckedAt ? `Last checked ${new Date(lastCheckedAt).toLocaleString("en-GB")}` : "Waiting for the first live check…"}
-            {refreshError ? <span className="ml-2 text-red-300">{refreshError}</span> : null}
-          </p>
+    <div className="space-y-6">
+      <div className="admin-card flex flex-col gap-3 border-l-4 border-l-brand-gold p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <div className="min-w-0" aria-live="polite">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              {refreshing ? <span className="absolute inline-flex h-full w-full rounded-full bg-sky-300 opacity-60 motion-safe:animate-ping motion-reduce:animate-none" /> : null}
+              <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${refreshing ? "bg-sky-300" : refreshError ? "bg-rose-300" : "bg-emerald-300"}`} />
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-white">{refreshing ? "Syncing balances" : "Auto-refresh · 60s"}</span>
+            <span className="text-xs text-slate-400">{lastCheckedAt ? `Checked ${new Date(lastCheckedAt).toLocaleTimeString("en-GB")}` : "Waiting for first check"}</span>
+          </div>
+          {refreshError ? <p className="mt-1 text-xs text-red-300">{refreshError}</p> : null}
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={refreshing} className="btn-secondary shrink-0 disabled:cursor-wait disabled:opacity-60">
-          {refreshing ? "Checking…" : "Refresh balances"}
+        <button type="button" onClick={() => void refresh()} disabled={refreshing} className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 disabled:cursor-wait disabled:opacity-60">
+          <svg className={`h-4 w-4 ${refreshing ? "motion-safe:animate-spin motion-reduce:animate-none" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3" /></svg>
+          {refreshing ? "Refreshing" : "Refresh"}
         </button>
-      </div>
-
-      <div className="admin-card border-l-4 border-l-brand-gold p-4 text-sm text-slate-400">
-        <span className="font-bold text-white">Critical wallet rule:</span> deposit balances are never summed across stores for routing eligibility — an order must be payable from the selected store&apos;s OWN deposit balance (section 2.3).
       </div>
 
       {wallets.length === 0 ? <p className="text-sm text-slate-400">No suppliers configured.</p> : null}
@@ -98,13 +99,13 @@ export function AdminWalletLive({ initialWallets }: { initialWallets: SupplierWa
             <HealthPill status={wallet.healthStatus} />
             {!wallet.enabled ? <span className="chip bg-white/5 text-slate-400">Disabled</span> : null}
             <span className={`ml-auto text-xs ${supplierErrors[wallet.id] ? "text-red-300" : "text-slate-500"}`}>
-              {supplierErrors[wallet.id] ? `Live refresh failed: ${supplierErrors[wallet.id]}` : wallet.latest ? `Balance captured ${new Date(wallet.latest.capturedAt).toLocaleString("en-GB")}` : "No live balance captured yet"}
+              {supplierErrors[wallet.id] ? `Refresh failed: ${supplierErrors[wallet.id]}` : wallet.latest ? `Snapshot ${new Date(wallet.latest.capturedAt).toLocaleString("en-GB")}` : "No snapshot yet"}
             </span>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="DataMart deposit balance" value={wallet.latest ? formatGHS(wallet.latest.depositMinor) : "—"} hint="Live supplier funds available for dispatch — not reseller earnings" accent />
-            <StatCard label="Earnings available" value={wallet.latest ? formatGHS(wallet.latest.earningsAvailableMinor) : "—"} hint="Supplier earnings — separate from deposit funds" />
-            <StatCard label="Earnings pending" value={wallet.latest ? formatGHS(wallet.latest.earningsPendingMinor) : "—"} hint="Pending supplier earnings; not spendable deposit funds" />
+            <StatCard label="Deposit funds" value={wallet.latest ? formatGHS(wallet.latest.depositMinor) : "—"} hint="Available for supplier dispatch" accent />
+            <StatCard label="Earnings available" value={wallet.latest ? formatGHS(wallet.latest.earningsAvailableMinor) : "—"} hint="Supplier earnings ready" />
+            <StatCard label="Earnings pending" value={wallet.latest ? formatGHS(wallet.latest.earningsPendingMinor) : "—"} hint="Pending supplier earnings" />
           </div>
           <div className="admin-card mt-4 overflow-x-auto">
             <table className="w-full min-w-[560px]">
@@ -125,9 +126,7 @@ export function AdminWalletLive({ initialWallets }: { initialWallets: SupplierWa
                     <td className="td">{formatGHS(snapshot.earningsPendingMinor)}</td>
                   </tr>
                 ))}
-                {wallet.history.length === 0 ? (
-                  <tr><td className="td text-slate-400" colSpan={4}>No snapshots yet — use Refresh balances to fetch the live supplier balance.</td></tr>
-                ) : null}
+                {wallet.history.length === 0 ? <tr><td className="td text-slate-400" colSpan={4}>No snapshots yet.</td></tr> : null}
               </tbody>
             </table>
           </div>

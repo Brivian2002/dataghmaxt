@@ -40,6 +40,12 @@ const GROUPS = [
       { href: "/reseller/marketplace", label: "Marketplace", icon: "box" },
     ],
   },
+  {
+    group: "Resources",
+    items: [
+      { href: "/reseller/docs", label: "Guide", icon: "file" },
+    ],
+  },
 ];
 
 export const metadata = { title: "Store Dashboard" };

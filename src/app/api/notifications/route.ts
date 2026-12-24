@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
+import { err, ok, readJson, withAuth } from "@/lib/api";
 import { db } from "@/lib/db";
-import { ok, readJson, withAuth } from "@/lib/api";
 
 async function notificationConversationScope(user: { id: string; role: string }, inbox?: "private" | "customer") {
   if (user.role === "admin" || user.role === "super_admin") {
@@ -10,10 +10,9 @@ async function notificationConversationScope(user: { id: string; role: string },
   }
   if (user.role === "reseller") {
     const reseller = await db.reseller.findUnique({ where: { userId: user.id }, select: { id: true } });
-    const resellerId = reseller?.id ?? "__none__";
-    if (inbox === "private") return { resellerId, customerId: null };
-    if (inbox === "customer") return { resellerId, customerId: { not: null } };
-    return { resellerId };
+    if (inbox === "private") return { resellerId: reseller?.id ?? "__none__", customerId: null };
+    if (inbox === "customer") return { resellerId: reseller?.id ?? "__none__", customerId: { not: null } };
+    return { resellerId: reseller?.id ?? "__none__" };
   }
   if (user.role === "customer") {
     const customer = await db.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
@@ -22,30 +21,21 @@ async function notificationConversationScope(user: { id: string; role: string },
   return { id: "__none__" };
 }
 
-export const GET = withAuth(async (_req, { user }) => {
+export const GET = withAuth(async (_req: NextRequest, { user }) => {
   const scope = await notificationConversationScope(user);
-  const notifications = await db.chatNotification.findMany({ where: { userId: user.id, conversation: scope }, orderBy: { createdAt: "desc" }, take: 100, include: { conversation: { select: { id: true, subject: true, customerId: true } } } });
-  const seen = new Set<string>();
-  const unreadSeen = new Set<string>();
-  const grouped = notifications.filter((notification) => {
-    if (seen.has(notification.conversationId)) return false;
-    seen.add(notification.conversationId);
-    return true;
-  }).slice(0, 20);
-  const unreadCounts = notifications.reduce((counts, notification) => {
-    if (!notification.readAt && !unreadSeen.has(notification.conversationId)) {
-      unreadSeen.add(notification.conversationId);
-      if (notification.conversation.customerId) counts.customer += 1;
-      else counts.private += 1;
-    }
-    return counts;
-  }, { private: 0, customer: 0 });
-  return ok({ unread: unreadCounts.private + unreadCounts.customer, unreadPrivate: unreadCounts.private, unreadCustomer: unreadCounts.customer, notifications: grouped });
+  const notifications = await db.chatNotification.findMany({ where: { userId: user.id, conversation: scope }, orderBy: { createdAt: "desc" }, take: 100, distinct: ["conversationId"], select: { id: true, conversationId: true, type: true, readAt: true, createdAt: true, conversation: { select: { id: true, subject: true, customerId: true, status: true } } } });
+  const unread = notifications.filter((notification) => !notification.readAt);
+  const unreadPrivate = unread.filter((notification) => !notification.conversation.customerId).length;
+  const unreadCustomer = unread.length - unreadPrivate;
+  return ok({ unread: unread.length, unreadPrivate, unreadCustomer, notifications: notifications.slice(0, 20) });
 }, ["admin", "super_admin", "reseller", "customer"]);
 
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
   const body = await readJson<{ conversationId?: string; inbox?: "private" | "customer" }>(req);
+  if (!body.conversationId) return err("Select a conversation to mark as read", 422, "conversation_required");
   const scope = await notificationConversationScope(user, body.inbox);
-  await db.chatNotification.updateMany({ where: { userId: user.id, readAt: null, ...(body.conversationId ? { conversationId: body.conversationId } : {}), conversation: scope }, data: { readAt: new Date() } });
-  return ok({ ok: true });
+  const conversation = await db.chatConversation.findFirst({ where: { id: body.conversationId, ...scope }, select: { id: true } });
+  if (!conversation) return err("Conversation not found", 404, "not_found");
+  await db.chatNotification.updateMany({ where: { userId: user.id, conversationId: conversation.id, readAt: null }, data: { readAt: new Date() } });
+  return ok({ ok: true, conversationId: conversation.id });
 }, ["admin", "super_admin", "reseller", "customer"]);

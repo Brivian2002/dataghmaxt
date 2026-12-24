@@ -34,7 +34,15 @@ const STATUS_STYLE: Record<string, string> = {
 const STATUS_LABEL: Record<string, string> = { pending: "Requested", processing: "Processing", review: "Needs review", paid: "Successful", failed: "Failed", rejected: "Cancelled" };
 
 function SummaryCard({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <div className="admin-card min-h-20 p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 text-lg font-extrabold text-white">{value}</p>{note ? <p className="mt-0.5 text-[10px] text-slate-400">{note}</p> : null}</div>;
+  const accent = label.includes("Failed") ? "border-rose-400/20 bg-rose-400/[0.04]" : label.includes("Awaiting") ? "border-amber-300/20 bg-amber-300/[0.04]" : "border-emerald-300/15 bg-emerald-300/[0.035]";
+  return (
+    <div className={`admin-card relative min-h-24 overflow-hidden border p-3 sm:p-3.5 ${accent}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0"><p className="text-[9px] font-extrabold uppercase tracking-[0.13em] text-slate-400">{label}</p><p className="mt-1.5 text-lg font-black leading-none text-white sm:text-xl">{value}</p>{note ? <p className="mt-1 text-[10px] text-slate-400">{note}</p> : null}</div>
+        <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.045] font-mono text-[10px] font-black text-brand-goldLight">{label.startsWith("Amount") ? "G" : label.startsWith("Awaiting") ? "…" : label.startsWith("Failed") ? "!" : "Σ"}</span>
+      </div>
+    </div>
+  );
 }
 
 export function PlatformPayoutsAdmin() {
@@ -185,7 +193,7 @@ export function PlatformPayoutsAdmin() {
 
   return (
     <div className="space-y-4">
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Payout overview">
+      <section className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Payout overview">
         <SummaryCard label="Total payouts" value={String(summary.total)} />
         <SummaryCard label="Awaiting payment" value={String(summary.pending)} note={formatGHC(summary.awaitingMinor)} />
         <SummaryCard label="Successful" value={String(summary.paid)} note={formatGHC(summary.paidMinor)} />
@@ -194,10 +202,17 @@ export function PlatformPayoutsAdmin() {
         <SummaryCard label="Awaiting amount" value={formatGHC(summary.awaitingMinor)} />
       </section>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <section className="admin-card p-4 sm:p-5">
-          <h2 className="text-base font-extrabold text-white">Create an admin payout</h2>
+        <section className="admin-card relative overflow-hidden border border-brand-gold/15 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-[9px] font-extrabold uppercase tracking-[0.17em] text-brand-goldLight">Transfer console</p><h2 className="mt-1 text-base font-extrabold text-white">Create a payout record</h2></div>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-300">Manual-first</span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] text-slate-400">
+            <div className="rounded-lg border border-white/[0.07] bg-black/10 px-2.5 py-2"><span className="mr-1.5 font-mono font-black text-brand-goldLight">01</span>Choose recipient and method</div>
+            <div className="rounded-lg border border-white/[0.07] bg-black/10 px-2.5 py-2"><span className="mr-1.5 font-mono font-black text-brand-goldLight">02</span>Confirm before a real transfer</div>
+          </div>
 
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="label-dark">Beneficiary type</span>
               <select className="input-dark" value={kind} onChange={(event) => { setKind(event.target.value as "platform" | "reseller"); setBalanceOverride(false); }}>
@@ -262,21 +277,21 @@ export function PlatformPayoutsAdmin() {
           {message ? <p role="status" className={`mt-3 text-sm font-semibold ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</p> : null}
         </section>
 
-        <section className="admin-card overflow-hidden p-0">
+        <section className="admin-card overflow-hidden border border-white/10 p-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
             <div><h2 className="font-extrabold text-white">Payout history</h2><p className="text-[11px] text-slate-400">{visiblePayouts.length} latest record{visiblePayouts.length === 1 ? "" : "s"}</p></div>
-            <div className="flex items-center gap-2"><button type="button" disabled={busy} onClick={() => void load()} className="btn-outline-dark btn-sm">Refresh</button><select aria-label="Filter payout history" className="input-dark !w-auto !py-2" value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)}><option value="all">All records</option><option value="pending">Open / processing</option><option value="paid">Successful</option><option value="failed">Failed</option><option value="rejected">Cancelled / rejected</option><option value="manual">Manual</option><option value="datamart">DataMart API</option></select></div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2"><button type="button" disabled={busy} onClick={() => void load()} className="btn-outline-dark btn-sm">Refresh</button><select aria-label="Filter payout history" className="input-dark !w-auto !max-w-full !py-2" value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value)}><option value="all">All records</option><option value="pending">Open / processing</option><option value="paid">Successful</option><option value="failed">Failed</option><option value="rejected">Cancelled / rejected</option><option value="manual">Manual</option><option value="datamart">DataMart API</option></select></div>
           </div>
           <div className="space-y-2 p-3 sm:p-4">
             {visiblePayouts.map((row) => {
               const canResolve = row.status === "pending" || row.status === "review";
               const canDelete = ["pending", "failed", "rejected"].includes(row.status);
-              return <article key={row.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:p-4">
+              return <article key={row.id} className={`rounded-xl border border-white/10 border-l-2 p-3 sm:p-4 ${row.status === "paid" ? "border-l-emerald-400" : row.status === "failed" || row.status === "rejected" ? "border-l-rose-400" : row.status === "review" ? "border-l-orange-300" : "border-l-amber-300"} bg-white/[0.03]`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0"><p className="text-[11px] text-slate-400">{new Date(row.createdAt).toLocaleString("en-GB")}</p><h3 className="mt-0.5 truncate text-sm font-bold text-white">{row.kind === "reseller" ? row.reseller?.storeName ?? `@${row.reseller?.username ?? "reseller"}` : "Platform / company"}</h3><p className="mt-0.5 text-xs text-slate-300">{row.momoNetwork} · {row.recipientPhone}{row.recipientName ? ` · ${row.recipientName}` : ""}</p></div>
                   <div className="shrink-0 text-right"><p className="text-lg font-extrabold text-brand-goldHover">{formatGHC(row.amountMinor)}</p><span className={`chip mt-1 ${STATUS_STYLE[row.status] ?? "bg-white/10 text-slate-300"}`}>{STATUS_LABEL[row.status] ?? row.status}</span></div>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-2 text-[11px] text-slate-400"><span>{row.method === "datamart" ? "DataMart API" : "Manual"}</span>{row.payoutReference ? <span className="break-all">Ref: {row.payoutReference}</span> : null}{row.adminNote ? <span className="max-w-full">{row.status === "failed" || row.status === "review" ? "Reason: " : "Note: "}{row.adminNote}</span> : null}</div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-2 text-[11px] text-slate-400"><span>{row.method === "datamart" ? "DataMart API" : "Manual"}</span>{row.payoutReference ? <span className="break-all">Ref: {row.payoutReference}</span> : null}{row.adminNote ? <span className="max-w-full break-words">{row.status === "failed" || row.status === "review" ? "Reason: " : "Note: "}{row.adminNote}</span> : null}</div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {canResolve ? <button disabled={busy} onClick={() => void act(row.id, "mark_paid")} className="btn-gold btn-sm">{row.method === "datamart" && row.status === "review" ? "Reconcile + confirm paid" : "Confirm paid"}</button> : null}
                   {["processing", "review"].includes(row.status) && row.method === "datamart" && row.payoutReference ? <button disabled={busy} onClick={() => void act(row.id, "refresh")} className="btn-outline-dark btn-sm">Refresh status</button> : null}

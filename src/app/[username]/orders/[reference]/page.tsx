@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { OrderTracker } from "@/components/order-tracker";
 import { ResellerSiteFooter } from "@/components/storefront";
 import { maskPhone } from "@/lib/phone";
-import { orderStage } from "@/lib/state";
+import { orderStage, fourStageTracker } from "@/lib/state";
 
 export const metadata = { title: "Order Status" };
 
@@ -39,6 +39,7 @@ export default async function StoreOrderStatusPage({ params }: { params: Promise
   if (order.resellerId !== reseller.id) redirect(`/orders/${encodeURIComponent(order.publicReference)}`);
 
   const stage = orderStage(order.paymentStatus, order.supplierStatus);
+  const four = fourStageTracker(order.paymentStatus, order.supplierStatus);
   const storeName = reseller.storeName ?? `@${reseller.username}`;
   const waNumber = (reseller.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
 
@@ -68,8 +69,8 @@ export default async function StoreOrderStatusPage({ params }: { params: Promise
         <h1 className="mt-4 text-3xl font-extrabold text-brand-navy">Track your order</h1>
         <p className="mt-2 text-sm text-brand-muted">Your purchase from {storeName} - payment and delivery update live on this page.</p>
         <div className="underline-bar" />
-        <div className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${order.paymentStatus === "payment_verified" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-brand-gold/30 bg-brand-goldLight/30 text-brand-navy"}`}>
-          <p className="font-extrabold">{order.paymentStatus === "payment_verified" ? "Payment successful — congratulations." : "Payment received — we are confirming your checkout."}</p>
+        <div className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${order.paymentStatus === "payment_verified" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : order.paymentStatus === "payment_failed" || order.paymentStatus === "abandoned" ? "border-red-200 bg-red-50 text-red-800" : "border-brand-gold/30 bg-brand-goldLight/30 text-brand-navy"}`}>
+          <p className="font-extrabold">{order.paymentStatus === "payment_verified" ? "Payment successful — congratulations." : order.paymentStatus === "payment_failed" || order.paymentStatus === "abandoned" ? "Payment was not confirmed." : order.paymentStatus === "refunded" || order.paymentStatus === "refund_pending" || order.paymentStatus === "chargeback" ? "Refund status in progress." : "Payment pending — we are confirming your checkout."}</p>
           <p className="mt-1 text-xs opacity-80">Your order stays on this DataGHmart storefront while payment verification and delivery updates are completed.</p>
         </div>
         <div className="mt-8">
@@ -87,6 +88,7 @@ export default async function StoreOrderStatusPage({ params }: { params: Promise
               supplierName: order.actualSupplier?.displayName ?? null,
               createdAt: order.createdAt.toISOString(),
               updatedAt: order.updatedAt.toISOString(),
+              fourStage: { current: four.step, stages: four.stages, terminal: four.terminal, awaitingPayment: four.awaitingPayment },
             }}
           />
         </div>

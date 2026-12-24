@@ -74,15 +74,18 @@ export type OrderStage =
   | "cancelled";
 
 export function orderStage(paymentStatus: string, supplierStatus: string): OrderStage {
-  if (paymentStatus === "refunded") return "refunded";
+  // Payment is authoritative: supplier state cannot advance an unpaid order.
+  if (paymentStatus === "refunded" || paymentStatus === "chargeback") return "refunded";
   if (paymentStatus === "refund_pending") return "refund_pending";
+  if (paymentStatus === "payment_failed" || paymentStatus === "abandoned") return "cancelled";
+  if (paymentStatus !== "payment_verified") return paymentStatus === "created" ? "created" : "awaiting_payment";
   if (supplierStatus === "manual_review") return "manual_review";
+  if (supplierStatus === "cancelled") return "cancelled";
   if (supplierStatus === "completed") return "completed";
   if (supplierStatus === "supplier_failed") return "supplier_failed";
   if (supplierStatus === "supplier_processing") return "supplier_processing";
-  if (paymentStatus === "payment_verified") return supplierStatus === "none" ? "payment_verified" : "dispatch_pending";
-  if (paymentStatus === "payment_failed" || paymentStatus === "abandoned") return "cancelled";
-  return paymentStatus === "created" ? "created" : "awaiting_payment";
+  if (supplierStatus === "dispatch_pending") return "dispatch_pending";
+  return supplierStatus === "none" ? "payment_verified" : "dispatch_pending";
 }
 
 const STAGE_STEPS: OrderStage[] = [
@@ -161,8 +164,8 @@ export interface FourStageTrackerView {
  * completed | manual_review).
  */
 export function fourStageTracker(paymentStatus: string, dispatchStatus: string): FourStageTrackerView {
-  const failed = dispatchStatus === "manual_review" || dispatchStatus === "supplier_failed";
-  const refunded = paymentStatus === "refunded" || paymentStatus === "refund_pending";
+  const failed = ["payment_failed", "abandoned"].includes(paymentStatus) || ["manual_review", "supplier_failed", "cancelled"].includes(dispatchStatus);
+  const refunded = ["refunded", "refund_pending", "chargeback"].includes(paymentStatus);
   const paid = paymentStatus === "payment_verified";
 
   let step = -1;

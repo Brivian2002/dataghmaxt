@@ -207,6 +207,63 @@ export async function confirmPaymentSuccess(
   return { alreadyVerified: false, mismatch: false };
 }
 
+/** Confirm an aggregate reseller checkout. The aggregate is never stored on a
+ * child PaymentIntent; child sale rows are posted only after the parent claim. */
+export async function confirmBulkPaymentSuccess(
+  providerReference: string,
+  verified: { amountMinor: number | null; currency: string | null; gatewayFeeMinor?: number | null },
+): Promise<{ alreadyVerified: boolean; mismatch: boolean }> {
+  const bulk = await db.bulkCheckout.findUnique({ where: { providerReference }, include: { items: { include: { internalOrder: true } } } });
+  if (!bulk) throw new Error("Bulk checkout not found");
+  const fee = verified.gatewayFeeMinor != null && Number.isSafeInteger(verified.gatewayFeeMinor) && verified.gatewayFeeMinor >= 0 ? verified.gatewayFeeMinor : null;
+  if (bulk.paymentStatus === PAYMENT_STATUS.PAYMENT_VERIFIED) {
+    await fanOutBulkFulfilment(bulk.id);
+    return { alreadyVerified: true, mismatch: false };
+  }
+  const mismatch = verified.amountMinor === null || verified.amountMinor !== bulk.amountMinor || verified.currency === null || verified.currency.toUpperCase() !== bulk.currency.toUpperCase();
+  if (mismatch) {
+    await db.bulkCheckout.updateMany({ where: { id: bulk.id, paymentStatus: { in: ["payment_pending", "created"] } }, data: { paymentStatus: "payment_pending" } });
+    await writeAudit({ action: "bulk_payment.mismatch", entityType: "bulk_checkout", entityId: bulk.id, newValue: { expected: bulk.amountMinor, received: verified.amountMinor, currency: verified.currency } });
+    return { alreadyVerified: false, mismatch: true };
+  }
+  const claimed = await db.$transaction(async (tx) => {
+    const parent = await tx.bulkCheckout.updateMany({ where: { id: bulk.id, paymentStatus: { in: ["payment_pending", "created", PAYMENT_STATUS.PAYMENT_FAILED] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED, verifiedAt: new Date(), gatewayFeeMinor: fee } });
+    if (!parent.count) return false;
+    for (const item of bulk.items) {
+      const child = await tx.internalOrder.updateMany({ where: { id: item.internalOrderId, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING, PAYMENT_STATUS.PAYMENT_FAILED] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_VERIFIED } });
+      if (!child.count) throw new Error("Bulk child is no longer awaiting payment");
+      await tx.platformLedgerEntry.create({ data: { orderId: item.internalOrderId, entryType: "sale", amountMinor: item.internalOrder.sellingPriceMinor, currency: bulk.currency, reference: `${bulk.providerReference}:${item.internalOrder.publicReference}` } });
+    }
+    if (fee != null) await tx.platformLedgerEntry.create({ data: { orderId: null, entryType: "gateway_fee", amountMinor: -fee, currency: bulk.currency, reference: `paystack-fee:${bulk.providerReference}` } });
+    return true;
+  });
+  if (claimed) await fanOutBulkFulfilment(bulk.id);
+  return { alreadyVerified: !claimed, mismatch: false };
+}
+
+async function fanOutBulkFulfilment(bulkId: string): Promise<void> {
+  const bulk = await db.bulkCheckout.findUnique({ where: { id: bulkId }, include: { items: { include: { internalOrder: true } } } });
+  if (!bulk || bulk.paymentStatus !== PAYMENT_STATUS.PAYMENT_VERIFIED) return;
+  await db.bulkCheckout.updateMany({ where: { id: bulk.id, fulfilmentStatus: "pending" }, data: { fulfilmentStatus: "processing" } });
+  let attention = false;
+  for (const item of bulk.items) {
+    const order = item.internalOrder;
+    try {
+      if (order.resellerId) await creditResellerForSale({ resellerId: order.resellerId, reference: order.publicReference, sellingPriceMinor: order.sellingPriceMinor, basePriceMinor: order.basePriceMinor, orderId: order.id });
+      const result = await fulfilPaidOrder(order.id);
+      if (!["completed", "processing", "skipped"].includes(result.outcome)) attention = true;
+    } catch (error) {
+      console.error("[payments] bulk child processing failed", error instanceof Error ? error.message : error);
+      attention = true;
+    }
+  }
+  const fresh = await db.bulkCheckout.findUnique({ where: { id: bulk.id }, include: { items: { include: { internalOrder: { select: { paymentStatus: true, supplierStatus: true } } } } } });
+  if (!fresh) return;
+  const allDelivered = fresh.items.length > 0 && fresh.items.every(({ internalOrder: order }) => order.paymentStatus === PAYMENT_STATUS.PAYMENT_VERIFIED && order.supplierStatus === SUPPLIER_STATUS.COMPLETED);
+  const hasTerminalIssue = fresh.items.some(({ internalOrder: order }) => [SUPPLIER_STATUS.SUPPLIER_FAILED, SUPPLIER_STATUS.MANUAL_REVIEW, SUPPLIER_STATUS.CANCELLED].includes(order.supplierStatus as never));
+  await db.bulkCheckout.update({ where: { id: bulk.id }, data: { fulfilmentStatus: allDelivered ? "completed" : attention || hasTerminalIssue ? "attention" : "processing" } });
+}
+
 /** Mark a provider-confirmed failure without overwriting a concurrently verified payment. */
 export async function markPaymentFailed(intentId: string): Promise<boolean> {
   const intent = await db.paymentIntent.findUnique({ where: { id: intentId }, select: { internalOrderId: true } });

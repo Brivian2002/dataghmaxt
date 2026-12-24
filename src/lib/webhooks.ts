@@ -9,8 +9,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { secretByRef } from "@/lib/env";
-import { confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
-import { ATTEMPT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
+import { confirmBulkPaymentSuccess, confirmPaymentSuccess, getPaymentAdapter, markPaymentFailed } from "@/lib/payments";
+import { ATTEMPT_STATUS, PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { writeAudit } from "@/lib/audit";
 
 export function verifyHmac(
@@ -193,6 +193,31 @@ export async function processPaymentWebhook(input: PaymentWebhookInput): Promise
 
   const intent = await db.paymentIntent.findUnique({ where: { providerReference: reference } });
   if (!intent) {
+    const bulk = await db.bulkCheckout.findUnique({ where: { providerReference: reference } });
+    if (bulk) {
+      if (eventType === "charge.failed") {
+        await db.$transaction(async (tx) => {
+          const failed = await tx.bulkCheckout.updateMany({ where: { id: bulk.id, paymentStatus: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
+          if (!failed.count) return;
+          const items = await tx.bulkCheckoutItem.findMany({ where: { bulkCheckoutId: bulk.id }, select: { internalOrderId: true } });
+          const orderIds = items.map((item) => item.internalOrderId);
+          if (orderIds.length) await tx.internalOrder.updateMany({ where: { id: { in: orderIds }, paymentStatus: { in: ["created", PAYMENT_STATUS.AWAITING_PAYMENT, PAYMENT_STATUS.PAYMENT_PENDING] } }, data: { paymentStatus: PAYMENT_STATUS.PAYMENT_FAILED } });
+        });
+      } else if (eventType === "charge.success" || eventType === "payment.succeeded") {
+        const verified = await getPaymentAdapter("paystack").verify(reference).catch(() => null);
+        if (!verified || verified.status !== "payment_verified" || verified.reference !== reference) {
+          await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "failed", processedAt: new Date() } });
+          return { accepted: false, detail: "Paystack verification did not confirm bulk success" };
+        }
+        const result = await confirmBulkPaymentSuccess(reference, { amountMinor: verified.amountMinor, currency: verified.currency, gatewayFeeMinor: verified.feeMinor });
+        if (result.mismatch) {
+          await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "failed", processedAt: new Date() } });
+          return { accepted: false, detail: "bulk payment amount or currency mismatch" };
+        }
+      }
+      await db.webhookEvent.update({ where: { id: stored.id }, data: { status: "processed", processedAt: new Date() } });
+      return { accepted: true, detail: `processed bulk ${eventType}` };
+    }
     // MashUp orders use the platform's own Paystack account with a DGH-M-
     // prefixed reference and no PaymentIntent row - confirm and dispatch.
     if (reference.startsWith("DGH-M")) {

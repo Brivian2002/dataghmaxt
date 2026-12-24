@@ -2,13 +2,15 @@ import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { err, ok, readJson, withAuth } from "@/lib/api";
 
+const STAFF = ["admin", "super_admin"];
+const STATUSES = ["open", "waiting_customer", "resolved", "closed"] as const;
+type Status = (typeof STATUSES)[number];
 async function adminIds() {
-  const admins = await db.user.findMany({ where: { role: { in: ["admin", "super_admin"] }, status: "active" }, select: { id: true }, take: 20 });
+  const admins = await db.user.findMany({ where: { role: { in: STAFF }, status: "active" }, select: { id: true }, take: 20 });
   return admins.map((admin) => admin.id);
 }
-
 async function visibleWhere(user: { id: string; role: string }) {
-  if (user.role === "admin" || user.role === "super_admin") return {};
+  if (STAFF.includes(user.role)) return {};
   if (user.role === "reseller") {
     const reseller = await db.reseller.findUnique({ where: { userId: user.id }, select: { id: true } });
     return reseller ? { resellerId: reseller.id } : { id: "__none__" };
@@ -16,68 +18,55 @@ async function visibleWhere(user: { id: string; role: string }) {
   const customer = await db.customer.findUnique({ where: { userId: user.id }, select: { id: true } });
   return customer ? { customerId: customer.id } : { id: "__none__" };
 }
+function isStaff(role: string) { return STAFF.includes(role); }
 
 export const GET = withAuth(async (req: NextRequest, { user }) => {
   const mode = req.nextUrl.searchParams.get("mode");
   const baseWhere = await visibleWhere(user);
-  const where = mode === "customer"
-    ? { ...baseWhere, customerId: { not: null }, ...((user.role === "admin" || user.role === "super_admin") ? { resellerId: null } : {}) }
-    : mode === "private"
-      ? { ...baseWhere, customerId: null, resellerId: { not: null } }
-      : baseWhere;
+  const where = mode === "customer" ? { ...baseWhere, customerId: { not: null }, ...((isStaff(user.role)) ? { resellerId: null } : {}) } : mode === "private" ? { ...baseWhere, customerId: null, resellerId: { not: null } } : baseWhere;
   const [conversations, unreadNotifications] = await Promise.all([
-    db.chatConversation.findMany({ where, orderBy: { updatedAt: "desc" }, take: 50, include: { messages: { orderBy: { createdAt: "asc" }, take: 100, include: { sender: { select: { email: true, role: true } } } }, reseller: { select: { storeName: true, username: true, userId: true, storeLogoUrl: true } }, customer: { select: { name: true, normalizedPhone: true, userId: true } } } }),
-    db.chatNotification.findMany({ where: { userId: user.id, readAt: null }, select: { conversationId: true } }),
+    db.chatConversation.findMany({ where, orderBy: { updatedAt: "desc" }, take: 50, select: { id: true, subject: true, status: true, updatedAt: true, createdAt: true, messages: { orderBy: { createdAt: "asc" }, take: 100, select: { id: true, body: true, createdAt: true, sender: { select: { email: true, role: true } } } }, reseller: { select: { id: true, storeName: true, username: true, userId: true, storeLogoUrl: true } }, customer: { select: { name: true, normalizedPhone: true, userId: true } } } }),
+    db.chatNotification.findMany({ where: { userId: user.id, readAt: null }, distinct: ["conversationId"], select: { conversationId: true } }),
   ]);
-  const unreadByConversation = unreadNotifications.reduce<Record<string, number>>((counts, notification) => {
-    counts[notification.conversationId] = (counts[notification.conversationId] ?? 0) + 1;
-    return counts;
-  }, {});
+  const unreadByConversation = Object.fromEntries(unreadNotifications.map(({ conversationId }) => [conversationId, 1]));
   return ok({ conversations, unread: unreadNotifications.length, unreadByConversation });
 }, ["admin", "super_admin", "reseller", "customer"]);
 
 export const POST = withAuth(async (req: NextRequest, { user }) => {
-  const body = await readJson<{ conversationId?: string; body?: string; subject?: string; resellerId?: string; resellerUsername?: string }>(req);
+  const body = await readJson<{ conversationId?: string; body?: string; subject?: string; resellerUsername?: string }>(req);
   const text = body.body?.trim() ?? "";
   if (text.length < 1 || text.length > 2000) return err("Message must be between 1 and 2,000 characters", 422, "invalid_message");
-
-  let conversation = body.conversationId ? await db.chatConversation.findUnique({ where: { id: body.conversationId }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } }) : null;
+  let conversation = body.conversationId ? await db.chatConversation.findUnique({ where: { id: body.conversationId }, include: { reseller: { select: { id: true, userId: true } }, customer: { select: { id: true, userId: true } } } }) : null;
   if (conversation) {
-    const allowed = user.role === "admin" || user.role === "super_admin" || conversation.reseller?.userId === user.id || conversation.customer?.userId === user.id;
+    const allowed = isStaff(user.role) || conversation.reseller?.userId === user.id || conversation.customer?.userId === user.id;
     if (!allowed) return err("You cannot access this conversation", 403, "forbidden");
   } else {
     const admins = await adminIds();
     if (user.role === "reseller") {
       const reseller = await db.reseller.findUnique({ where: { userId: user.id }, select: { id: true } });
-      if (!reseller || !admins[0]) return err("Support is not available", 503, "support_unavailable");
-      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Reseller support", createdById: user.id, resellerId: reseller.id }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
+      if (!reseller || !admins.length) return err("Support is not available", 503, "support_unavailable");
+      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Reseller support", createdById: user.id, resellerId: reseller.id }, include: { reseller: { select: { id: true, userId: true } }, customer: { select: { id: true, userId: true } } } });
     } else if (user.role === "customer") {
       const customer = await db.customer.findUnique({ where: { userId: user.id }, select: { id: true, resellerId: true } });
       if (!customer) return err("Customer profile not found", 422, "profile_missing");
-      const store = body.resellerUsername?.trim()
-        ? await db.reseller.findUnique({ where: { username: body.resellerUsername.trim() }, select: { id: true, status: true } })
-        : null;
-      if (body.resellerUsername?.trim() && (!store || store.status !== "active")) return err("That storefront is not available", 404, "store_not_found");
-      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Customer support", createdById: user.id, customerId: customer.id, resellerId: store?.id || body.resellerId || customer.resellerId || undefined }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
+      const username = body.resellerUsername?.trim();
+      const store = username ? await db.reseller.findUnique({ where: { username }, select: { id: true, status: true } }) : null;
+      if (username && (!store || store.status !== "active")) return err("That storefront is not available", 404, "store_not_found");
+      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Customer support", createdById: user.id, customerId: customer.id, resellerId: store?.id ?? customer.resellerId ?? null }, include: { reseller: { select: { id: true, userId: true } }, customer: { select: { id: true, userId: true } } } });
     } else {
-      if (!body.resellerId) return err("Select a reseller for this conversation", 422, "reseller_required");
-      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Reseller support", createdById: user.id, resellerId: body.resellerId }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
+      const store = body.resellerUsername?.trim() ? await db.reseller.findUnique({ where: { username: body.resellerUsername.trim() }, select: { id: true, status: true } }) : null;
+      if (!store || store.status !== "active") return err("Select an active reseller for this conversation", 422, "reseller_required");
+      conversation = await db.chatConversation.create({ data: { subject: body.subject?.trim() || "Reseller support", createdById: user.id, resellerId: store.id }, include: { reseller: { select: { id: true, userId: true } }, customer: { select: { id: true, userId: true } } } });
     }
   }
-
   const message = await db.$transaction(async (tx) => {
     const created = await tx.chatMessage.create({ data: { conversationId: conversation!.id, senderId: user.id, body: text }, include: { sender: { select: { email: true, role: true } } } });
-    await tx.chatConversation.update({ where: { id: conversation!.id }, data: { updatedAt: new Date() } });
+    const nextStatus: Status = user.role === "customer" ? "open" : conversation!.customer ? "waiting_customer" : "open";
+    await tx.chatConversation.update({ where: { id: conversation!.id }, data: { updatedAt: new Date(), status: nextStatus } });
     const recipients = new Set<string>();
-    if (user.role === "admin" || user.role === "super_admin") {
-      if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId);
-      if (conversation!.customer?.userId) recipients.add(conversation!.customer.userId);
-    } else if (conversation!.customer?.userId) {
-      if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId);
-      else for (const id of await adminIds()) recipients.add(id);
-    } else {
-      for (const id of await adminIds()) recipients.add(id);
-    }
+    if (isStaff(user.role)) { if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId); if (conversation!.customer?.userId) recipients.add(conversation!.customer.userId); }
+    else if (conversation!.customer?.userId) { if (conversation!.reseller?.userId) recipients.add(conversation!.reseller.userId); else for (const id of await adminIds()) recipients.add(id); }
+    else for (const id of await adminIds()) recipients.add(id);
     recipients.delete(user.id);
     if (recipients.size) await tx.chatNotification.createMany({ data: [...recipients].map((userId) => ({ userId, conversationId: conversation!.id, type: "message" })) });
     return created;
@@ -85,13 +74,16 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   return ok({ conversationId: conversation.id, message }, 201);
 }, ["admin", "super_admin", "reseller", "customer"]);
 
-export const DELETE = withAuth(async (req: NextRequest, { user }) => {
-  const conversationId = req.nextUrl.searchParams.get("conversationId")?.trim();
-  if (!conversationId) return err("Conversation ID is required", 422, "conversation_required");
-  const conversation = await db.chatConversation.findUnique({ where: { id: conversationId }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
+export const PATCH = withAuth(async (req: NextRequest, { user }) => {
+  const body = await readJson<{ conversationId?: string; status?: string }>(req);
+  if (!body.conversationId || !STATUSES.includes(body.status as Status)) return err("A valid conversation and status are required", 422, "invalid_status");
+  const conversation = await db.chatConversation.findUnique({ where: { id: body.conversationId }, include: { reseller: { select: { userId: true } }, customer: { select: { userId: true } } } });
   if (!conversation) return err("Chat not found", 404, "not_found");
-  const allowed = user.role === "admin" || user.role === "super_admin" || conversation.reseller?.userId === user.id || conversation.customer?.userId === user.id;
-  if (!allowed) return err("You cannot delete this conversation", 403, "forbidden");
-  await db.chatConversation.delete({ where: { id: conversationId } });
-  return ok({ deleted: true, conversationId });
+  if (!(isStaff(user.role) || conversation.reseller?.userId === user.id || conversation.customer?.userId === user.id)) return err("You cannot access this conversation", 403, "forbidden");
+  if (body.status === "waiting_customer" && !isStaff(user.role) && conversation.customer?.userId === user.id) return err("Customers cannot set waiting status", 403, "forbidden");
+  if (body.status === "resolved" && !isStaff(user.role) && conversation.reseller?.userId !== user.id) return err("Only support staff can resolve this conversation", 403, "forbidden");
+  await db.chatConversation.update({ where: { id: conversation.id }, data: { status: body.status } });
+  return ok({ conversationId: conversation.id, status: body.status });
 }, ["admin", "super_admin", "reseller", "customer"]);
+
+export const DELETE = withAuth(async () => err("Conversations cannot be deleted; close or resolve the thread instead", 405, "delete_disabled"), ["admin", "super_admin", "reseller", "customer"]);

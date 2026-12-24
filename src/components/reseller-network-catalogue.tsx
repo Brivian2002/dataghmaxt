@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
 import { NetworkDot } from "@/components/ui";
 import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { StorefrontProduct, MashupPackage } from "@/lib/current-store";
@@ -90,6 +91,14 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-2" role="group" aria-label="Filter bundles by network">
           {NETWORKS.map((network) => <FilterButton key={network.key} label={network.label} short={network.short} network={network.key} active={selected === network.key} onClick={() => chooseNetwork(network.key)} />)}
+        </div>
+
+        <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-brand-gold/30 bg-brand-goldLight/30 p-4 sm:flex-row sm:items-center sm:px-5">
+          <div className="min-w-0">
+            <p className="font-extrabold text-brand-navy">Buying for more than one number?</p>
+            <p className="mt-1 text-sm text-brand-muted">Add 2–10 standard bundles and pay once. Each recipient gets a separate tracked order.</p>
+          </div>
+          <Link href={`/${username}/bulk`} className="btn-gold min-h-11 w-full shrink-0 sm:w-auto">Bulk purchase</Link>
         </div>
 
         {!selected ? <p className="mt-8 rounded-2xl border border-dashed border-brand-line px-4 py-8 text-center text-sm text-brand-muted">Choose a network above to see its bundles.</p> : null}

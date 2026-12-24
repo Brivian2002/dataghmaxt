@@ -18,10 +18,13 @@ export const POST = withPublic(async (req: NextRequest) => {
 
   try {
     const quotes = [];
+    const recipients = new Set<string>();
     for (const item of items) {
       const sku = item.sku?.trim() ?? "";
       const phone = normalizeGhanaPhone(item.phone ?? "");
       if (!sku || !phone) throw new Error("Enter a valid bundle and Ghana recipient number for every line");
+      if (recipients.has(phone)) throw new Error("Each recipient number must be different");
+      recipients.add(phone);
       const product = await db.product.findUnique({ where: { sku }, select: { network: true, isActive: true } });
       if (!product || !product.isActive || !STANDARD_NETWORKS.has(product.network)) throw new Error("Bulk checkout supports standard MTN, Telecel and AirtelTigo bundles only");
       const phoneNetwork = detectNetwork(phone);

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatGHC } from "@/lib/money";
 import type { StorefrontProduct } from "@/lib/current-store";
+import { normalizeGhanaPhone } from "@/lib/phone";
 
 type BasketLine = { id: number; sku: string; phone: string; recipientName: string };
 type QuotedLine = {
@@ -32,6 +33,7 @@ export function ResellerBulkPurchase({
     { id: 1, sku: firstSku, phone: "", recipientName: "" },
     { id: 2, sku: firstSku, phone: "", recipientName: "" },
   ]);
+  const [pastedNumbers, setPastedNumbers] = useState("");
   const [email, setEmail] = useState("");
   const [quote, setQuote] = useState<BulkQuote | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,6 +61,28 @@ export function ResellerBulkPurchase({
     setError(null);
   }
 
+  function importPastedNumbers() {
+    setError(null);
+    const numbers = pastedNumbers.split(/[\r\n,;]+/).map((number) => number.trim()).filter(Boolean);
+    if (numbers.length < 2 || numbers.length > MAX_LINES) {
+      setError(`Paste between 2 and ${MAX_LINES} recipient numbers, one per line or separated by commas.`);
+      return;
+    }
+    const normalized = numbers.map(normalizeGhanaPhone);
+    if (normalized.some((number) => !number)) {
+      setError("One or more pasted entries are not valid Ghana phone numbers. Check the list and try again.");
+      return;
+    }
+    if (new Set(normalized).size !== normalized.length) {
+      setError("Each recipient must have a different phone number.");
+      return;
+    }
+    setLines(numbers.map((phone, index) => ({ id: nextId + index, sku: firstSku, phone, recipientName: "" })));
+    setNextId((id) => id + numbers.length);
+    setQuote(null);
+    setError(null);
+  }
+
   async function reviewPrices() {
     setError(null);
     if (products.length === 0) {
@@ -69,8 +93,13 @@ export function ResellerBulkPurchase({
       setError(`Choose between 2 and ${MAX_LINES} bundles.`);
       return;
     }
-    if (lines.some((line) => !line.sku || line.phone.trim().length < 9)) {
-      setError("Choose a bundle and enter a valid recipient number for every line.");
+    if (lines.some((line) => !line.sku || !normalizeGhanaPhone(line.phone))) {
+      setError("Choose a bundle and enter a valid Ghana recipient number for every line.");
+      return;
+    }
+    const normalizedRecipients = lines.map((line) => normalizeGhanaPhone(line.phone));
+    if (new Set(normalizedRecipients).size !== normalizedRecipients.length) {
+      setError("Each recipient must have a different phone number.");
       return;
     }
 
@@ -143,6 +172,13 @@ export function ResellerBulkPurchase({
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-muted">Choose 2–{MAX_LINES} standard data bundles, enter a recipient for each, then review one total before secure payment at {storeName}.</p>
             </div>
             <span className="chip bg-brand-gold/15 text-brand-goldHover">2–{MAX_LINES} items</span>
+          </div>
+
+          <div className="mt-5 rounded-2xl border border-brand-line bg-brand-cloud/60 p-4">
+            <label htmlFor="bulk-recipient-import" className="block text-sm font-extrabold text-brand-navy">Paste recipient numbers</label>
+            <p className="mt-1 text-xs leading-relaxed text-brand-muted">Use one number per line or separate numbers with commas. Import replaces the current rows; each starts with the first bundle, which you can change below.</p>
+            <textarea id="bulk-recipient-import" className="input mt-3 min-h-24 w-full resize-y" rows={3} autoComplete="off" maxLength={300} value={pastedNumbers} onChange={(event) => setPastedNumbers(event.target.value)} placeholder={"024 123 4567\n054 987 6543"} />
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><span className="text-xs text-brand-muted">Maximum {MAX_LINES} unique Ghana numbers.</span><button type="button" onClick={importPastedNumbers} disabled={busy || !pastedNumbers.trim()} className="btn-outline min-h-10">Use pasted numbers</button></div>
           </div>
 
           <div className="mt-5 space-y-3">

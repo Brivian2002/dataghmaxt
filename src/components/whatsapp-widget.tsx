@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
+import { useDraggableControl } from "@/lib/use-draggable-control";
 
 type ResellerWidgetStore = { username: string; name: string; logoUrl: string | null; whatsapp: string | null; supportPhone: string | null };
 
@@ -14,28 +15,17 @@ type ResellerWidgetStore = { username: string; name: string; logoUrl: string | n
 export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [teaser, setTeaser] = useState(false);
+  const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
+  const dashboardPath = pathname.startsWith("/admin") || pathname.startsWith("/reseller") || pathname.startsWith("/dashboard-preview");
+  const drag = useDraggableControl(`dgh:control:whatsapp:${dashboardPath ? "dashboard" : store?.username ?? (firstSegment || "main")}`, { bottom: 16, right: 16, size: 56 });
+  const buttonStyle = drag.style ? { ...drag.style, zIndex: 60 } : undefined;
+  const panelStyle = drag.panelStyle(336);
 
   useEffect(() => {
-    const dismissedAt = Number(window.localStorage.getItem(`dgh-wa-teaser-dismissed-at:${store?.username ?? "main"}`) ?? 0);
-    const timer = window.setTimeout(() => {
-      if (Date.now() - dismissedAt > 24 * 60 * 60 * 1000) setTeaser(true);
-    }, 3500);
-    return () => window.clearTimeout(timer);
-  }, [store?.username]);
-
-  useEffect(() => {
-    const close = () => { setOpen(false); setTeaser(false); };
+    const close = () => setOpen(false);
     window.addEventListener("dgh:close-whatsapp", close);
     return () => window.removeEventListener("dgh:close-whatsapp", close);
   }, []);
-
-  function dismissTeaser() {
-    window.localStorage.setItem(`dgh-wa-teaser-dismissed-at:${store?.username ?? "main"}`, String(Date.now()));
-    setTeaser(false);
-  }
-
-  const firstSegment = pathname.split("/").filter(Boolean)[0] ?? "";
   const reservedTopLevel = new Set([
     "about", "admin", "api", "blog", "buy", "contact", "login", "marketplace", "orders", "register", "reseller", "resellers", "track",
     "privacy", "terms", "refunds", "checkout", "payment", "pay", "webhooks", "cron", "products", "public", "auth",
@@ -49,9 +39,9 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
     : `${BRAND.whatsappChatUrl}&text=${encodeURIComponent("Hello DataGHmart, I need help with a data bundle.")}`;
 
   return (
-    <div className="fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <>
       {open ? (
-        <div className="w-[19rem] overflow-hidden rounded-3xl border border-brand-line bg-white shadow-card animate-fadeUp sm:w-[21rem]">
+        <div style={panelStyle} className={`w-[min(21rem,calc(100vw-1.5rem))] overflow-hidden rounded-3xl border border-brand-line bg-white shadow-card animate-fadeUp ${panelStyle ? "" : "fixed bottom-[5.25rem] right-4 z-[80]"}`}>
           <div className="flex items-center gap-3 bg-[#075E54] px-5 py-4 text-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={store?.logoUrl || "/logo.jpg"} alt={store ? `${store.name} logo` : "DataGHmart"} className="h-11 w-11 rounded-full object-cover ring-2 ring-white/60" />
@@ -84,7 +74,6 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
               href={chatUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={dismissTeaser}
               className="flex items-center gap-3 rounded-2xl border border-brand-line px-4 py-3 transition-colors hover:border-emerald-400 hover:bg-emerald-50"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#25D366]/15 text-emerald-600">
@@ -100,7 +89,6 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
               href={BRAND.whatsappChannelUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={dismissTeaser}
               className="flex items-center gap-3 rounded-2xl border border-brand-line px-4 py-3 transition-colors hover:border-brand-gold hover:bg-brand-gold/10"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-gold/20 text-brand-goldHover">
@@ -123,29 +111,23 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
         </div>
       ) : null}
 
-      {teaser && !open ? (
-        <div className="relative flex items-center gap-2 rounded-2xl border border-brand-line bg-white px-4 py-2.5 shadow-card animate-fadeUp">
-          <button
-            type="button"
-            aria-label="Dismiss"
-            onClick={dismissTeaser}
-            className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full border border-brand-line bg-white text-brand-muted shadow-sm hover:text-brand-navy"
-          >
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-          </button>
-          <span className="text-sm font-semibold text-brand-navy">Need help? Chat with {store?.name ?? "us"}</span>
-        </div>
-      ) : null}
-
       <button
         type="button"
-        aria-label="Open WhatsApp support"
-        onClick={() => {
+        aria-label={open ? "Close WhatsApp options" : "Open WhatsApp support"}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
+        title="Drag to move · Alt + arrow keys to reposition"
+        onPointerDown={drag.onPointerDown}
+        onPointerMove={drag.onPointerMove}
+        onPointerUp={drag.onPointerUp}
+        onPointerCancel={drag.onPointerCancel}
+        onKeyDown={drag.onKeyDown}
+        onClick={(event) => {
+          if (drag.onClick(event)) return;
           window.dispatchEvent(new Event("dgh:close-customer-support"));
           setOpen((v) => !v);
-          dismissTeaser();
         }}
-        className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-card transition-transform hover:scale-105 active:scale-95"
+        style={buttonStyle}
+        className={`relative flex h-14 w-14 touch-none items-center justify-center rounded-full bg-[#25D366] text-white shadow-card transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:ring-offset-2 ${buttonStyle ? "" : "fixed bottom-4 right-4 z-[60]"}`}
       >
         {!open ? <span className="absolute inset-0 animate-ping2 rounded-full bg-[#25D366]/60" aria-hidden="true" /> : null}
         {open ? (
@@ -154,6 +136,6 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
           <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.2L2 22l4.9-1.6A9.9 9.9 0 1 0 12.04 2Zm5.8 14.2c-.3.8-1.5 1.5-2.1 1.5-.6.1-1.3.1-2-.1a17 17 0 0 1-3.6-1.6 13.6 13.6 0 0 1-4-4.3c-.4-.7-.9-1.6-.9-2.5s.5-1.7.9-2c.3-.3.6-.4.9-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.4-.1.7a10.6 10.6 0 0 0 4.7 4.1c.3.1.5.1.7-.1l1.2-1.4c.2-.3.4-.3.7-.2l2.1 1c.3.2.5.3.6.4.1.3.1.9-.2 1.6Z"/></svg>
         )}
       </button>
-    </div>
+    </>
   );
 }

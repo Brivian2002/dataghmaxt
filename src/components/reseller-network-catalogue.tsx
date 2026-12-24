@@ -7,17 +7,22 @@ import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { StorefrontProduct, MashupPackage } from "@/lib/current-store";
 import { BuyFlow } from "@/components/buy-flow";
 
-type NetworkKey = "MTN" | "TELECEL" | "AIRTIME" | "3GO" | "MASHUP" | "BULK" | "AIRTELTIGO";
+type NetworkKey = "MTN" | "TELECEL" | "MASHUP" | "BULK" | "AIRTELTIGO";
 const FILTERS: { key: NetworkKey; label: string; short: string; chip: string }[] = [
   { key: "MTN", label: "MTN", short: "M", chip: "bg-[#FFCC00] text-black" },
   { key: "TELECEL", label: "Telecel", short: "T", chip: "bg-[#E60000] text-white" },
-  { key: "AIRTIME", label: "Airtime", short: "A", chip: "bg-emerald-600 text-white" },
-  { key: "3GO", label: "3Go", short: "3", chip: "bg-indigo-600 text-white" },
   { key: "MASHUP", label: "MashUp", short: "M+", chip: "bg-brand-gold text-brand-navy" },
   { key: "BULK", label: "Bulk Purchase", short: "+", chip: "bg-brand-navy text-white" },
   { key: "AIRTELTIGO", label: "AirtelTigo", short: "AT", chip: "bg-[#0066B3] text-white" },
 ];
-const NETWORK_CARDS = FILTERS.filter((item) => ["MTN", "TELECEL", "AIRTELTIGO", "MASHUP"].includes(item.key));
+const NETWORK_CARD_ORDER: NetworkKey[] = ["MTN", "TELECEL", "AIRTELTIGO", "MASHUP"];
+const NETWORK_CARDS = NETWORK_CARD_ORDER.map((key) => FILTERS.find((item) => item.key === key)!);
+const NETWORK_LOGOS: Record<"MTN" | "TELECEL" | "AIRTELTIGO" | "MASHUP", string> = {
+  MTN: "/network-logos/mtn.svg",
+  TELECEL: "/network-logos/telecel.png",
+  AIRTELTIGO: "/network-logos/airteltigo.webp",
+  MASHUP: "/network-logos/mtn.svg",
+};
 const NETWORK_NAMES: Record<string, string> = { MTN: "MTN", TELECEL: "Telecel", AIRTELTIGO: "AirtelTigo" };
 
 export function ResellerNetworkCatalogue({ products, mashupPackages, username, storeName, resellerCode, initialNetwork = null, allowUrlResellerCode = true }: {
@@ -66,19 +71,22 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
           </div>
           <span className="rounded-full border border-brand-line bg-white px-3 py-1.5 text-xs font-bold text-brand-muted">Live catalogue</span>
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {NETWORK_CARDS.map((network) => {
             const offers = count(network.key);
             const price = startPrice(network.key);
             return (
-              <button key={network.key} type="button" aria-pressed={selected === network.key} onClick={() => { chooseNetwork(network.key); document.getElementById("reseller-bundles")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`group min-w-0 rounded-2xl border p-3.5 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:p-4 ${selected === network.key ? "border-brand-gold bg-brand-goldLight/30 ring-1 ring-brand-gold/40" : "border-brand-line bg-white"}`}>
-                <span className="flex items-start justify-between gap-2">
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black ${network.chip}`}>{network.short}</span>
-                  <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-mist text-brand-navy transition group-hover:bg-brand-gold">↗</span>
+              <button key={network.key} type="button" aria-pressed={selected === network.key} onClick={() => { chooseNetwork(network.key); document.getElementById("reseller-bundles")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`group flex min-h-[104px] min-w-0 items-center gap-3 rounded-2xl border p-3 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:gap-4 sm:p-4 ${selected === network.key ? "border-brand-gold bg-brand-goldLight/30 ring-1 ring-brand-gold/40" : "border-brand-line bg-white"}`}>
+                <span className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-brand-line bg-white p-2 sm:h-16 sm:w-24">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={NETWORK_LOGOS[network.key as keyof typeof NETWORK_LOGOS]} alt={network.key === "MASHUP" ? "MTN logo for MashUp" : `${network.label} logo`} className="max-h-full max-w-full object-contain" />
                 </span>
-                <span className="mt-3 block truncate text-sm font-extrabold text-brand-navy sm:text-base">{network.label}</span>
-                <span className="mt-1 block text-xs text-brand-muted">{offers} {offers === 1 ? "offer" : "offers"}</span>
-                <span className="mt-3 block border-t border-brand-line/70 pt-2.5 text-xs text-brand-muted">{price === null ? "Currently unavailable" : <>From <strong className="text-sm text-brand-navy">{formatGHCFrom(price)}</strong></>}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-extrabold text-brand-navy sm:text-base">{network.label}</span>
+                  <span className="mt-1 block text-xs text-brand-muted">{offers} {offers === 1 ? "offer" : "offers"}</span>
+                  <span className="mt-2 block text-xs text-brand-muted">{price === null ? "Currently unavailable" : <>From <strong className="text-sm text-brand-navy">{formatGHCFrom(price)}</strong></>}</span>
+                </span>
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-mist text-brand-navy transition group-hover:bg-brand-gold">↗</span>
               </button>
             );
           })}

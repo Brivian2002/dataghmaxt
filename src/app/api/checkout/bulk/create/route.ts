@@ -31,6 +31,9 @@ export const POST = withPublic(async (req: NextRequest) => {
   if (ordered.some((quote) => !quote || quote.status !== "active" || quote.expiresAt < new Date())) return err("One or more quotes expired - please review prices again", 422, "quote_expired");
   const validQuotes = ordered as NonNullable<(typeof ordered)[number]>[];
   if (validQuotes.some((quote) => !["MTN", "TELECEL", "AIRTELTIGO"].includes(quote.product.network))) return err("Only standard bundles can use bulk checkout", 422);
+  const normalizedPhones = validQuotes.map((quote) => normalizeGhanaPhone(quote.customerPhone)).filter((phone): phone is string => Boolean(phone));
+  if (normalizedPhones.length !== validQuotes.length) return err("One or more recipient numbers are invalid. Refresh the basket and try again.", 422, "phone_invalid");
+  if (new Set(normalizedPhones).size !== normalizedPhones.length) return err("Each recipient number must be different", 422, "duplicate_recipient");
 
   const lines = [] as Array<{ quote: typeof validQuotes[number]; phone: string; recipientName: string | null; basePriceMinor: number; costMinor: number; supplierId: string }>;
   for (let i = 0; i < validQuotes.length; i++) {

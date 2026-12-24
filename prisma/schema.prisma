@@ -706,6 +706,8 @@ model ChatConversation {
   id          String   @id @default(cuid())
   subject     String   @default("Support")
   status      String   @default("open") // open | waiting_customer | resolved | closed
+  archivedAt DateTime?
+  archivedBy String?
   createdById String
   guestTokenHash      String?
   guestTokenExpiresAt DateTime?
@@ -722,6 +724,7 @@ model ChatConversation {
   @@index([resellerId, updatedAt])
   @@index([customerId, updatedAt])
   @@index([status, updatedAt])
+  @@index([archivedAt, updatedAt])
 }
 
 model ChatMessage {

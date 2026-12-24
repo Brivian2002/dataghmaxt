@@ -72,7 +72,7 @@ export const POST = withPublic(async (req: NextRequest) => {
       ? activeConversation!
       : await tx.chatConversation.create({ data: { subject: `${name} (${normalizedPhone}) — ${reseller ? `${reseller.storeName ?? "Store"} customer support` : "Main store customer support"}`, createdById: userId, resellerId: reseller?.id ?? null, status: "open", guestTokenHash: tokenHash(rawToken), guestTokenExpiresAt: new Date(Date.now() + GUEST_TOKEN_TTL_MS) }, select: { id: true } });
     const message = await tx.chatMessage.create({ data: { conversationId: conversation.id, senderId: userId, body: report }, select: { id: true } });
-    await tx.chatConversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date(), status: "open", ...(canContinue ? { guestTokenHash: tokenHash(rawToken), guestTokenExpiresAt: new Date(Date.now() + GUEST_TOKEN_TTL_MS) } : {}) } });
+    await tx.chatConversation.update({ where: { id: conversation.id }, data: { updatedAt: new Date(), status: "open", archivedAt: null, archivedBy: null, ...(canContinue ? { guestTokenHash: tokenHash(rawToken), guestTokenExpiresAt: new Date(Date.now() + GUEST_TOKEN_TTL_MS) } : {}) } });
     const uniqueRecipients = [...new Set(recipients)].filter((id) => id !== userId);
     if (uniqueRecipients.length) await tx.chatNotification.createMany({ data: uniqueRecipients.map((userId) => ({ userId, conversationId: conversation.id, type: "customer_message" })) });
     return { kind: "ok" as const, conversationId: conversation.id, messageId: message.id, token: rawToken };
@@ -99,7 +99,7 @@ export const PATCH = withPublic(async (req: NextRequest) => {
   const recipients = reseller?.status === "active" && reseller.user.status === "active" ? [reseller.userId] : await adminIds();
   const message = await db.$transaction(async (tx) => {
     const created = await tx.chatMessage.create({ data: { conversationId: conversation.id, senderId: stored.createdById!, body: text }, select: { id: true, body: true, createdAt: true } });
-    await tx.chatConversation.update({ where: { id: conversation.id }, data: { status: "open", updatedAt: new Date() } });
+    await tx.chatConversation.update({ where: { id: conversation.id }, data: { status: "open", updatedAt: new Date(), archivedAt: null, archivedBy: null } });
     const uniqueRecipients = [...new Set(recipients)].filter((id) => id !== stored.createdById);
     if (uniqueRecipients.length) await tx.chatNotification.createMany({ data: uniqueRecipients.map((userId) => ({ userId, conversationId: conversation.id, type: "customer_message" })) });
     return created;

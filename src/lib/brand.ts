@@ -9,7 +9,7 @@ export const BRAND = {
   heroBadge: "Ghana's trusted data marketplace",
   heroTitle: "Fast and Affordable Data for Everyone",
   heroSubtitle:
-    "Buy MTN, Telecel and AirtelTigo bundles at live prices with guest checkout and quick delivery across Ghana.",
+    "DataGHmart is a Ghana-based online store for MTN, Telecel and AirtelTigo data bundles, with live prices and order tracking.",
   deliveryPromise: "Delivery may take less than 30 minutes, or longer during system or network issues.",
   resellerHook: "Earn with every bundle you sell",
   communityLine: "Join the DataGHmart WhatsApp channel",

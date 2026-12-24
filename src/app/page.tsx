@@ -25,7 +25,7 @@ const FAQS = [
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: { absolute: "DataGHmart | Buy Ghana Data Bundles Online" },
-  description: "Buy MTN, Telecel and AirtelTigo data bundles in Ghana. Compare current prices on DataGHmart, pay by mobile money or card and track your order.",
+  description: "DataGHmart is a Ghana-based online store for MTN, Telecel and AirtelTigo data bundles. Compare live prices and track orders.",
   alternates: { canonical: "/" },
 };
 

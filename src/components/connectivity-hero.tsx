@@ -44,10 +44,10 @@ export function ConnectivityHero({
           </div>
           <p className="connectivity-badge">{badge}</p>
           <h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.02] tracking-tight text-[#101827] sm:text-6xl">
-            {storeName === BRAND.name ? <>Ghana data bundles.<br /><span className="text-[#075985]">Stay connected.</span></> : <>{storeName}<br /><span className="text-[#075985]">keeps you connected.</span></>}
+            {storeName === BRAND.name ? <>{BRAND.name}.<br /><span className="text-[#075985]">Ghana data bundles.</span></> : <>{storeName}<br /><span className="text-[#075985]">keeps you connected.</span></>}
           </h1>
           <p className="mt-5 max-w-xl text-base font-semibold leading-relaxed text-[#24344a] sm:text-lg">{tagline || "Affordable Ghana data bundles, secure checkout and support when you need it."}</p>
-          {about ? <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#24344a]/80">{about}</p> : null}
+          {storeName === BRAND.name ? <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#24344a]/80">DataGHmart (also written “Data GH Mart”) is a Ghana-based online store for MTN, Telecel and AirtelTigo mobile data bundles.</p> : about ? <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#24344a]/80">{about}</p> : null}
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={buyHref} className="connectivity-primary">Buy data now <span aria-hidden="true">→</span></Link>
             <Link href={trackHref} className="connectivity-secondary">Track an order</Link>

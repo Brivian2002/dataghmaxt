@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { PaymentPill, SupplierPill, Badge, StatCard } from "@/components/ui";
 import { ReconcileButton } from "@/components/admin-actions";
@@ -9,8 +10,16 @@ import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export const metadata = { title: "Orders" };
 
-const PAYMENT_FILTERS = ["created", "awaiting_payment", "payment_pending", "payment_verified", "payment_failed", "abandoned"] as const;
+const PAYMENT_FILTERS = ["created", "awaiting_payment", "payment_pending", "payment_verified", "payment_failed", "abandoned", "refund_pending", "refunded", "chargeback"] as const;
 const FULFILMENT_FILTERS = ["none", "dispatch_pending", "supplier_processing", "completed", "supplier_failed", "manual_review", "cancelled"] as const;
+const PAYMENT_GROUP_FILTERS = ["verified", "pending", "failed", "all"] as const;
+type PaymentGroup = (typeof PAYMENT_GROUP_FILTERS)[number];
+const PAYMENT_GROUP_STATUSES: Record<PaymentGroup, readonly string[] | null> = {
+  verified: ["payment_verified"],
+  pending: ["created", "awaiting_payment", "payment_pending"],
+  failed: ["payment_failed", "abandoned"],
+  all: null,
+};
 
 function Detail({ label, value, emphasis = false }: { label: string; value: string; emphasis?: boolean }) {
   return (
@@ -21,9 +30,15 @@ function Detail({ label, value, emphasis = false }: { label: string; value: stri
   );
 }
 
-export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; fulfilment?: string; store?: string; network?: string; reference?: string; from?: string; to?: string; view?: string }> }) {
+export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<{ payment?: string; paymentGroup?: string; fulfilment?: string; store?: string; network?: string; reference?: string; from?: string; to?: string; view?: string }> }) {
   const params = await searchParams;
-  const payment = PAYMENT_FILTERS.includes(params?.payment as typeof PAYMENT_FILTERS[number]) ? params?.payment : undefined;
+  const requestedPayment = PAYMENT_FILTERS.includes(params?.payment as typeof PAYMENT_FILTERS[number]) ? params?.payment as typeof PAYMENT_FILTERS[number] : undefined;
+  const requestedGroup = params?.paymentGroup as PaymentGroup | undefined;
+  let paymentGroup: PaymentGroup = requestedGroup && PAYMENT_GROUP_FILTERS.includes(requestedGroup) ? requestedGroup : params?.view === "history" ? "all" : "verified";
+  if (requestedPayment && paymentGroup !== "all" && !PAYMENT_GROUP_STATUSES[paymentGroup]?.includes(requestedPayment)) {
+    paymentGroup = PAYMENT_GROUP_FILTERS.find((group) => PAYMENT_GROUP_STATUSES[group]?.includes(requestedPayment)) ?? "all";
+  }
+  const payment = requestedPayment;
   const fulfilment = FULFILMENT_FILTERS.includes(params?.fulfilment as typeof FULFILMENT_FILTERS[number]) ? params?.fulfilment : undefined;
   const store = ["main", "reseller"].includes(params?.store ?? "") ? params?.store : undefined;
   const network = ["MTN", "TELECEL", "AIRTELTIGO"].includes(params?.network ?? "") ? params?.network : undefined;
@@ -32,11 +47,13 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
   const toDate = params?.to && /^\d{4}-\d{2}-\d{2}$/.test(params.to) ? new Date(`${params.to}T00:00:00.000Z`) : null;
   const to = toDate && Number.isFinite(toDate.getTime()) ? new Date(toDate.getTime() + 24 * 60 * 60 * 1000) : null;
   const createdAt = from || to ? { ...(from && Number.isFinite(from.getTime()) ? { gte: from } : {}), ...(to ? { lt: to } : {}) } : undefined;
-  const historyView = params?.view === "history";
   const allWhere = { adminDeletedAt: null };
-  const baseWhere = { ...allWhere, ...(!historyView ? { paymentStatus: { in: ["payment_verified", "refund_pending", "refunded", "chargeback"] } } : {}) };
+  const paymentConditions: Prisma.InternalOrderWhereInput[] = [];
+  const groupStatuses = PAYMENT_GROUP_STATUSES[paymentGroup];
+  if (groupStatuses) paymentConditions.push({ paymentStatus: { in: [...groupStatuses] } });
+  if (payment) paymentConditions.push({ paymentStatus: payment });
   const orders = await db.internalOrder.findMany({
-    where: { ...baseWhere, ...(payment ? { paymentStatus: payment } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}), ...(network ? { network } : {}), ...(reference ? { publicReference: { contains: reference } } : {}), ...(createdAt ? { createdAt } : {}) },
+    where: { ...allWhere, ...(paymentConditions.length ? { AND: paymentConditions } : {}), ...(fulfilment ? { supplierStatus: fulfilment } : {}), ...(store ? { resellerId: store === "main" ? null : { not: null } } : {}), ...(network ? { network } : {}), ...(reference ? { publicReference: { contains: reference } } : {}), ...(createdAt ? { createdAt } : {}) },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
@@ -47,10 +64,11 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
       intents: { orderBy: { createdAt: "desc" }, select: { provider: true, providerReference: true, status: true } },
     },
   });
-  const [totalOrders, paymentVerified, paymentPending, processing, delivered, failed, attention] = await Promise.all([
+  const [totalOrders, paymentVerified, paymentPending, paymentFailed, processing, delivered, orderFailures, attention] = await Promise.all([
     db.internalOrder.count({ where: allWhere }),
     db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified" } }),
     db.internalOrder.count({ where: { ...allWhere, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } } }),
+    db.internalOrder.count({ where: { ...allWhere, paymentStatus: { in: ["payment_failed", "abandoned"] } } }),
     db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified", supplierStatus: { in: ["dispatch_pending", "supplier_processing"] } } }),
     db.internalOrder.count({ where: { ...allWhere, paymentStatus: "payment_verified", supplierStatus: "completed" } }),
     db.internalOrder.count({ where: { ...allWhere, OR: [{ paymentStatus: "payment_failed" }, { supplierStatus: "supplier_failed" }] } }),
@@ -69,6 +87,18 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
   const resellerById = new Map(resellerRows.map((r) => [r.id, r]));
   const ledger = await ledgerByOrder(orders.map((o) => o.id));
   const heldOrders = orders.filter((o) => o.supplierStatus === "manual_review");
+  const groupHeading: Record<PaymentGroup, string> = {
+    verified: "Payment-verified orders",
+    pending: "Orders with pending payment",
+    failed: "Orders with failed payment",
+    all: "All payment history",
+  };
+  const groupDescription: Record<PaymentGroup, string> = {
+    verified: "Only orders whose payment has been confirmed by the provider.",
+    pending: "Orders still awaiting payment confirmation.",
+    failed: "Provider-reported payment failures and abandoned checkouts.",
+    all: "All payment states, including refunds, chargebacks, and unclassified records.",
+  };
 
   return (
     <div className="space-y-6">
@@ -89,14 +119,31 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         <StatCard label="Payment pending" value={String(paymentPending)} />
         <StatCard label="In progress" value={String(processing)} />
         <StatCard label="Delivered" value={String(delivered)} />
-        <StatCard label="Failed" value={String(failed)} />
+        <StatCard label="Order failures" value={String(orderFailures)} hint="Payment or supplier failure" />
         <StatCard label="Needs attention" value={String(attention)} hint="Manual review or unresolved supplier attempt" />
       </section>
 
-      <div className="flex gap-2"><Link href="/admin/orders" className={`btn-sm ${!historyView ? "btn-gold" : "btn-outline-dark"}`}>Verified orders</Link><Link href="/admin/orders?view=history" className={`btn-sm ${historyView ? "btn-gold" : "btn-outline-dark"}`}>Payment audit history</Link></div>
+      <nav aria-label="Classify orders by payment status" className="admin-card p-3">
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+          {([
+            { key: "verified", label: "Verified", detail: "Provider confirmed", count: paymentVerified },
+            { key: "pending", label: "Pending", detail: "Awaiting confirmation", count: paymentPending },
+            { key: "failed", label: "Failed", detail: "Failed or abandoned", count: paymentFailed },
+            { key: "all", label: "All history", detail: "Includes refunds and chargebacks", count: totalOrders },
+          ] as const).map((group) => {
+            const selected = paymentGroup === group.key;
+            return (
+              <Link key={group.key} href={`/admin/orders?paymentGroup=${group.key}`} aria-current={selected ? "page" : undefined} className={`rounded-xl border px-3 py-3 transition ${selected ? "border-brand-goldLight/40 bg-brand-goldLight/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+                <span className="flex items-center justify-between gap-2"><span className="text-sm font-extrabold text-white">{group.label}</span><span className="rounded-full bg-black/20 px-2 py-0.5 text-xs font-bold text-slate-200">{group.count}</span></span>
+                <span className="mt-1 block text-[11px] text-slate-400">{group.detail}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
 
       <form className="admin-card p-4 sm:p-5" action="/admin/orders">
-        {historyView ? <input type="hidden" name="view" value="history" /> : null}
+        <input type="hidden" name="paymentGroup" value={paymentGroup} />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="text-sm font-extrabold text-white">Find orders</h2><p className="mt-1 text-xs text-slate-500">Combine filters to narrow the list.</p></div>
           <Link href="/admin/orders" className="text-xs font-semibold text-slate-400 underline decoration-white/20 underline-offset-4 hover:text-white">Clear all</Link>
@@ -125,11 +172,11 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
 
       <section aria-label="Order list" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2 px-1">
-          <div><h2 className="text-lg font-extrabold text-white">Recent orders</h2><p className="mt-1 text-xs text-slate-500">Newest first · detailed diagnostics are available inside each order card.</p></div>
+          <div><h2 className="text-lg font-extrabold text-white">{groupHeading[paymentGroup]}</h2><p className="mt-1 text-xs text-slate-500">{groupDescription[paymentGroup]} Newest first · detailed diagnostics are available inside each order card.</p></div>
           {orders.length > 0 ? <span className="text-xs text-slate-500">{orders.length} result{orders.length === 1 ? "" : "s"}</span> : null}
         </div>
         {orders.length === 0 ? (
-          <div className="admin-card px-5 py-14 text-center"><p className="text-base font-bold text-white">No orders match these filters</p><p className="mt-2 text-sm text-slate-400">Try changing or clearing one or more filters.</p><Link href="/admin/orders" className="btn-outline-dark btn-sm mt-5 inline-flex">Show all orders</Link></div>
+          <div className="admin-card px-5 py-14 text-center"><p className="text-base font-bold text-white">No orders match these filters</p><p className="mt-2 text-sm text-slate-400">Try changing or clearing one or more filters.</p><Link href="/admin/orders?paymentGroup=all" className="btn-outline-dark btn-sm mt-5 inline-flex">Show all payment history</Link></div>
         ) : orders.map((o) => {
           const unresolved = o.attempts.some((a) => ["ambiguous", "duplicate_pending", "submitted"].includes(a.status));
           const canRetryDispatch = o.paymentStatus === "payment_verified" && o.supplierStatus === "dispatch_pending";
@@ -194,7 +241,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         })}
       </section>
 
-      <p className="max-w-5xl text-xs leading-relaxed text-slate-500">Default view contains orders with verified payment, including refunded/chargeback records for audit. Use Payment audit history to inspect failed, pending, or otherwise unverifiable attempts. Profit is recognized only for verified orders; admin profit stays unknown when exact gateway-fee or cost data is unavailable.</p>
+      <p className="max-w-5xl text-xs leading-relaxed text-slate-500">Payment groups use the order’s paymentStatus only: verified is provider-confirmed, pending includes created/awaiting/payment-pending, failed includes failed or abandoned, and all history includes refunds and chargebacks. Supplier delivery failures remain separate from payment failure. Profit is recognized only for verified orders; admin profit stays unknown when exact gateway-fee or cost data is unavailable.</p>
     </div>
   );
 }

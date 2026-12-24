@@ -7,10 +7,19 @@ import { maskPhone } from "@/lib/phone";
 import { syncStoreTransactionsForReseller } from "@/lib/store-transactions";
 import { ResellerOrdersRefresh } from "@/components/reseller-orders-refresh";
 
+const PAYMENT_GROUP_FILTERS = ["verified", "pending", "failed", "all"] as const;
+type PaymentGroup = (typeof PAYMENT_GROUP_FILTERS)[number];
+const PAYMENT_GROUP_STATUSES: Record<PaymentGroup, readonly string[] | null> = {
+  verified: ["payment_verified"],
+  pending: ["created", "awaiting_payment", "payment_pending"],
+  failed: ["payment_failed", "abandoned"],
+  all: null,
+};
+
 export const metadata = { title: "My Orders" };
 export const dynamic = "force-dynamic";
 
-export default async function ResellerOrdersPage({ searchParams }: { searchParams?: Promise<{ view?: string }> }) {
+export default async function ResellerOrdersPage({ searchParams }: { searchParams?: Promise<{ paymentGroup?: string; view?: string }> }) {
   const user = await getSessionUser();
   if (!user) return null;
   const reseller = await db.reseller.findUnique({ where: { userId: user?.id ?? "" } });
@@ -20,21 +29,45 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
   // against the store's authenticated transaction feed before listing orders.
   await syncStoreTransactionsForReseller(reseller.id).catch(() => null);
 
-  const historyView = (await searchParams)?.view === "history";
+  const params = await searchParams;
+  const requestedGroup = params?.paymentGroup as PaymentGroup | undefined;
+  const paymentGroup: PaymentGroup = requestedGroup && PAYMENT_GROUP_FILTERS.includes(requestedGroup) ? requestedGroup : params?.view === "history" ? "all" : "verified";
+  const groupStatuses = PAYMENT_GROUP_STATUSES[paymentGroup];
   const orders = await db.internalOrder.findMany({
-    where: { resellerId: reseller.id, ...(!historyView ? { paymentStatus: { in: ["payment_verified", "refund_pending", "refunded", "chargeback"] } } : {}) },
+    where: { resellerId: reseller.id, ...(groupStatuses ? { paymentStatus: { in: [...groupStatuses] } } : {}) },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { customer: { select: { normalizedPhone: true, name: true } } },
   });
-  const [ledgerRows, verifiedSales, allOrderCount] = await Promise.all([
+  const [ledgerRows, verifiedSales, verifiedOrderCount, pendingOrderCount, failedOrderCount, allOrderCount] = await Promise.all([
     db.resellerEarningsLedger.findMany({ where: { resellerId: reseller.id, orderId: { in: orders.map((o) => o.id) } }, select: { orderId: true, creditMinor: true, debitMinor: true } }),
     db.internalOrder.aggregate({ where: { resellerId: reseller.id, paymentStatus: "payment_verified" }, _sum: { sellingPriceMinor: true } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: "payment_verified" } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: { in: ["created", "awaiting_payment", "payment_pending"] } } }),
+    db.internalOrder.count({ where: { resellerId: reseller.id, paymentStatus: { in: ["payment_failed", "abandoned"] } } }),
     db.internalOrder.count({ where: { resellerId: reseller.id } }),
   ]);
   const creditByOrder = new Map<string, number>();
   for (const row of ledgerRows) if (row.orderId) creditByOrder.set(row.orderId, (creditByOrder.get(row.orderId) ?? 0) + row.creditMinor - row.debitMinor);
   const totalSalesMinor = verifiedSales._sum.sellingPriceMinor ?? 0;
+  const groupHeading: Record<PaymentGroup, string> = {
+    verified: "Payment-verified orders",
+    pending: "Orders with pending payment",
+    failed: "Orders with failed payment",
+    all: "All payment history",
+  };
+  const groupDescription: Record<PaymentGroup, string> = {
+    verified: "Only payments confirmed by the provider.",
+    pending: "Payments still awaiting provider confirmation.",
+    failed: "Provider-reported payment failures and abandoned checkouts.",
+    all: "Every payment state, including refunds and chargebacks.",
+  };
+  const groupCounts: Record<PaymentGroup, number> = {
+    verified: verifiedOrderCount,
+    pending: pendingOrderCount,
+    failed: failedOrderCount,
+    all: allOrderCount,
+  };
 
   return (
     <div className="space-y-5">
@@ -46,7 +79,26 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
         </div>
         <ResellerOrdersRefresh />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-2"><Link href="/reseller/orders" className={`btn-sm ${!historyView ? "btn-gold" : "btn-outline-dark"}`}>Verified orders</Link><Link href="/reseller/orders?view=history" className={`btn-sm ${historyView ? "btn-gold" : "btn-outline-dark"}`}>Payment history</Link></div><span className="text-xs text-slate-400">{historyView ? `${allOrderCount} lifetime orders` : `${orders.length} verified records shown`}</span></div>
+      <nav aria-label="Classify orders by payment status" className="admin-card p-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {([
+            { key: "verified", label: "Verified", detail: "Provider confirmed" },
+            { key: "pending", label: "Pending", detail: "Awaiting confirmation" },
+            { key: "failed", label: "Failed", detail: "Failed or abandoned" },
+            { key: "all", label: "All history", detail: "Includes refunds and chargebacks" },
+          ] as const).map((group) => {
+            const selected = paymentGroup === group.key;
+            return (
+              <Link key={group.key} href={`/reseller/orders?paymentGroup=${group.key}`} aria-current={selected ? "page" : undefined} className={`rounded-xl border px-3 py-3 transition ${selected ? "border-brand-goldLight/40 bg-brand-goldLight/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+                <span className="flex items-center justify-between gap-2"><span className="text-sm font-extrabold text-white">{group.label}</span><span className="rounded-full bg-black/20 px-2 py-0.5 text-xs font-bold text-slate-200">{groupCounts[group.key]}</span></span>
+                <span className="mt-1 block text-[11px] text-slate-400">{group.detail}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+      <section aria-label="Reseller order list" className="space-y-3">
+        <div className="px-1"><h2 className="text-lg font-extrabold text-white">{groupHeading[paymentGroup]}</h2><p className="mt-1 text-xs text-slate-500">{groupDescription[paymentGroup]} Newest first · up to 100 shown. Supplier delivery status is listed separately.</p></div>
       <div className="admin-card overflow-hidden">
         <div className="divide-y divide-white/10 lg:hidden">
           {orders.map((o) => {
@@ -74,7 +126,7 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
               </div>
             </article>;
           })}
-          {orders.length === 0 ? <p className="p-5 text-sm text-slate-400">No orders yet.</p> : null}
+          {orders.length === 0 ? <p className="p-5 text-sm text-slate-400">No orders in this payment category yet.</p> : null}
         </div>
         <div className="hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[860px]">
@@ -115,12 +167,13 @@ export default async function ResellerOrdersPage({ searchParams }: { searchParam
               );
             })}
             {orders.length === 0 ? (
-              <tr><td className="td text-slate-400" colSpan={8}>No orders yet.</td></tr>
+              <tr><td className="td text-slate-400" colSpan={8}>No orders in this payment category yet.</td></tr>
             ) : null}
           </tbody>
         </table>
         </div>
       </div>
+      </section>
       <p className="text-xs text-slate-400">
         Profit is the net amount recorded in your order ledger after payment verification (base-priced referral sales earn the configured
         {(reseller.commissionBp / 100).toFixed(1)}% commission). Verified sales so far: {formatGHS(totalSalesMinor)}.

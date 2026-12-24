@@ -1,0 +1,15 @@
+# DataGHmart
+
+> DataGHmart (also written as “Data GH Mart”) is a Ghana-based online store for MTN, Telecel and AirtelTigo mobile data bundles. The public site provides bundle information, prices and order tracking.
+
+Base URL: https://dataghmart.vercel.app/
+
+The preferred business name is DataGHmart. “Data GH Mart” is an alternate written form of the same brand. The business serves the Ghana market and offers mobile data bundles across MTN, Telecel and AirtelTigo networks.
+
+## Public pages
+
+- [Homepage](https://dataghmart.vercel.app/): DataGHmart’s public storefront and brand identity.
+- [About](https://dataghmart.vercel.app/about): Public information about the business.
+- [Buy data bundles](https://dataghmart.vercel.app/buy): Public buying information and bundle catalogue.
+- [Resellers](https://dataghmart.vercel.app/resellers): Public information about the reseller programme.
+- [Contact](https://dataghmart.vercel.app/contact): Public support and contact options.

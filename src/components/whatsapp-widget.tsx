@@ -127,7 +127,7 @@ export function WhatsAppWidget({ store }: { store?: ResellerWidgetStore }) {
           setOpen((v) => !v);
         }}
         style={buttonStyle}
-        className={`relative flex h-14 w-14 touch-none items-center justify-center rounded-full bg-[#25D366] text-white shadow-card transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:ring-offset-2 ${buttonStyle ? "" : "fixed bottom-4 right-4 z-[60]"}`}
+        className={`flex h-14 w-14 touch-none items-center justify-center rounded-full bg-[#25D366] text-white shadow-card transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:ring-offset-2 ${buttonStyle ? "" : "fixed bottom-4 right-4 z-[60]"}`}
       >
         {!open ? <span className="absolute inset-0 animate-ping2 rounded-full bg-[#25D366]/60" aria-hidden="true" /> : null}
         {open ? (

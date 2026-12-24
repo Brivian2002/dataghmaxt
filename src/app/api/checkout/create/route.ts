@@ -110,27 +110,47 @@ export const POST = withPublic(async (req: NextRequest) => {
       provider = "paystack";
       checkoutUrl = checkout.checkoutUrl;
     } else {
-      // The admin/main storefront uses DataGHmart's central Paystack account.
-      // DataMart remains the fulfillment supplier, but must not own the hosted
-      // checkout redirect; otherwise customers land on cheapdata.shop after payment.
-      const checkout = await getPaymentAdapter("paystack").createCheckout({
-        orderReference: publicReference,
-        providerReference,
-        email: body.email?.trim() || `customer_${phone.replace(/\D/g, "")}@dataghmart.com`,
-        amountMinor: quote.sellingPriceMinor,
-        currency: "GHS",
-        callbackUrl: `${env.baseUrl}/payment-confirmation/${encodeURIComponent(publicReference)}`,
-        metadata: {
-          product: quote.sku,
-          network: quote.product.network,
-          recipient: phone,
-          storefront: "admin",
-          sellingPriceMinor: quote.sellingPriceMinor,
-          basePriceMinor: orderBasePriceMinor,
-        },
+      // The admin/main storefront uses the configured DataMart agent-store
+      // checkout, whose Paystack account belongs to the DataGHmart DataMart
+      // store. DataMart remains both the payment owner and fulfilment source;
+      // the callback asks it to return the customer to our confirmation page.
+      const meta = supplier.meta
+        ? (JSON.parse(supplier.meta) as { checkoutProvider?: string; publicApiBase?: string; storeSlug?: string })
+        : {};
+      if (meta.checkoutProvider !== "current_store") return err("DataMart storefront checkout is not configured", 503, "checkout_unavailable");
+
+      const base = (meta.publicApiBase ?? env.datamartPublicBaseUrl).replace(/\/$/, "");
+      const storeSlug = meta.storeSlug ?? env.datamartStoreSlug;
+      const recipient = phone.startsWith("+233") ? `0${phone.slice(4)}` : phone;
+      const returnUrl = `${env.baseUrl}/payment-confirmation/${encodeURIComponent(publicReference)}`;
+      const response = await fetch(`${base}/agent-stores/stores/${encodeURIComponent(storeSlug)}/purchase/initialize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)" },
+        body: JSON.stringify({
+          productId: currentProduct.upstreamProductId,
+          phoneNumber: recipient,
+          customerEmail: body.email ?? `customer_${recipient.replace(/\D/g, "")}@datamartgh.shop`,
+          customerName: body.recipientName ?? "DataGHmart customer",
+          quantity: 1,
+          callback_url: returnUrl,
+          return_url: returnUrl,
+        }),
+        signal: AbortSignal.timeout(15000),
       });
-      provider = "paystack";
-      checkoutUrl = checkout.checkoutUrl;
+      const result = (await response.json().catch(() => ({}))) as {
+        status?: string;
+        message?: string;
+        data?: { authorizationUrl?: string; authorization_url?: string; checkoutUrl?: string; transactionId?: string; reference?: string };
+      };
+      const data = result.data;
+      const dataMartCheckoutUrl = data?.authorizationUrl ?? data?.authorization_url ?? data?.checkoutUrl;
+      if (!response.ok || result.status !== "success" || !dataMartCheckoutUrl) {
+        console.error("[checkout/create] DataMart checkout initialization rejected:", response.status, result.message ?? "unknown error");
+        return err("Could not initialize the DataMart main-store checkout. Please try again shortly.", 502, "checkout_unavailable");
+      }
+      provider = "datamart_store";
+      providerReference = data?.transactionId ?? data?.reference ?? publicReference;
+      checkoutUrl = dataMartCheckoutUrl;
     }
 
     const order = await db.internalOrder.create({

@@ -164,6 +164,17 @@ export function BuyFlow({
 
   async function pay() {
     setError(null);
+    const useDataMatSeparateTab = !mashup && !resellerCode;
+    let checkoutTab: Window | null = null;
+    let checkoutTabOpened = false;
+    if (useDataMatSeparateTab) {
+      checkoutTab = window.open("about:blank", "_blank");
+      if (!checkoutTab) {
+        setError("Allow pop-ups for DataGHmart to open the secure checkout in a separate tab, then try again.");
+        return;
+      }
+      checkoutTab.opener = null;
+    }
     setBusy(true);
     try {
       if (mashup) {
@@ -205,8 +216,24 @@ export function BuyFlow({
       }
       // The hosted checkout owns the payment session; delivery is triggered by
       // the supplier webhook after payment confirmation.
+      if (data.provider === "datamart_store" || data.provider === "datamart_store_paystack") {
+        if (!data.reference) {
+          setError("The order reference was not returned. Please contact DataGHmart before retrying.");
+          return;
+        }
+        if (checkoutTab && !checkoutTab.closed) {
+          checkoutTab.location.replace(data.checkoutUrl);
+          checkoutTabOpened = true;
+        }
+        window.location.assign(`/orders/${encodeURIComponent(data.reference)}`);
+        return;
+      }
+      checkoutTab?.close();
       window.location.href = data.checkoutUrl;
+    } catch {
+      setError("Checkout could not be created. Please try again.");
     } finally {
+      if (checkoutTab && !checkoutTabOpened && !checkoutTab.closed) checkoutTab.close();
       setBusy(false);
     }
   }
@@ -433,7 +460,9 @@ export function BuyFlow({
               </button>
             </div>
             <p className="mt-4 text-xs text-brand-muted">
-              Payment happens on a secure hosted checkout page — card or mobile money — and delivery starts automatically once payment is confirmed.
+              {resellerCode
+                ? "Payment happens on a secure hosted checkout page — card or mobile money — and delivery starts automatically once payment is confirmed."
+                : "DataMat checkout opens in a separate tab. Keep this DataGHmart tab on your order tracker; the provider may redirect its own checkout tab after payment."}
             </p>
           </div>
         ) : null}

@@ -109,6 +109,7 @@ export default async function OrderPage({ params }: { params: Promise<{ referenc
           <OrderTracker
             initial={{
               reference: order.publicReference,
+              paymentProvider: order.resellerId === null ? intent?.provider ?? null : null,
               sku: order.sku,
               network: order.network,
               capacityGb: order.capacityGb,

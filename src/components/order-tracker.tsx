@@ -26,6 +26,7 @@ interface OrderView {
   updatedAt: string;
   estimatedArrivalAt?: string | null;
   trackingSource?: "current_store" | "mashup";
+  paymentProvider?: string | null;
   fourStage?: FourStageApi;
   bundleSummary?: string;
   autoRefresh?: boolean;
@@ -71,6 +72,17 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
 
   /** Resume the saved provider checkout for an unpaid order and redirect. */
   async function resumePayment() {
+    const isDataMatResume = order.paymentProvider === "datamart_store";
+    let checkoutTab: Window | null = null;
+    let checkoutTabOpened = false;
+    if (isDataMatResume) {
+      checkoutTab = window.open("about:blank", "_blank");
+      if (!checkoutTab) {
+        setRefreshNote("Allow pop-ups for DataGHmart to open DataMat checkout in a separate tab.");
+        return;
+      }
+      checkoutTab.opener = null;
+    }
     setResuming(true);
     try {
       const res = await fetch("/api/payments/initialize", {
@@ -79,15 +91,31 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
         body: JSON.stringify({ reference: order.reference }),
       });
       const data = await res.json();
+      if (isDataMatResume && res.ok && data.paid) {
+        setRefreshNote("Payment is already confirmed. This tracker will keep updating.");
+        return;
+      }
       if (res.ok && data.checkoutUrl) {
+        if (isDataMatResume) {
+          if (data.provider !== "datamart_store" || !checkoutTab || checkoutTab.closed) {
+            setRefreshNote("DataMat checkout could not open in a separate tab. This tracker remains open; try again.");
+            return;
+          }
+          checkoutTab.location.replace(data.checkoutUrl);
+          checkoutTabOpened = true;
+          setRefreshNote("DataMat checkout opened in a separate tab. Keep this tracker open for payment and delivery updates.");
+          return;
+        }
         window.location.href = data.checkoutUrl;
         return;
       }
       setRefreshNote(data.error ?? "Payment gateway unavailable - please try again.");
     } catch {
       setRefreshNote("Payment gateway unavailable - please try again.");
+    } finally {
+      if (checkoutTab && !checkoutTabOpened && !checkoutTab.closed) checkoutTab.close();
+      setResuming(false);
     }
-    setResuming(false);
   }
 
   useEffect(() => {
@@ -116,7 +144,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
             })
           : await fetch(`/api/orders/${order.reference}`, { cache: "no-store" });
         if (res.ok) {
-          setOrder(await res.json());
+          setOrder({ ...(await res.json()), paymentProvider: initial.paymentProvider });
           setRefreshNote(null);
         }
       } catch {
@@ -259,7 +287,7 @@ export function OrderTracker({ initial }: { initial: OrderView }) {
           <Link href="/track" className="btn-outline btn-sm">Track another order</Link>
           {order.stage === "awaiting_payment" && order.trackingSource !== "current_store" && order.trackingSource !== "mashup" ? (
             <button onClick={resumePayment} disabled={resuming} className="btn-navy btn-sm">
-              {resuming ? "Opening checkout…" : "Resume payment"}
+              {resuming ? "Opening checkout…" : order.paymentProvider === "datamart_store" ? "Open DataMat checkout" : "Resume payment"}
             </button>
           ) : null}
         </div>

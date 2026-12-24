@@ -43,5 +43,5 @@ export function AdminPaymentAutoVerifier() {
     };
   }, [router]);
 
-  return <span className="sr-only" aria-live="polite">Paystack automatic verification runs every 30 seconds while the admin dashboard is open.</span>;
+  return <span className="sr-only" aria-live="polite">Paystack and main-store DataMat verification run every 30 seconds while the admin dashboard is open.</span>;
 }

@@ -123,7 +123,7 @@ export async function fetchStoreTransactions(page = 1, limit = 50): Promise<{ ro
 }
 
 /** Read one documented Store API order by its transaction/provider reference. */
-async function fetchStoreOrder(reference: string): Promise<{ row: StoreTxnRow; source: string } | null> {
+async function fetchStoreOrder(reference: string, timeoutMs = 12000): Promise<{ row: StoreTxnRow; source: string } | null> {
   const wanted = reference.trim().toLowerCase();
   for (const base of candidateBases()) {
     for (const key of candidateKeys()) {
@@ -135,7 +135,7 @@ async function fetchStoreOrder(reference: string): Promise<{ row: StoreTxnRow; s
             ...(process.env.DATAMART_DEVELOPER_API_SECRET ? { "X-API-Secret": process.env.DATAMART_DEVELOPER_API_SECRET } : {}),
             "User-Agent": "DataGHmart/1.0 (+https://dataghmart.vercel.app)",
           },
-          signal: AbortSignal.timeout(12000),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) continue;
         const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -302,6 +302,62 @@ async function verifyPendingIntents(intents: PendingIntentRow[], rows: StoreTxnR
       newValue: { reference: intent.order?.publicReference, storeReference: intent.providerReference },
     });
   }
+}
+
+/**
+ * Check a small rotating slice of standard main-store checkouts by their exact
+ * provider reference. This uses the same direct, server-side Store API lookup as
+ * manual Verify, but deliberately excludes reseller orders and avoids an
+ * unbounded multi-page feed scan in the admin polling request.
+ */
+export async function verifyPendingMainStorePayments(maxIntents = 2): Promise<StoreSyncResult> {
+  const result: StoreSyncResult = { ok: true, checked: 0, verified: 0, credited: 0, detail: "" };
+  const where = {
+    provider: "datamart_store",
+    status: { in: ["created", PAYMENT_STATUS.PAYMENT_PENDING] },
+    order: { resellerId: null },
+  };
+  const pendingCount = await db.paymentIntent.count({ where });
+  if (pendingCount === 0) {
+    result.detail = "No pending main-store DataMat checkouts";
+    return result;
+  }
+
+  const batchSize = Math.max(1, Math.min(5, Math.floor(maxIntents)));
+  // A time-bucketed offset rotates the bounded slice across serverless
+  // instances, so a permanently pending older checkout cannot starve later ones.
+  const window = Math.floor(Date.now() / 30_000);
+  const offset = pendingCount > batchSize ? (window * batchSize) % pendingCount : 0;
+  const orderBy = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+  const firstTake = Math.min(batchSize, pendingCount - offset);
+  const intents = await db.paymentIntent.findMany({
+    where,
+    include: { order: true },
+    orderBy,
+    skip: offset,
+    take: firstTake,
+  });
+  if (intents.length < batchSize && offset > 0) {
+    const wrapped = await db.paymentIntent.findMany({
+      where,
+      include: { order: true },
+      orderBy,
+      take: batchSize - intents.length,
+    });
+    intents.push(...wrapped);
+  }
+
+  // Three seconds per configured key keeps the two parallel direct lookups
+  // within the existing 20-second admin function budget.
+  const directResults = await Promise.all(intents.map((intent: PendingIntentRow) =>
+    fetchStoreOrder(intent.providerReference, 3000),
+  ));
+  const rows = directResults.flatMap((direct, index) => direct
+    ? [{ ...direct.row, reference: intents[index].providerReference }]
+    : []);
+  await verifyPendingIntents(intents, rows, result);
+  result.detail = `Checked ${result.checked} of ${pendingCount} pending main-store DataMat checkout(s); verified ${result.verified}. Confirmation requires the direct provider record, explicit payment success, completed delivery, and an exact amount match`;
+  return result;
 }
 
 /**

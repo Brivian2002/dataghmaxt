@@ -6,7 +6,7 @@ import { ResellerSiteFooter } from "@/components/storefront";
 import { maskPhone } from "@/lib/phone";
 import { orderStage, fourStageTracker } from "@/lib/state";
 
-export const metadata = { title: "Order Status" };
+export const metadata = { title: "Order Status", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { formatGHC } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 
-export const metadata = { title: "Bulk Checkout Status" };
+export const metadata = { title: "Bulk Checkout Status", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function BulkCheckoutStatusPage({ params }: { params: Promise<{ username: string; reference: string }> }) {
   const { username, reference } = await params;

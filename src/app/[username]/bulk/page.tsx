@@ -7,7 +7,7 @@ import { ResellerBulkPurchase } from "@/components/reseller-bulk-purchase";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-export const metadata = { title: "Bulk Bundle Checkout" };
+export const metadata = { title: "Bulk Bundle Checkout", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function ResellerBulkPurchasePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;

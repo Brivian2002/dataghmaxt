@@ -20,8 +20,8 @@ function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
 const VALUES = [
   {
     icon: "M13 2 4.5 13.5H11L10 22l8.5-11.5H13L13 2Z",
-    title: "Fast delivery",
-    text: "Data bundles are dispatched as soon as payment is confirmed. Delivery is usually under 30 minutes, though system or network issues can occasionally cause delays.",
+    title: "Payment-confirmed processing",
+    text: "Orders are processed after payment confirmation. Delivery time depends on the network and supplier; use your order reference to check progress.",
   },
   {
     icon: "M2 8h20M2 12h20M6 6h.01M6 10h.01M6 14h.01M8 18h8M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z",
@@ -41,16 +41,16 @@ const VALUES = [
 ];
 
 const STATS = [
-  { big: "30+", small: "Live bundles across 3 networks" },
-  { big: "< 30 min", small: "Typical delivery window" },
-  { big: "0", small: "Expiry dates on bundles" },
-  { big: "24/7", small: "WhatsApp support channel" },
+  { big: "3", small: "Networks to browse" },
+  { big: "Live", small: "Bundle availability and prices" },
+  { big: "Guest", small: "Checkout available" },
+  { big: "Track", small: "Your order using its reference" },
 ];
 
 const TIMELINE = [
   { step: "Pick a bundle", text: "Live prices from our supplier stores, exact cedi amounts - no guesswork." },
   { step: "Pay securely", text: "Mobile money or card on a hosted checkout that never stores your card details." },
-  { step: "Data lands fast", text: "Non-expiry data delivered to the recipient number, usually within minutes." },
+  { step: "Track delivery", text: "Check order progress using your reference; delivery depends on the network and supplier." },
 ];
 
 export default function AboutPage() {

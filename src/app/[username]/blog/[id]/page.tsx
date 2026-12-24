@@ -4,8 +4,20 @@ import { BlogArticle } from "@/components/blog-article";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
 import { db } from "@/lib/db";
 import { fetchBlogPosts } from "@/lib/marketplace";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ username: string; id: string }> }): Promise<Metadata> {
+  const { username, id } = await params;
+  const store = await db.reseller.findUnique({ where: { username: username.toLowerCase() }, include: { user: { select: { status: true } } } });
+  if (!store || store.status !== "active" || store.user.status !== "active") return { title: "Article not found", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
+  const post = (await fetchBlogPosts(store.username)).find((item) => item.id === id);
+  if (!post) return { title: "Article not found", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
+  const name = store.storeName ?? `@${store.username}`;
+  const url = `/${encodeURIComponent(store.username)}/blog/${encodeURIComponent(post.id)}`;
+  return { title: `${post.title} | ${name}`, description: post.excerpt, alternates: { canonical: url }, openGraph: { type: "article", title: post.title, description: post.excerpt, url, siteName: name } };
+}
 
 export default async function ResellerBlogArticlePage({ params }: { params: Promise<{ username: string; id: string }> }) {
   const { username, id } = await params;

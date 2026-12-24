@@ -7,7 +7,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/reseller$", "/reseller/", "/api", "/orders"],
+        // HTML routes use noindex so crawlers must be able to see the directive.
+        // API endpoints are not public search destinations.
+        disallow: ["/api"],
       },
     ],
     sitemap: `${base}/sitemap.xml`,

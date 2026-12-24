@@ -4,8 +4,24 @@ import { db } from "@/lib/db";
 import { fetchMarketplaceItems } from "@/lib/marketplace";
 import { MarketplaceSection } from "@/components/marketplace-section";
 import { ResellerSiteFooter, ResellerStoreNav } from "@/components/storefront";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+  const { username } = await params;
+  const store = await db.reseller.findUnique({ where: { username: username.toLowerCase() }, include: { user: { select: { status: true } } } });
+  if (!store || store.status !== "active" || store.user.status !== "active") return { title: "Storefront not found", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
+  const name = store.storeName ?? `@${store.username}`;
+  const hasListings = (await fetchMarketplaceItems(store.username)).length > 0;
+  return {
+    title: `${name} Marketplace`,
+    description: `Browse current marketplace listings from ${name} and contact sellers directly.`,
+    alternates: { canonical: `/${encodeURIComponent(store.username)}/marketplace` },
+    robots: { index: hasListings, follow: true, googleBot: { index: hasListings, follow: true } },
+  };
+}
+
 export default async function ResellerMarketplacePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   const store = await db.reseller.findUnique({ where: { username: username.toLowerCase() }, include: { user: { select: { status: true } } } });

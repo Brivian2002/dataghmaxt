@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
-import { fetchBlogPosts } from "@/lib/marketplace";
+import { fetchBlogPosts, fetchMarketplaceItems } from "@/lib/marketplace";
 
 /**
  * Site map for crawlers: every public page plus the active reseller
@@ -15,30 +15,23 @@ export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = baseUrl();
-  const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${base}/`, lastModified: now, changeFrequency: "hourly", priority: 1 },
-    { url: `${base}/buy`, lastModified: now, changeFrequency: "hourly", priority: 0.9 },
-    { url: `${base}/track`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    { url: `${base}/resellers`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${base}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${base}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/` },
+    { url: `${base}/buy` },
+    { url: `${base}/resellers` },
+    { url: `${base}/about` },
+    { url: `${base}/contact` },
   ];
 
   let storeRoutes: MetadataRoute.Sitemap = [];
   try {
     const resellers = await db.reseller.findMany({
       where: { status: "active", user: { status: "active" } },
-      select: { username: true, createdAt: true },
-      take: 500,
+      select: { username: true },
     });
     storeRoutes = resellers.map((r) => ({
-      url: `${base}/${r.username}`,
-      lastModified: r.createdAt ?? now,
-      changeFrequency: "daily",
-      priority: 0.7,
+      url: `${base}/${encodeURIComponent(r.username)}`,
     }));
   } catch (e) {
     console.error("[sitemap] reseller store lookup failed:", e instanceof Error ? e.message : e);
@@ -47,20 +40,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let blogRoutes: MetadataRoute.Sitemap = [];
   try {
     const posts = await fetchBlogPosts("main");
-    blogRoutes = posts
+    const articles = posts
       .filter((post) => post.title.trim() && post.excerpt.trim())
-      .map((post) => {
-        const published = post.published ? new Date(post.published) : null;
-        return {
-          url: `${base}${post.url}`,
-          ...(published && !Number.isNaN(published.getTime()) ? { lastModified: published } : {}),
-          changeFrequency: "monthly" as const,
-          priority: 0.5,
-        };
-      });
+      .map((post) => ({ url: `${base}${post.url}` }));
+    if (articles.length) blogRoutes = [{ url: `${base}/blog` }, ...articles];
   } catch (e) {
     console.error("[sitemap] blog lookup failed:", e instanceof Error ? e.message : e);
   }
 
-  return [...staticRoutes, ...storeRoutes, ...blogRoutes];
+  let marketplaceRoutes: MetadataRoute.Sitemap = [];
+  try {
+    if ((await fetchMarketplaceItems("main")).length) marketplaceRoutes = [{ url: `${base}/marketplace` }];
+  } catch (e) {
+    console.error("[sitemap] marketplace lookup failed:", e instanceof Error ? e.message : e);
+  }
+
+  return [...staticRoutes, ...storeRoutes, ...blogRoutes, ...marketplaceRoutes];
 }

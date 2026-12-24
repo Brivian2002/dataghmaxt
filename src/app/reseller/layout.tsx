@@ -48,7 +48,7 @@ const GROUPS = [
   },
 ];
 
-export const metadata = { title: "Store Dashboard" };
+export const metadata = { title: "Store Dashboard", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function ResellerLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();

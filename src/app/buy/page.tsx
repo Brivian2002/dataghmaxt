@@ -34,6 +34,14 @@ export default async function BuyPage() {
     isOnSale: p.isOnSale,
   }));
   const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
+  const networks = [
+    { code: "MTN", name: "MTN" },
+    { code: "TELECEL", name: "Telecel" },
+    { code: "AIRTELTIGO", name: "AirtelTigo" },
+  ].map((network) => {
+    const offers = products.filter((product) => product.network === network.code);
+    return { ...network, lowest: offers.length ? Math.min(...offers.map((offer) => offer.priceMinor)) : null };
+  });
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -45,19 +53,19 @@ export default async function BuyPage() {
           <div aria-hidden="true" className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-gold/15 blur-3xl" />
           <div className="relative mx-auto max-w-6xl px-4 py-12">
             <p className="chip border border-brand-gold/40 bg-brand-gold/10 text-brand-goldLight">No account needed</p>
-            <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">Buy a data bundle</h1>
+            <h1 className="mt-4 text-3xl font-extrabold text-white sm:text-4xl">Buy data bundles in Ghana</h1>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-brand-fog sm:text-base">
               Select a network, pick a bundle, enter the recipient number and pay by mobile money or card. Payments are verified server-side before your bundle is dispatched.
             </p>
             <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-brand-fog">
               <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Live prices from {products.length} bundles</span>
               {cheapest ? <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Offers from {formatGHCFrom(cheapest)}</span> : null}
-              <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Non-expiry data</span>
+              <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-brand-gold" /> Check offer terms before paying</span>
             </div>
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-6xl px-4 py-10">
+        <section id="choose-bundle" className="mx-auto w-full max-w-6xl px-4 py-10">
           {products.length === 0 ? (
             <div className="rounded-xl border border-brand-gold/50 bg-brand-goldLight/40 px-4 py-3 text-sm text-brand-navy">
               Our bundle catalogue is syncing from our supplier stores right now. Please check back shortly.
@@ -94,6 +102,24 @@ export default async function BuyPage() {
                 <BundleTabs bundles={bundles} mashupPackages={mashupPackages} />
               )}
             </div>
+          </div>
+        </section>
+
+        <section className="mx-auto w-full max-w-6xl px-4 pb-12">
+          <h2 className="section-title">Compare Ghana data bundles by network</h2>
+          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-brand-muted">Choose the recipient’s network to see the current available bundle sizes and prices. Prices and availability can change, so review the quote and the offer’s validity before paying.</p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {networks.map((network) => (
+              <div key={network.code} className="card flex flex-col items-start p-5">
+                <h3 className="text-lg font-extrabold text-brand-navy">{network.name} data bundles</h3>
+                <p className="mt-2 text-sm text-brand-muted">{network.lowest !== null ? `Current offers from ${formatGHCFrom(network.lowest)}.` : "Check current availability in the catalogue."}</p>
+                <a href={`/buy?network=${network.code}#choose-bundle`} className="mt-4 text-sm font-bold text-brand-goldHover underline underline-offset-4">Browse {network.name} bundles</a>
+              </div>
+            ))}
+          </div>
+          <div className="mt-8 grid gap-4 text-sm leading-relaxed text-brand-muted sm:grid-cols-2">
+            <div className="card p-5"><h3 className="font-extrabold text-brand-navy">Buying for yourself or someone else</h3><p className="mt-2">You can use guest checkout. Enter the Ghana recipient number carefully, choose the correct network and review the bundle and price before continuing.</p></div>
+            <div className="card p-5"><h3 className="font-extrabold text-brand-navy">Payment and order updates</h3><p className="mt-2">Pay using the available hosted checkout options. Processing begins after payment is confirmed; keep your order reference to <Link href="/track" className="font-bold text-brand-goldHover underline">track progress</Link> or <Link href="/contact" className="font-bold text-brand-goldHover underline">ask support</Link> for help.</p></div>
           </div>
         </section>
 

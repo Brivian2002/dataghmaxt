@@ -16,14 +16,18 @@ const STEPS = [
   { n: 4, title: "Pay securely", text: "Your selected price is checked again before continuing to hosted checkout." },
 ];
 const FAQS = [
-  ["How quickly is data delivered?", "Most orders begin within minutes, but delivery can take longer when a network or supplier is busy. Use your tracking reference for live progress."],
-  ["Do the bundles expire?", "The regular data bundles shown here are non-expiry offers. Any package-specific validity is shown before checkout."],
-  ["Can I buy for someone else?", "Yes. Enter the recipient's Ghana number carefully. We verify the number and show first-time guidance before payment."],
+  ["How quickly is data delivered?", "Delivery times depend on the network and supplier. Use your order reference for the latest progress, or contact support if you need help."],
+  ["Do the bundles expire?", "Validity and other conditions depend on the offer. Check the bundle details before paying, and contact support if you need clarification."],
+  ["Can I buy for someone else?", "Yes. Enter the recipient's Ghana number carefully and review it before payment."],
   ["How do I get help?", `Chat with us on WhatsApp at ${BRAND.whatsapp} or call ${BRAND.supportPhone}. Include your order reference for faster support.`],
 ];
 
 export const dynamic = "force-dynamic";
-export const metadata = { alternates: { canonical: "/" } };
+export const metadata = {
+  title: { absolute: "DataGHmart | Buy Ghana Data Bundles Online" },
+  description: "Buy MTN, Telecel and AirtelTigo data bundles in Ghana. Compare current prices on DataGHmart, pay by mobile money or card and track your order.",
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   const [products, mashupPackages] = await Promise.all([getStorefrontCatalogue(), fetchMashupPackages()]);

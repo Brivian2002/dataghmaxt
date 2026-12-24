@@ -57,7 +57,7 @@ function initialsOf(name: string): string {
 const HOW_IT_WORKS = [
   { title: "Pick your bundle", body: "Choose MTN, Telecel, AirtelTigo or an MTN MashUp combo." },
   { title: "Pay securely", body: "Card or mobile money on a hosted checkout. Card details are never stored here." },
-  { title: "Data lands on the number", body: "Non-expiry bundles delivered to the recipient, usually within minutes." },
+  { title: "Track the order", body: "Follow the order using your reference after payment confirmation. Delivery depends on the network and supplier." },
 ];
 
 export default async function ResellerStorefrontPage({ params }: { params: Promise<{ username: string }> }) {
@@ -68,7 +68,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const storeName = store.storeName ?? `@${store.username}`;
   const waNumber = (store.storeWhatsApp ?? "").replace(/[^0-9]/g, "");
   const supportPhone = (store.storeSupportPhone ?? "").trim();
-  const shareText = encodeURIComponent(`Buy affordable MTN, Telecel and AirtelTigo data bundles on ${storeName} - non-expiry, delivered fast:`);
+  const shareText = encodeURIComponent(`Browse MTN, Telecel and AirtelTigo data bundles on ${storeName}:`);
   const [products, mashupPackages, resellerPrices, basePrices] = await Promise.all([
     getStorefrontCatalogue(),
     fetchMashupPackages(),
@@ -166,7 +166,7 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
               <p className="section-eyebrow text-brand-goldLight">About {storeName}</p>
               <h2 className="mt-2 text-2xl font-extrabold text-white">A trusted local way to stay connected.</h2>
               <p className="mt-4 text-sm leading-relaxed text-brand-fog">{store.storeAbout || `${storeName} helps customers buy affordable MTN, Telecel and AirtelTigo bundles with secure payment and responsive support.`}</p>
-              <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold text-brand-fog"><span className="rounded-full bg-white/10 px-3 py-1.5">Non-expiry bundles</span><span className="rounded-full bg-white/10 px-3 py-1.5">Live tracking</span></div>
+              <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold text-brand-fog"><span className="rounded-full bg-white/10 px-3 py-1.5">Current offers</span><span className="rounded-full bg-white/10 px-3 py-1.5">Live tracking</span></div>
             </div>
             <div id="faq" className="scroll-mt-24">
               <p className="section-eyebrow">FAQ</p><h2 className="mt-2 text-2xl font-extrabold text-brand-navy">Questions before you buy?</h2>

@@ -3,7 +3,7 @@ import { getSessionUser } from "@/lib/auth";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { AuthForm } from "@/components/auth-form";
 
-export const metadata = { title: "Create Account" };
+export const metadata = { title: "Create Account", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function RegisterPage() {
   const user = await getSessionUser();

@@ -28,6 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   return {
     title: `Bundles | ${name}`,
     description: `Browse live data bundles and network offers at ${name}'s current storefront prices.`,
+    alternates: { canonical: `/${encodeURIComponent(store.username)}` },
   };
 }
 

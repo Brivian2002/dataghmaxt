@@ -5,7 +5,7 @@
 export const BRAND = {
   name: "DataGHmart",
   shortName: "DGH",
-  tagline: "Ghana's fastest and most affordable data bundles",
+  tagline: "Ghana data bundles with current prices and order tracking",
   heroBadge: "Ghana's trusted data marketplace",
   heroTitle: "Fast and Affordable Data for Everyone",
   heroSubtitle:

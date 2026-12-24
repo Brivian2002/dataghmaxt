@@ -44,7 +44,7 @@ export function ConnectivityHero({
           </div>
           <p className="connectivity-badge">{badge}</p>
           <h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.02] tracking-tight text-[#101827] sm:text-6xl">
-            {storeName === BRAND.name ? <>Your data.<br /><span className="text-[#075985]">Always connected.</span></> : <>{storeName}<br /><span className="text-[#075985]">keeps you connected.</span></>}
+            {storeName === BRAND.name ? <>Ghana data bundles.<br /><span className="text-[#075985]">Stay connected.</span></> : <>{storeName}<br /><span className="text-[#075985]">keeps you connected.</span></>}
           </h1>
           <p className="mt-5 max-w-xl text-base font-semibold leading-relaxed text-[#24344a] sm:text-lg">{tagline || "Affordable Ghana data bundles, secure checkout and support when you need it."}</p>
           {about ? <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#24344a]/80">{about}</p> : null}
@@ -54,7 +54,7 @@ export function ConnectivityHero({
             {supportHref ? <a href={supportHref} className="connectivity-secondary">Talk to us</a> : null}
           </div>
           <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs font-extrabold uppercase tracking-[0.14em] text-[#24344a]/75">
-            <span>Non-expiry bundles</span><span>Secure checkout</span><span>Live support</span>
+            <span>Current bundle offers</span><span>Secure checkout</span><span>Order support</span>
           </div>
         </div>
 

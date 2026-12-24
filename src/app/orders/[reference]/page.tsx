@@ -9,7 +9,7 @@ import { getSessionUser } from "@/lib/auth";
 import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 import { formatGHS } from "@/lib/money";
 
-export const metadata = { title: "Order Status" };
+export const metadata = { title: "Order Status", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 function Row({ label, value, strong }: { label: string; value: React.ReactNode; strong?: boolean }) {
   return (

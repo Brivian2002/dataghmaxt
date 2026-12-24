@@ -57,7 +57,7 @@ const GROUPS = [
   },
 ];
 
-export const metadata = { title: "Super Admin" };
+export const metadata = { title: "Super Admin", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();

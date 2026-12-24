@@ -5,7 +5,7 @@ import { formatGHS } from "@/lib/money";
 import { verifySinglePayment } from "@/lib/store-transactions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Payment confirmation | DataGHmart" };
+export const metadata = { title: "Payment confirmation", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function PaymentConfirmationPage({
   params,

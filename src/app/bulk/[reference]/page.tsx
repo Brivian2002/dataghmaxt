@@ -8,7 +8,7 @@ import { maskPhone } from "@/lib/phone";
 import { PAYMENT_STATUS } from "@/lib/state";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Bulk Payment Status" };
+export const metadata = { title: "Bulk Payment Status", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function MainBulkCheckoutStatusPage({ params }: { params: Promise<{ reference: string }> }) {
   const { reference } = await params;

@@ -21,7 +21,7 @@ const BENEFITS = [
   {
     icon: "M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm4 4h8M4 12h16M4 16h10",
     title: "Your own storefront",
-    text: "A self-contained page on this site at dataghmart.com/your-name with your store name, tagline and WhatsApp support - nothing to host, nothing to build.",
+    text: "A self-contained page at dataghmart.vercel.app/your-name with your store name, tagline and WhatsApp support - nothing to host, nothing to build.",
   },
   {
     icon: "M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-2",
@@ -59,7 +59,7 @@ const STEPS = [
   {
     n: "2",
     title: "Get your store link instantly",
-    text: "Your dashboard shows your public link (dataghmart.com/your-name) with copy-and-share buttons ready for WhatsApp status and broadcasts.",
+    text: "Once your store is approved, your dashboard shows your public link (dataghmart.vercel.app/your-name) with copy-and-share buttons for WhatsApp.",
   },
   {
     n: "3",

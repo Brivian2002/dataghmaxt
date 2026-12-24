@@ -2,7 +2,7 @@ import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { TrackClient } from "@/components/track-client";
 import { DeliveryTrackerPanel } from "@/components/delivery-tracker-panel";
 
-export const metadata = { title: "Track Order" };
+export const metadata = { title: "Track Order", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default async function TrackPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const params = await searchParams;

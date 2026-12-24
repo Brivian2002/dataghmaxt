@@ -1,7 +1,7 @@
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { AuthForm } from "@/components/auth-form";
 
-export const metadata = { title: "Sign In" };
+export const metadata = { title: "Sign In", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 export default function LoginPage() {
   return (

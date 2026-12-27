@@ -82,8 +82,8 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                 </span>
                 <span className={`relative z-10 min-w-0 flex-1 ${network.key === "MASHUP" ? "text-[#171717]" : "text-white"}`}>
                   <span className="block whitespace-nowrap text-[13px] font-extrabold sm:text-sm">{network.label}</span>
-                  <span className={`mt-1 block text-xs ${network.key === "MASHUP" ? "text-black/70" : "text-slate-200"}`}>{offers} {offers === 1 ? "offer" : "offers"}</span>
-                  <span className={`mt-2 block whitespace-nowrap text-[11px] ${network.key === "MASHUP" ? "text-black/70" : "text-slate-200"}`}>{price === null ? "Currently unavailable" : <>From <strong className={`text-xs ${network.key === "MASHUP" ? "text-[#171717]" : "text-white"}`}>{formatGHCFrom(price)}</strong></>}</span>
+                  <span className={`mt-1 block text-xs ${network.key === "MASHUP" ? "text-black/70" : "text-slate-200"}`}>{offers === 0 ? "Out of stock" : `${offers} ${offers === 1 ? "offer" : "offers"}`}</span>
+                  {price !== null ? <span className={`mt-2 block whitespace-nowrap text-[11px] ${network.key === "MASHUP" ? "text-black/70" : "text-slate-200"}`}>From <strong className={`text-xs ${network.key === "MASHUP" ? "text-[#171717]" : "text-white"}`}>{formatGHCFrom(price)}</strong></span> : null}
                 </span>
                 <span aria-hidden="true" className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${network.key === "MASHUP" ? "bg-black/10 text-black group-hover:bg-black/20" : "bg-white/10 text-white group-hover:bg-white/20"}`}>↗</span>
               </button>
@@ -164,7 +164,7 @@ export function ResellerNetworkCatalogue({ products, mashupPackages, username, s
                       <button type="button" onClick={() => { setActiveMashup(offer); setSelectedBundleSku(null); }} className="mt-3 min-h-10 w-full rounded-lg bg-black px-3 py-2 text-xs font-extrabold text-[#ffcc00] transition hover:bg-[#17243a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:ring-offset-[#ffcc00]">Buy</button>
                     </article>)}
                   </div>
-                ) : <p className="rounded-2xl border border-dashed border-white/15 px-4 py-6 text-sm text-slate-400">There are no {network.label} offers available right now.</p>}
+                ) : <p className="rounded-2xl border border-dashed border-white/15 px-4 py-6 text-sm text-slate-300">Out of stock</p>}
               </section>
             );
           })}

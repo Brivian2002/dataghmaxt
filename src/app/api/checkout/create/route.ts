@@ -8,6 +8,7 @@ import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
 import { getPaymentAdapter } from "@/lib/payments";
 import { env } from "@/lib/env";
 import { originCheckoutPath } from "@/lib/finance";
+import { checkoutInitializationFailure, unavailableBundleMessage } from "@/lib/checkout-availability";
 
 const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -49,9 +50,9 @@ export const POST = withPublic(async (req: NextRequest) => {
     : null;
   if (!supplier || !mapping) return err("This bundle is temporarily unavailable", 409, "supplier_unavailable");
 
-  const currentProduct = await getCurrentStoreProduct(quote.sku);
+  const currentProduct = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true });
   if (!currentProduct || !currentProduct.upstreamProductId) {
-    return err("The current customer-store price is temporarily unavailable. Please try again shortly.", 503, "price_unavailable");
+    return err(unavailableBundleMessage(quote.product.network), 409, "bundle_unavailable");
   }
 
   const requestedResellerCode = body.resellerCode?.trim() ?? "";
@@ -146,7 +147,8 @@ export const POST = withPublic(async (req: NextRequest) => {
       const dataMartCheckoutUrl = data?.authorizationUrl ?? data?.authorization_url ?? data?.checkoutUrl;
       if (!response.ok || result.status !== "success" || !dataMartCheckoutUrl) {
         console.error("[checkout/create] DataMart checkout initialization rejected:", response.status, result.message ?? "unknown error");
-        return err("Could not initialize the DataMart main-store checkout. Please try again shortly.", 502, "checkout_unavailable");
+        const failure = checkoutInitializationFailure(result.message ?? "");
+        return err(failure.error, failure.status, failure.code);
       }
       provider = "datamart_store";
       providerReference = data?.transactionId ?? data?.reference ?? publicReference;

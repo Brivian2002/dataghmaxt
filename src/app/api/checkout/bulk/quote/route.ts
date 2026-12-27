@@ -4,6 +4,7 @@ import { createQuote } from "@/lib/catalogue";
 import { activeResellerByCode } from "@/lib/storefront-pricing";
 import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
 import { db } from "@/lib/db";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 
 const STANDARD_NETWORKS = new Set(["MTN", "TELECEL", "AIRTELTIGO"]);
 const MAX_ITEMS = 10;
@@ -29,7 +30,8 @@ export const POST = withPublic(async (req: NextRequest) => {
       if (recipients.has(phone)) throw new Error("Each recipient number must be different");
       recipients.add(phone);
       const product = await db.product.findUnique({ where: { sku }, select: { network: true, isActive: true } });
-      if (!product || !product.isActive || !STANDARD_NETWORKS.has(product.network)) throw new Error("Bulk checkout supports standard MTN, Telecel and AirtelTigo bundles only");
+      if (!product || !STANDARD_NETWORKS.has(product.network)) throw new Error("Bulk checkout supports standard MTN, Telecel and AirtelTigo bundles only");
+      if (!product.isActive) throw new Error(unavailableBundleMessage(product.network));
       const phoneNetwork = detectNetwork(phone);
       if (phoneNetwork && phoneNetwork !== product.network) throw new Error(`That number is an ${phoneNetwork} line - choose a ${phoneNetwork} bundle for this recipient`);
       quotes.push(await createQuote(sku, phone, reseller ? { resellerCode: reseller.code } : undefined));

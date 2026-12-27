@@ -69,14 +69,7 @@ function dataObject(body: Record<string, unknown> | null): Record<string, unknow
   return body?.data && typeof body.data === "object" ? body.data as Record<string, unknown> : null;
 }
 
-/**
- * Fallback MashUp catalogue from the synced database rows (refreshed by every
- * build via prisma/sync-simple.mjs and on demand via Admin > Suppliers > Sync
- * catalogue). Served when the live mashup feed cannot be reached from this
- * runtime, so the homepage, /buy and reseller storefronts never render an
- * empty MashUp tab because one upstream fetch failed. comboCost travels with
- * the row so online checkout can dispatch through the documented API.
- */
+/** Apply admin visibility and pricing overrides to fresh MashUp offers. */
 async function applyMashupOverrides(offers: MashupPackage[]): Promise<MashupPackage[]> {
   try {
     const rows = await db.productOverride.findMany({ where: { sku: { startsWith: "MTN-MASHUP-" } }, select: { sku: true, hidden: true, priceOverrideMinor: true } });
@@ -91,40 +84,16 @@ async function applyMashupOverrides(offers: MashupPackage[]): Promise<MashupPack
   }
 }
 
-async function syncedMashupFallback(): Promise<MashupPackage[]> {
-  try {
-    const rows = await db.mashupOffer.findMany({
-      where: { isActive: true },
-      orderBy: { dataMb: "asc" },
-    });
-    return rows.map((r) => ({
-      // Older synced rows may still carry upstream cedi symbols (e.g.
-      // "MTN MashUp \u20b510") - always render plain GHC text instead.
-      title: cleanCediText(r.title),
-      priceMinor: r.priceMinor,
-      comboCost: r.comboCost > 0 ? r.comboCost : undefined,
-      dataMb: r.dataMb,
-      onnetMinutes: r.onnetMinutes,
-      offnetMinutes: r.offnetMinutes,
-      sms: r.sms,
-      validityDays: r.validityDays,
-    }));
-  } catch (e) {
-    console.error("[current-store] mashup fallback lookup failed:", e instanceof Error ? e.message : e);
-    return [];
-  }
-}
-
 export async function fetchMashupPackages(): Promise<MashupPackage[]> {
   const { base, slug } = settings();
   const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`);
   const data = dataObject(body);
   const rows = Array.isArray(data?.products) ? data.products as Array<Record<string, unknown>> : [];
-  if (body?.status !== "success" || data?.available !== true) return applyMashupOverrides(await syncedMashupFallback());
+  if (body?.status !== "success" || data?.available !== true) return [];
   const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
-    if (row.isActive === false || !Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) return [];
+    if (row.isActive !== true || row.inStock !== true || row.outOfStock === true || !Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) return [];
     return [{
       title: cleanCediText(
         `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`
@@ -138,7 +107,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
       validityDays: Number(row.validityDays ?? 30),
     }];
   });
-  return applyMashupOverrides(parsed.length ? parsed : await syncedMashupFallback());
+  return applyMashupOverrides(parsed);
 }
 
 /** Normalized upstream store identity, secured for future updates (section 8). */
@@ -226,10 +195,14 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
       originalPriceMinor,
       isOnSale: originalPriceMinor !== null || row.isOnSale === true,
       priceSource: "customer-store",
-      availability: row.isActive === false || row.inStock === false ? "unavailable" : "available",
+      availability: row.isActive === false || row.inStock !== true || row.outOfStock === true ? "unavailable" : "available",
     };
     const existing = bySku.get(sku);
-    if (!existing || product.priceMinor < existing.priceMinor) bySku.set(sku, product);
+    if (
+      !existing ||
+      (product.availability === "available" && existing.availability !== "available") ||
+      (product.availability === existing.availability && product.priceMinor < existing.priceMinor)
+    ) bySku.set(sku, product);
   }
   return [...bySku.values()].sort((a, b) => a.network.localeCompare(b.network) || a.capacityGb - b.capacityGb);
 }
@@ -329,25 +302,27 @@ function applyOverride(
 
 export async function getStorefrontCatalogue(): Promise<StorefrontProduct[]> {
   const [live, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
-  if (live && live.length > 0) {
+  if (live !== null) {
     return live
       .filter((p) => p.availability === "available")
       .map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product)
       .map((p) => applyOverride(p, overrides.get(p.sku)))
       .filter((p): p is StorefrontProduct => p !== null);
   }
-  // Live customer-store feed unreachable or empty from this runtime -
-  // serve the synced catalogue instead of an empty page.
+  // The live customer-store feed is unreachable from this runtime - use the
+  // synced catalogue as a resilient fallback. A successful empty feed stays
+  // empty so stale offers are not exposed as available.
   const fallback = await syncedCatalogueFallback();
   return fallback
     .map((p) => applyOverride(p, overrides.get(p.sku)))
     .filter((p): p is StorefrontProduct => p !== null);
 }
 
-export async function getCurrentStoreProduct(sku: string): Promise<CurrentStoreProduct | null> {
+export async function getCurrentStoreProduct(sku: string, options: { requireFreshStock?: boolean } = {}): Promise<CurrentStoreProduct | null> {
   const [products, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
-  const live = products?.find((p) => p.sku === sku && p.availability === "available");
-  if (live) {
+  if (products !== null) {
+    const live = products.find((p) => p.sku === sku && p.availability === "available");
+    if (!live) return null;
     const override = overrides.get(sku);
     if (override?.hidden) return null;
     if (override?.priceOverrideMinor != null && override.priceOverrideMinor > 0) {
@@ -355,6 +330,10 @@ export async function getCurrentStoreProduct(sku: string): Promise<CurrentStoreP
     }
     return live;
   }
+  if (options.requireFreshStock) return null;
+  // Only use the synced mapping when the live catalogue could not be reached.
+  // A successful feed is authoritative, including an empty feed or a SKU that
+  // is now marked out of stock.
   const fallback = await syncedProductFallback(sku);
   if (!fallback) return null;
   const override = overrides.get(sku);

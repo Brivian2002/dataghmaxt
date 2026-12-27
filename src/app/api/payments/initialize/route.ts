@@ -6,6 +6,8 @@ import { confirmPaymentSuccess } from "@/lib/payments";
 import { PAYMENT_STATUS } from "@/lib/state";
 import { originCheckoutPath } from "@/lib/finance";
 import { env } from "@/lib/env";
+import { getCurrentStoreProduct } from "@/lib/current-store";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 
 /**
  * POST /api/payments/initialize - (re)initialize hosted checkout for an unpaid order.
@@ -23,6 +25,11 @@ export const POST = withPublic(async (req: NextRequest) => {
     : null;
   if ([PAYMENT_STATUS.PAYMENT_VERIFIED, PAYMENT_STATUS.REFUNDED].includes(order.paymentStatus as never)) {
     return ok({ reference: order.publicReference, checkoutUrl: intent.checkoutUrl, paid: true });
+  }
+
+  const currentProduct = await getCurrentStoreProduct(order.sku, { requireFreshStock: true });
+  if (!currentProduct) {
+    return err(unavailableBundleMessage(order.network), 409, "bundle_out_of_stock");
   }
 
   // Legacy DataMart intents can still be resumed safely. New main-store orders

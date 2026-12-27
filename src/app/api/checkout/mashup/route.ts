@@ -6,6 +6,7 @@ import { fetchMashupPackages } from "@/lib/current-store";
 import { newMashupReference } from "@/lib/mashup";
 import { activeResellerByCode, effectiveResellerMashupPriceMinor } from "@/lib/storefront-pricing";
 import { env } from "@/lib/env";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 
 /**
  * POST /api/checkout/mashup
@@ -31,15 +32,13 @@ export const POST = withPublic(async (req: NextRequest) => {
   const dataMb = Number(body.dataMb);
   if (!Number.isFinite(dataMb) || dataMb <= 0) return err("Choose a MashUp package first", 422, "package_required");
 
-  // Live package data from the documented feed (synced fallback inside).
+  // Only live offers with explicit supplier stock confirmation are sellable.
   const packages = await fetchMashupPackages();
   const offer = packages.find((p) => p.dataMb === dataMb);
-  if (!offer) return err("That MashUp package is no longer available. Please pick another one.", 409, "package_unavailable");
+  if (!offer) return err(unavailableBundleMessage("MTN"), 409, "bundle_unavailable");
 
-  // comboCost identifies the package for POST /mashup/purchase. It comes from
-  // the live feed row or the synced MashupOffer row (propagated by both the
-  // runtime feed parser and the build sync). If it is missing we cannot
-  // dispatch - fail honestly instead of guessing.
+  // comboCost identifies the package for POST /mashup/purchase and must come
+  // from the current live feed row. If it is missing, do not guess or dispatch.
   const comboCost = Number(offer.comboCost);
   if (!Number.isFinite(comboCost) || comboCost <= 0) {
     return err("This MashUp package cannot be ordered online right now. Please try another package.", 503, "package_not_orderable");

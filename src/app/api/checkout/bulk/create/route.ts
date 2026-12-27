@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { activeResellerByCode, effectiveResellerPriceMinor, resellerBasePriceMinor } from "@/lib/storefront-pricing";
 import { getCurrentStoreProduct } from "@/lib/current-store";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 import { normalizeGhanaPhone } from "@/lib/phone";
 import { confirmBulkPaymentSuccess, getPaymentAdapter } from "@/lib/payments";
 import { PAYMENT_STATUS, SUPPLIER_STATUS } from "@/lib/state";
@@ -28,7 +29,7 @@ function returnUrl(origin: string, storeScope: StoreScope, resellerUsername: str
 }
 
 async function resumeMainCheckout(
-  existing: { id: string; publicReference: string; providerReference: string; email: string | null; amountMinor: number; currency: string; paymentStatus: string; checkoutUrl: string | null; payloadHash: string | null; _count: { items: number } },
+  existing: { id: string; publicReference: string; providerReference: string; email: string | null; amountMinor: number; currency: string; paymentStatus: string; checkoutUrl: string | null; payloadHash: string | null; _count: { items: number }; items: Array<{ internalOrder: { sku: string; network: string } }> },
   payloadHash: string,
   origin: string,
 ) {
@@ -37,7 +38,6 @@ async function resumeMainCheckout(
   if (existing.paymentStatus !== "payment_pending" && existing.paymentStatus !== "created") {
     return ok({ checkoutUrl: statusUrl, reference: existing.publicReference, statusOnly: true });
   }
-  if (existing.checkoutUrl) return ok({ checkoutUrl: existing.checkoutUrl, reference: existing.publicReference, resumed: true });
   if (existing.currency.toUpperCase() !== "GHS") return err("This checkout cannot be resumed with the current currency.", 409, "currency_mismatch");
 
   const adapter = getPaymentAdapter("paystack");
@@ -58,6 +58,15 @@ async function resumeMainCheckout(
     // A verification/network error is not evidence that the payment failed.
     // Retry initialization with the same reference below; never create a second parent.
   }
+
+  const skuCounts = new Map<string, number>();
+  for (const item of existing.items) skuCounts.set(item.internalOrder.sku, (skuCounts.get(item.internalOrder.sku) ?? 0) + 1);
+  for (const item of existing.items) {
+    if (skuCounts.get(item.internalOrder.sku)! > 1) return err(unavailableBundleMessage(item.internalOrder.network), 409, "bundle_stock_unverified");
+    const current = await getCurrentStoreProduct(item.internalOrder.sku, { requireFreshStock: true });
+    if (!current) return err(unavailableBundleMessage(item.internalOrder.network), 409, "bundle_unavailable");
+  }
+  if (existing.checkoutUrl) return ok({ checkoutUrl: existing.checkoutUrl, reference: existing.publicReference, resumed: true });
 
   try {
     const checkout = await adapter.createCheckout({
@@ -107,7 +116,7 @@ export const POST = withPublic(async (req: NextRequest) => {
   if (retryReference) {
     const existing = await db.bulkCheckout.findUnique({
       where: { publicReference: retryReference },
-      include: { _count: { select: { items: true } } },
+      include: { _count: { select: { items: true } }, items: { select: { internalOrder: { select: { sku: true, network: true } } } } },
     });
     if (existing) return resumeMainCheckout(existing, payloadHash, env.baseUrl);
   }
@@ -118,6 +127,10 @@ export const POST = withPublic(async (req: NextRequest) => {
   if (ordered.some((quote) => !quote || quote.status !== "active" || quote.expiresAt < new Date())) return err("One or more quotes expired - please review prices again", 422, "quote_expired");
   const validQuotes = ordered as NonNullable<(typeof ordered)[number]>[];
   if (validQuotes.some((quote) => !["MTN", "TELECEL", "AIRTELTIGO"].includes(quote.product.network))) return err("Only standard bundles can use bulk checkout", 422);
+  const skuCounts = new Map<string, number>();
+  for (const quote of validQuotes) skuCounts.set(quote.sku, (skuCounts.get(quote.sku) ?? 0) + 1);
+  const repeatedSku = validQuotes.find((quote) => skuCounts.get(quote.sku)! > 1);
+  if (repeatedSku) return err(unavailableBundleMessage(repeatedSku.product.network), 409, "bundle_stock_unverified");
   const normalizedPhones = validQuotes.map((quote) => normalizeGhanaPhone(quote.customerPhone)).filter((phone): phone is string => Boolean(phone));
   if (normalizedPhones.length !== validQuotes.length) return err("One or more recipient numbers are invalid. Refresh the basket and try again.", 422, "phone_invalid");
   if (new Set(normalizedPhones).size !== normalizedPhones.length) return err("Each recipient number must be different", 422, "duplicate_recipient");
@@ -127,11 +140,12 @@ export const POST = withPublic(async (req: NextRequest) => {
     const quote = validQuotes[i];
     const phone = normalizeGhanaPhone(quote.customerPhone);
     if (!phone) return err("One or more recipient numbers are invalid. Refresh the basket and try again.", 422, "phone_invalid");
-    const current = await getCurrentStoreProduct(quote.sku);
+    const current = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true });
+    if (!current) return err(unavailableBundleMessage(quote.product.network), 409, "bundle_unavailable");
     const expected = storeScope === "reseller"
       ? (await effectiveResellerPriceMinor(reseller!.code, quote.sku, current?.priceMinor ?? 0)) ?? null
       : current?.priceMinor ?? null;
-    if (!current || !current.upstreamProductId || expected == null || expected !== quote.sellingPriceMinor) return err("A bundle price has changed. Refresh the basket and review the current total.", 409, "price_changed");
+    if (!current.upstreamProductId || expected == null || expected !== quote.sellingPriceMinor) return err("A bundle price has changed. Refresh the basket and review the current total.", 409, "price_changed");
     const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
     const mapping = supplier ? await db.supplierCatalogueProduct.findFirst({ where: { supplierId: supplier.id, canonicalSku: quote.sku, availability: "available" } }) : null;
     if (!supplier || !mapping) return err("A selected bundle is temporarily unavailable", 409, "supplier_unavailable");
@@ -183,7 +197,7 @@ export const POST = withPublic(async (req: NextRequest) => {
   } catch (error) {
     console.error("[checkout/bulk/create] database persistence failed", error instanceof Error ? error.message : error);
     if (retryReference) {
-      const existing = await db.bulkCheckout.findUnique({ where: { publicReference: retryReference }, include: { _count: { select: { items: true } } } });
+      const existing = await db.bulkCheckout.findUnique({ where: { publicReference: retryReference }, include: { _count: { select: { items: true } }, items: { select: { internalOrder: { select: { sku: true, network: true } } } } } });
       if (existing) return resumeMainCheckout(existing, payloadHash, env.baseUrl);
     }
     return err("Checkout could not be prepared. Please review prices and try again.", 409, "checkout_not_created");

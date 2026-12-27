@@ -6,6 +6,7 @@ import { getAdapterFor, type SupplierRow } from "@/lib/suppliers";
 import { marginMinor } from "@/lib/money";
 import { NETWORK_LABELS } from "@/lib/phone";
 import { getCurrentStoreProduct } from "@/lib/current-store";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 
 const DEFAULT_MARKUP_PERCENT = 10;
 
@@ -130,9 +131,9 @@ export async function createQuote(sku: string, customerPhone: string, opts?: { r
   // Live customer-store price when reachable; otherwise the synced catalogue
   // price captured from the same feed at build/sync time (priceSource
   // "synced-catalogue"). Both keep the customer price aligned with the store.
-  const liveProduct = await getCurrentStoreProduct(sku);
+  const liveProduct = await getCurrentStoreProduct(sku, { requireFreshStock: true });
   if (!liveProduct) {
-    throw new Error("Current customer price is temporarily unavailable. Please try again shortly.");
+    throw new Error(unavailableBundleMessage(product.network));
   }
 
   const mapping = await db.supplierCatalogueProduct.findFirst({

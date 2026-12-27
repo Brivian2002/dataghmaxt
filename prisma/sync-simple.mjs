@@ -92,10 +92,14 @@ async function fetchSimpleProducts() {
       capacityGb,
       costMinor,
       retailPriceMinor,
-      availability: raw.isActive === false || raw.inStock === false ? "unavailable" : "available",
+      availability: raw.isActive === false || raw.inStock !== true || raw.outOfStock === true ? "unavailable" : "available",
     };
     const current = bySku.get(canonicalSku);
-    if (!current || product.costMinor < current.costMinor) bySku.set(canonicalSku, product);
+    if (
+      !current ||
+      (product.availability === "available" && current.availability !== "available") ||
+      (product.availability === current.availability && product.costMinor < current.costMinor)
+    ) bySku.set(canonicalSku, product);
   }
   const products = [...bySku.values()];
   if (products.length === 0) throw new Error("SIMPLE products response contained no valid offers");

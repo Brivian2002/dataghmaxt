@@ -14,7 +14,8 @@
     "db:push:postgres": "prisma db push && prisma generate && node prisma/bootstrap.mjs",
     "db:bootstrap": "node prisma/bootstrap.mjs",
     "db:sync:simple": "node prisma/sync-simple.mjs",
-    "test:profit": "node scripts/test-profit-ledger.cjs"
+    "test:profit": "node scripts/test-profit-ledger.cjs",
+    "test:stock": "node scripts/test-stock-handling.cjs"
   },
   "dependencies": {
     "@prisma/client": "^6.10.0",

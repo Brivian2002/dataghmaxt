@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { createQuote } from "@/lib/catalogue";
 import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
+import { unavailableBundleMessage } from "@/lib/checkout-availability";
 
 /** POST /api/checkout/quote - calculate and persist a price quote (section 3.4). */
 export const POST = withPublic(async (req: NextRequest) => {
@@ -11,7 +12,8 @@ export const POST = withPublic(async (req: NextRequest) => {
   if (!phone) return err("Enter a valid Ghana phone number (e.g. 024 123 4567)");
 
   const product = await db.product.findUnique({ where: { sku: body.sku ?? "" } });
-  if (!product || !product.isActive) return err("Select a valid data bundle");
+  if (!product) return err("Select a valid data bundle");
+  if (!product.isActive) return err(unavailableBundleMessage(product.network), 409, "bundle_unavailable");
 
   const phoneNetwork = detectNetwork(phone);
   if (phoneNetwork && phoneNetwork !== product.network) {

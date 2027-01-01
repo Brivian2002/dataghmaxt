@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { SiteFooter, SiteHeader } from "@/components/storefront";
 import { StoreChrome } from "@/components/store-chrome";
 import { getStorefrontCatalogue } from "@/lib/current-store";
-import { formatGHC, formatGHCFrom } from "@/lib/money";
+import { formatGHC } from "@/lib/money";
 import { getNetworkLandingPage } from "@/lib/network-landing-pages";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +62,7 @@ export default async function NetworkBuyPage({ params }: { params: Promise<{ net
             </p>
             <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-brand-fog">
               <span>{offers.length} {offers.length === 1 ? "bundle" : "bundles"} currently available</span>
-              {lowestPrice !== null ? <span>Prices from {formatGHCFrom(lowestPrice)}</span> : null}
+              {lowestPrice !== null ? <span>Prices from {formatGHC(lowestPrice)}</span> : null}
             </div>
           </div>
         </section>

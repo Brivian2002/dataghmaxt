@@ -6,7 +6,7 @@ import { StoreChrome } from "@/components/store-chrome";
 import { BundleTabs } from "@/components/bundle-tabs";
 import { BuyFlow } from "@/components/buy-flow";
 import { BRAND } from "@/lib/brand";
-import { formatGHCFrom } from "@/lib/money";
+import { formatGHC, formatGHCFrom } from "@/lib/money";
 import type { Metadata } from "next";
 import { NETWORK_LANDING_PAGES } from "@/lib/network-landing-pages";
 
@@ -130,7 +130,7 @@ export default async function BuyPage() {
             {networks.map((network) => (
               <div key={network.code} className="card flex flex-col items-start p-5">
                 <h3 className="text-lg font-extrabold text-brand-navy">{network.name} data bundles</h3>
-                <p className="mt-2 text-sm text-brand-muted">{network.lowest !== null ? `Current offers from ${formatGHCFrom(network.lowest)}.` : "Check current availability in the catalogue."}</p>
+                <p className="mt-2 text-sm text-brand-muted">{network.lowest !== null ? `Current offers from ${formatGHC(network.lowest)}.` : "Check current availability in the catalogue."}</p>
                 <Link href={`/buy/${network.slug}`} className="mt-4 text-sm font-bold text-brand-goldHover underline underline-offset-4">Browse {network.name} bundles</Link>
               </div>
             ))}

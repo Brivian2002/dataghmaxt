@@ -80,8 +80,9 @@ async function main() {
     },
     product: {
       findUnique: async () => ({ sku: "MTN-1GB", network: "MTN", capacityGb: 1, displayName: "MTN 1GB Data Bundle", sellingPriceMinor: 489 }),
-      findMany: async () => {
+      findMany: async ({ where }) => {
         productFindManyCalls += 1;
+        assert.deepEqual(where.supplierProducts.some, { isActive: true, availability: "available", supplier: { enabled: true } }, "cached storefront rows require an active in-stock supplier");
         return [{ sku: "MTN-1GB", network: "MTN", capacityGb: 1, displayName: "MTN 1GB Data Bundle", sellingPriceMinor: 489 }];
       },
     },
@@ -90,6 +91,11 @@ async function main() {
     "@/lib/db": { db },
     "@/lib/money": { cleanCediText: (value) => value },
     "@/lib/network-availability": networkAvailability,
+  });
+  const productDetail = loadTypeScript("src/app/api/public/products/[sku]/route.ts", {
+    "@/lib/api": { ok: (value) => ({ status: 200, value }), err: (error, status) => ({ status, error }) },
+    "@/lib/current-store": store,
+    "next/server": {},
   });
 
   const previousFetch = global.fetch;
@@ -133,6 +139,7 @@ async function main() {
     forceMtnOutOfStock = true;
     const forcedOutOfStockMtn = await store.getCurrentStoreProduct("MTN-1GB", { resellerId: "r1" });
     assert.equal(forcedOutOfStockMtn, null, "global ON does not fall back to a stale supplier mapping");
+    assert.equal((await productDetail.GET({}, { params: Promise.resolve({ sku: "MTN-1GB" }) })).status, 404, "public detail cannot bypass the global block through stale DB fallback");
     assert.equal(fallbackLookups, 0);
     const confirmedTelecel = await store.getCurrentStoreProduct("TELECEL-1GB", { requireFreshStock: true });
     assert.equal(confirmedTelecel.upstreamProductId, "live-telecel", "an explicit live inStock=true signal confirms one bundle is available");
@@ -185,6 +192,7 @@ async function main() {
     const fallback = await store.getCurrentStoreProduct("MTN-1GB");
     assert.equal(fallback.priceSource, "synced-catalogue", "the synced mapping remains available when the live feed is unreachable");
     assert.equal(fallbackLookups, 1);
+    assert.equal((await store.getStorefrontCatalogue()).length, 1, "cached storefront rows use the active, available supplier filter");
 
     console.log("PASS: stock-aware checkout messages and live-catalogue availability cases");
   } finally {

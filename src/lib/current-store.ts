@@ -245,7 +245,7 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
 async function syncedCatalogueFallback(): Promise<StorefrontProduct[]> {
   try {
     const rows = await db.product.findMany({
-      where: { isActive: true },
+      where: { isActive: true, supplierProducts: { some: { isActive: true, availability: "available", supplier: { enabled: true } } } },
       orderBy: [{ network: "asc" }, { capacityGb: "asc" }],
     });
     return rows.map((p) => ({

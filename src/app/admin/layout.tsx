@@ -25,6 +25,7 @@ const GROUPS = [
   {
     group: "Catalogue",
     items: [
+      { href: "/admin/network-availability", label: "Network availability", icon: "activity" },
       { href: "/admin/catalogue", label: "Catalogue", icon: "layers" },
       { href: "/admin/suppliers", label: "Suppliers", icon: "store" },
       { href: "/admin/wallets", label: "Wallets", icon: "wallet" },

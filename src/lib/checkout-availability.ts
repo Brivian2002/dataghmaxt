@@ -11,8 +11,7 @@ export function isStockUnavailableMessage(message: string): boolean {
 }
 
 export function unavailableBundleMessage(network: string): string {
-  if (network === "MTN" || network === "AIRTELTIGO") return "Out of stock";
-  return "This bundle is currently unavailable. Please choose another offer or check back soon.";
+  return "We couldn't confirm this bundle is available right now. Refresh the offers and try again.";
 }
 
 export function checkoutInitializationFailure(message: string): {
@@ -21,7 +20,7 @@ export function checkoutInitializationFailure(message: string): {
   code: string;
 } {
   if (isStockUnavailableMessage(message)) {
-    return { error: "Out of stock", status: 409, code: "bundle_out_of_stock" };
+    return { error: "We couldn't confirm this bundle is available right now. Refresh the offers and try again.", status: 409, code: "bundle_out_of_stock" };
   }
 
   return {

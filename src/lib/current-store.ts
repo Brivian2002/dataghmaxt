@@ -59,16 +59,20 @@ function settings() {
   };
 }
 
-async function fetchJson(url: string): Promise<Record<string, unknown> | null> {
+async function fetchJson(url: string, onFailure?: (reason: string) => void): Promise<Record<string, unknown> | null> {
   try {
     const response = await fetch(url, {
       cache: "no-store",
       headers: { Accept: "application/json", "User-Agent": UPSTREAM_USER_AGENT },
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      onFailure?.(`HTTP ${response.status}`);
+      return null;
+    }
     return (await response.json()) as Record<string, unknown>;
   } catch {
+    onFailure?.("request or JSON parsing failed");
     return null;
   }
 }
@@ -98,25 +102,42 @@ export async function fetchMashupPackages(options: { resellerId?: string | null;
   const forceOutOfStock = networkOverrides.get("MASHUP");
   if (forceOutOfStock === true) return [];
   const { base, slug } = settings();
-  const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`);
+  const body = await fetchJson(
+    `${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`,
+    (reason) => console.warn(`[current-store] MashUp feed request failed: ${reason}`),
+  );
   const data = dataObject(body);
   const rows = Array.isArray(data?.products) ? data.products as Array<Record<string, unknown>> : [];
-  if (body?.status !== "success" || !data || data.available !== true) return [];
+  if (body?.status !== "success" || !data || data.available !== true || !Array.isArray(data.products)) {
+    if (body) console.warn("[current-store] MashUp feed response rejected", {
+      status: body.status === "success" ? "success" : "unexpected",
+      available: data?.available === true ? "true" : data?.available === false ? "false" : typeof data?.available,
+      products: Array.isArray(data?.products) ? data.products.length : "missing or invalid",
+    });
+    return [];
+  }
+  let inactiveRows = 0;
+  let unavailableRows = 0;
+  let invalidRows = 0;
   const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
-    // The public MashUp feed uses a top-level availability flag plus per-row isActive,
-    // and may omit inStock. If the field is present, require an explicit true signal.
+    // Match the build-time sync: only an explicit inactive flag rejects a row.
+    // The top-level feed must still confirm availability; optional stock flags,
+    // when present, must positively confirm the row.
     const hasStockSignal = Object.prototype.hasOwnProperty.call(row, "inStock");
-    if (
-      row.isActive !== true ||
-      (hasStockSignal && row.inStock !== true) ||
-      row.outOfStock === true ||
-      !Number.isFinite(price) ||
-      price <= 0 ||
-      !Number.isFinite(dataMb) ||
-      dataMb <= 0
-    ) return [];
+    if (row.isActive === false) {
+      inactiveRows += 1;
+      return [];
+    }
+    if ((hasStockSignal && row.inStock !== true) || row.outOfStock === true) {
+      unavailableRows += 1;
+      return [];
+    }
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) {
+      invalidRows += 1;
+      return [];
+    }
     return [{
       title: cleanCediText(
         `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`
@@ -129,6 +150,12 @@ export async function fetchMashupPackages(options: { resellerId?: string | null;
       sms: Number(row.sms ?? 0),
       validityDays: Number(row.validityDays ?? 30),
     }];
+  });
+  if (rows.length > 0 && parsed.length === 0) console.warn("[current-store] MashUp feed had no usable offers", {
+    rows: rows.length,
+    inactiveRows,
+    unavailableRows,
+    invalidRows,
   });
   return options.ignoreProductOverrides ? parsed : applyMashupOverrides(parsed);
 }

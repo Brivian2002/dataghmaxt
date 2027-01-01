@@ -16,6 +16,7 @@ import { UPSTREAM_NETWORK } from "@/lib/phone";
 import { marginMinor } from "@/lib/money";
 import { isNetworkForcedOutOfStock } from "@/lib/network-availability-state";
 import { writeAudit } from "@/lib/audit";
+import { getCurrentStoreProduct } from "@/lib/current-store";
 type PrismaTx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 // Public tracking refreshes every few seconds. Throttle upstream status calls
@@ -326,6 +327,22 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
       entityType: "internal_order",
       entityId: order.id,
       newValue: { network: order.network, reason },
+    });
+    return { outcome: "manual_review", reason };
+  }
+
+  const currentProduct = await getCurrentStoreProduct(order.sku, {
+    requireFreshStock: true,
+    resellerId: order.resellerId,
+  });
+  if (!currentProduct) {
+    const reason = `The selected ${order.network} bundle is no longer confirmed available; delivery is held for manual review`;
+    await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.MANUAL_REVIEW } });
+    await writeAudit({
+      action: "order.fulfilment.bundle_stock_hold",
+      entityType: "internal_order",
+      entityId: order.id,
+      newValue: { sku: order.sku, network: order.network, reason },
     });
     return { outcome: "manual_review", reason };
   }

@@ -71,6 +71,7 @@ export function BuyFlow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ quoteId: string; sellingPriceMinor: number } | null>(null);
+  const [bundleUnavailable, setBundleUnavailable] = useState(false);
   const [verification, setVerification] = useState<{ firstTime: boolean; validationWindow: string; recommendation: string; orderCount: number } | null>(null);
 
   const bundles = useMemo(() => products.filter((p) => p.network === network), [products, network]);
@@ -82,6 +83,9 @@ export function BuyFlow({
     setSku("");
     setMashup(null);
     setQuote(null);
+    setBundleUnavailable(false);
+    setVerification(null);
+    setError(null);
     setStep(2);
   }
 
@@ -91,6 +95,9 @@ export function BuyFlow({
     setSku("");
     setMashup(null);
     setQuote(null);
+    setBundleUnavailable(false);
+    setVerification(null);
+    setError(null);
     setStep(2);
   }
 
@@ -98,6 +105,9 @@ export function BuyFlow({
     setMashup(offer);
     setSku("");
     setQuote(null);
+    setBundleUnavailable(false);
+    setVerification(null);
+    setError(null);
     setNetwork("MTN");
     setStep(3);
   }
@@ -106,6 +116,9 @@ export function BuyFlow({
     setSku(s);
     setMashup(null);
     setQuote(null);
+    setBundleUnavailable(false);
+    setVerification(null);
+    setError(null);
     setStep(3);
   }
 
@@ -150,6 +163,11 @@ export function BuyFlow({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "bundle_unavailable" || data.code === "bundle_out_of_stock") {
+          setBundleUnavailable(true);
+          setVerification(null);
+          return;
+        }
         setError(data.error ?? "Could not validate the recipient number");
         return;
       }
@@ -193,6 +211,12 @@ export function BuyFlow({
         });
         const dataM = await resM.json();
         if (!resM.ok) {
+          if (dataM.code === "bundle_unavailable" || dataM.code === "bundle_out_of_stock") {
+            setBundleUnavailable(true);
+            setVerification(null);
+            if (checkoutTab && !checkoutTab.closed) checkoutTab.close();
+            return;
+          }
           setError(dataM.error ?? "MashUp checkout could not be created");
           return;
         }
@@ -211,6 +235,12 @@ export function BuyFlow({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "bundle_unavailable" || data.code === "bundle_out_of_stock") {
+          setBundleUnavailable(true);
+          setVerification(null);
+          if (checkoutTab && !checkoutTab.closed) checkoutTab.close();
+          return;
+        }
         setError(data.error ?? "Checkout could not be created");
         return;
       }
@@ -268,6 +298,12 @@ export function BuyFlow({
 
         {error ? (
           <div className="mb-6 rounded-xl border border-brand-danger/40 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>
+        ) : null}
+        {bundleUnavailable ? (
+          <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <span>We couldn&apos;t confirm this offer is available right now. Refresh the offers before trying again.</span>
+            <button type="button" onClick={() => window.location.reload()} className="rounded-lg border border-amber-700/30 px-3 py-2 font-bold hover:bg-amber-100">Refresh offers</button>
+          </div>
         ) : null}
 
         {step === 1 ? (
@@ -371,7 +407,7 @@ export function BuyFlow({
                 onChange={(e) => { setPhone(e.target.value); setVerification(null); }}
               />
               {!compact ? <p className="mt-1.5 text-xs text-brand-muted">{mashup ? "The MTN number that should get the MashUp combo." : "The MTN, Telecel or AirtelTigo number that should get the bundle."}</p> : null}
-              {verification ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
+              {verification && !bundleUnavailable ? <div className={`mt-3 rounded-xl border px-3 py-2.5 text-xs ${verification.firstTime ? "border-amber-300/50 bg-amber-50 text-amber-900" : "border-emerald-300/50 bg-emerald-50 text-emerald-800"}`}><p className="font-bold">{verification.firstTime ? "New recipient number" : "Recognized recipient"} · {verification.orderCount} previous orders</p><p className="mt-1">{verification.validationWindow}</p><p className="mt-1 font-semibold">{verification.recommendation}</p></div> : null}
             </div>
             {mashup ? <div className="mt-4">
               <label className="label" htmlFor={`${fieldId}-email`}>Email for your receipt <span className="font-medium normal-case tracking-normal">(optional)</span></label>
@@ -403,7 +439,7 @@ export function BuyFlow({
               {!compact ? <button onClick={() => setStep(2)} className="btn-outline">Back</button> : null}
               <button
                 onClick={validateAndQuote}
-                disabled={busy || phone.length < 9}
+                disabled={busy || phone.length < 9 || bundleUnavailable || (!mashup && !selected)}
                 className={storefrontModal || compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}
               >
                 {busy ? <CheckingLabel /> : compact ? `Review ${formatGHC(mashup?.priceMinor ?? selected?.priceMinor ?? 0)}` : "Continue to payment"}
@@ -430,7 +466,7 @@ export function BuyFlow({
             </div>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setStep(3)} className={compact ? "rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" : "btn-outline"}>Back</button>
-              <button onClick={pay} disabled={busy} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
+              <button onClick={pay} disabled={busy || bundleUnavailable} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
                 {busy ? <OpeningLabel /> : `Pay ${formatGHC(mashup.priceMinor)}`}
               </button>
             </div>
@@ -455,7 +491,7 @@ export function BuyFlow({
             </div>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setStep(3)} className={compact ? "rounded-xl border border-black/20 px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-black/5" : "btn-outline"}>Back</button>
-              <button onClick={pay} disabled={busy} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
+              <button onClick={pay} disabled={busy || bundleUnavailable} className={compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}>
                 {busy ? <OpeningLabel /> : `Pay ${formatGHC(quote.sellingPriceMinor)}`}
               </button>
             </div>

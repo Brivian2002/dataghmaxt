@@ -38,12 +38,13 @@ async function main() {
   assert.equal(availability.isStockUnavailableMessage("Insufficient inventory"), true);
   assert.equal(availability.isStockUnavailableMessage("Payment service timed out"), false);
   assert.deepEqual(availability.checkoutInitializationFailure("Out of stock"), {
-    error: "Out of stock",
+    error: "We couldn't confirm this bundle is available right now. Refresh the offers and try again.",
     status: 409,
     code: "bundle_out_of_stock",
   });
-  assert.equal(availability.unavailableBundleMessage("MTN"), "Out of stock");
-  assert.equal(availability.unavailableBundleMessage("AIRTELTIGO"), "Out of stock");
+  assert.equal(availability.unavailableBundleMessage("MTN"), "We couldn't confirm this bundle is available right now. Refresh the offers and try again.");
+  assert.equal(availability.unavailableBundleMessage("AIRTELTIGO"), "We couldn't confirm this bundle is available right now. Refresh the offers and try again.");
+  assert.doesNotMatch(availability.unavailableBundleMessage("MTN"), /out of stock/i, "the UI copy does not assert stock is definitely exhausted");
   const genericFailure = availability.checkoutInitializationFailure("Payment service timed out");
   assert.equal(genericFailure.status, 502);
   assert.equal(genericFailure.code, "checkout_unavailable");
@@ -97,6 +98,48 @@ async function main() {
     "@/lib/current-store": store,
     "next/server": {},
   });
+  let quoteCalls = 0;
+  const quoteRoute = loadTypeScript("src/app/api/checkout/quote/route.ts", {
+    "next/server": {},
+    "@/lib/api": {
+      err: (error, status, code) => ({ error, status, code }),
+      ok: (value, status) => ({ value, status }),
+      readJson: async () => ({ sku: "MTN-1GB", phone: "0240000000" }),
+      withPublic: (handler) => handler,
+    },
+    "@/lib/db": { db: { product: { findUnique: async () => ({ sku: "MTN-1GB", network: "MTN", isActive: true }) } } },
+    "@/lib/catalogue": { createQuote: async () => { quoteCalls += 1; throw new Error("Out of stock"); } },
+    "@/lib/phone": { normalizeGhanaPhone: () => "+233240000000", detectNetwork: () => "MTN" },
+    "@/lib/checkout-availability": availability,
+    "@/lib/storefront-pricing": { activeResellerByCode: async () => null },
+  });
+  let paymentAdapterCalls = 0;
+  const paymentRouteDb = {
+    quote: { findUnique: async () => ({ id: "q1", sku: "MTN-1GB", status: "active", expiresAt: new Date(Date.now() + 60_000), product: { network: "MTN", capacityGb: 1 } }) },
+    supplier: { findFirst: async () => ({ id: "simple", meta: JSON.stringify({ checkoutProvider: "current_store" }) }) },
+    supplierCatalogueProduct: { findFirst: async () => ({ id: "mapping", supplierId: "simple", canonicalSku: "MTN-1GB", isActive: true, availability: "available" }) },
+    customer: { upsert: async () => { throw new Error("customer write must not run after stock failure"); } },
+    internalOrder: { create: async () => { throw new Error("order write must not run after stock failure"); } },
+    paymentIntent: { create: async () => { throw new Error("payment intent must not run after stock failure"); } },
+  };
+  const checkoutRoute = loadTypeScript("src/app/api/checkout/create/route.ts", {
+    "next/server": {},
+    "@/lib/db": { db: paymentRouteDb },
+    "@/lib/api": {
+      err: (error, status, code) => ({ error, status, code }),
+      ok: (value, status) => ({ value, status }),
+      readJson: async () => ({ quoteId: "q1", phone: "0240000000" }),
+      withPublic: (handler) => handler,
+    },
+    "@/lib/phone": { normalizeGhanaPhone: () => "+233240000000" },
+    "@/lib/current-store": { getCurrentStoreProduct: async () => null },
+    "@/lib/storefront-pricing": { activeResellerByCode: async () => null },
+    "@/lib/state": { PAYMENT_STATUS: { PAYMENT_PENDING: "payment_pending" }, SUPPLIER_STATUS: { SUPPLIER_PROCESSING: "supplier_processing" } },
+    "@/lib/payments": { getPaymentAdapter: () => { paymentAdapterCalls += 1; throw new Error("payment adapter must not run after stock failure"); } },
+    "@/lib/env": { env: { baseUrl: "https://shop.test", datamartPublicBaseUrl: "https://api.test", datamartStoreSlug: "test-store" } },
+    "@/lib/finance": { originCheckoutPath: () => "/" },
+    "@/lib/checkout-availability": availability,
+  });
 
   const previousFetch = global.fetch;
   const previousBase = process.env.DATAMART_PUBLIC_API_BASE_URL;
@@ -146,11 +189,34 @@ async function main() {
 
     global.fetch = async () => ({
       ok: true,
+      json: async () => ({ status: "success", data: { products: [
+        { network: "YELLO", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: false, outOfStock: true, _id: "out-of-stock-mtn" },
+      ] } }),
+    });
+    forceMtnOutOfStock = false;
+    const itemStockOut = (await store.fetchCurrentStoreProducts()).find((product) => product.sku === "MTN-1GB");
+    assert.equal(itemStockOut.availability, "unavailable", "an individually out-of-stock provider row remains unavailable with the global switch OFF");
+    assert.equal(await store.getCurrentStoreProduct("MTN-1GB", { requireFreshStock: true }), null, "fresh per-item stock is rechecked before quotes and checkout");
+
+    const quoteFailure = await quoteRoute.POST({});
+    assert.equal(quoteFailure.status, 409, "a fresh-stock quote rejection is a conflict, not a valid review step");
+    assert.equal(quoteFailure.code, "bundle_unavailable");
+    assert.match(quoteFailure.error, /couldn't confirm/i);
+    assert.doesNotMatch(quoteFailure.error, /out of stock/i);
+    assert.equal(quoteCalls, 1);
+    const checkoutFailure = await checkoutRoute.POST({ nextUrl: { origin: "https://shop.test" } });
+    assert.equal(checkoutFailure.status, 409, "checkout-create rejects a bundle that failed the fresh stock recheck");
+    assert.equal(checkoutFailure.code, "bundle_unavailable");
+    assert.equal(paymentAdapterCalls, 0, "payment initialization is never reached for an unavailable bundle");
+
+    global.fetch = async () => ({
+      ok: true,
       json: async () => ({
         status: "success",
         data: {
-          available: true,
-          products: [
+        available: true,
+        products: [
+            { inStock: true, sellingPrice: 9, mb: 512, comboCost: 9 },
             { isActive: true, sellingPrice: 10, mb: 1024, comboCost: 10 },
             { isActive: true, inStock: true, sellingPrice: 12, mb: 2048, comboCost: 12 },
             { isActive: true, inStock: false, sellingPrice: 14, mb: 3072, comboCost: 14 },
@@ -162,11 +228,11 @@ async function main() {
       }),
     });
     const mashupOffers = await store.fetchMashupPackages();
-    assert.deepEqual(mashupOffers.map((offer) => offer.dataMb), [1024, 2048], "active offers may omit inStock only when the feed is available; explicit unavailable signals fail closed");
+    assert.deepEqual(mashupOffers.map((offer) => offer.dataMb), [512, 1024, 2048], "missing isActive matches build sync while explicit inactive and unavailable stock signals fail closed");
     forceMashupOutOfStock = true;
     assert.deepEqual(await store.fetchMashupPackages({ resellerId: "r1" }), [], "global MashUp ON blocks offers for reseller checkout too");
     forceMashupOutOfStock = false;
-    assert.deepEqual((await store.fetchMashupPackages()).map((offer) => offer.dataMb), [1024, 2048], "MashUp OFF follows provider inventory again");
+    assert.deepEqual((await store.fetchMashupPackages()).map((offer) => offer.dataMb), [512, 1024, 2048], "MashUp OFF follows provider inventory again");
     assert.equal(mashupFallbackLookups, 0, "MashUp offers never fall back to stale stock records");
 
     global.fetch = async () => ({
@@ -177,6 +243,18 @@ async function main() {
       }),
     });
     assert.deepEqual(await store.fetchMashupPackages(), [], "an unavailable provider feed blocks active rows without item stock signals");
+
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({ status: "error", data: { available: true, products: [{ sellingPrice: 10, mb: 1024, comboCost: 10 }] } }),
+    });
+    assert.deepEqual(await store.fetchMashupPackages(), [], "an unexpected feed status fails closed even when data.available is true");
+
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({ status: "success", data: { available: true, products: { sellingPrice: 10, mb: 1024 } } }),
+    });
+    assert.deepEqual(await store.fetchMashupPackages(), [], "a malformed products shape fails closed");
 
     global.fetch = async () => ({ ok: true, json: async () => ({ status: "success", data: { products: [] } }) });
     assert.deepEqual(await store.getStorefrontCatalogue(), [], "a successful empty catalogue remains empty");

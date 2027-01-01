@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { err, ok, readJson, withPublic } from "@/lib/api";
 import { createQuote } from "@/lib/catalogue";
 import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
-import { unavailableBundleMessage } from "@/lib/checkout-availability";
+import { isStockUnavailableMessage, unavailableBundleMessage } from "@/lib/checkout-availability";
 import { activeResellerByCode } from "@/lib/storefront-pricing";
 
 /** POST /api/checkout/quote - calculate and persist a price quote (section 3.4). */
@@ -29,6 +29,10 @@ export const POST = withPublic(async (req: NextRequest) => {
     const quote = await createQuote(product.sku, phone, { resellerCode: body.resellerCode, resellerId: reseller?.id });
     return ok(quote, 201);
   } catch (e) {
-    return err(e instanceof Error ? e.message : "Quote failed", 422);
+    const message = e instanceof Error ? e.message : "Quote failed";
+    if (isStockUnavailableMessage(message)) {
+      return err(unavailableBundleMessage(product.network), 409, "bundle_unavailable");
+    }
+    return err(message, 422);
   }
 });

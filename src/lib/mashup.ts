@@ -3,6 +3,7 @@ import { developerMashupPurchase, localPhone } from "@/lib/datamart";
 import { PAYMENT_STATUS } from "@/lib/state";
 import { writeAudit } from "@/lib/audit";
 import { isNetworkForcedOutOfStock } from "@/lib/network-availability-state";
+import { fetchMashupPackages } from "@/lib/current-store";
 
 /**
  * MTN MashUp orders - the documented purchase path.
@@ -179,6 +180,21 @@ export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched
   if (order.upstreamStatus !== "none" && order.upstreamStatus !== "dispatch_pending") {
     return { dispatched: false, detail: `order is not dispatchable (${order.upstreamStatus})` };
   }
+
+  const currentOffers = await fetchMashupPackages({ resellerId: order.resellerId });
+  const exactOfferAvailable = currentOffers.some((offer) => offer.dataMb === order.dataMb && Number(offer.comboCost) === order.comboCost);
+  if (!exactOfferAvailable) {
+    const detail = "The selected MashUp package is no longer confirmed available; delivery is held for manual review";
+    await db.mashupOrder.update({ where: { id: order.id }, data: { upstreamStatus: "manual_review", upstreamNote: detail } });
+    await writeAudit({
+      action: "mashup.dispatch.bundle_stock_hold",
+      entityType: "mashup_order",
+      entityId: order.id,
+      newValue: { dataMb: order.dataMb, comboCost: order.comboCost, reason: detail },
+    });
+    return { dispatched: false, detail };
+  }
+
   const claimNote = `dispatching:${now}:${globalThis.crypto.randomUUID()}`;
 
   const claimed = await db.mashupOrder.updateMany({

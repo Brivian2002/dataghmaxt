@@ -95,6 +95,7 @@ async function main() {
     "@/lib/money": { marginMinor: () => 0 },
     "@/lib/network-availability-state": networkAvailabilityState,
     "@/lib/audit": { writeAudit: async (entry) => audits.push(entry) },
+    "@/lib/current-store": { getCurrentStoreProduct: async () => null },
   });
   const mashup = loadTypeScript("src/lib/mashup.ts", {
     "@/lib/db": { db },
@@ -105,6 +106,7 @@ async function main() {
     "@/lib/state": { PAYMENT_STATUS: { PAYMENT_VERIFIED: "payment_verified" } },
     "@/lib/audit": { writeAudit: async (entry) => audits.push(entry) },
     "@/lib/network-availability-state": networkAvailabilityState,
+    "@/lib/current-store": { fetchMashupPackages: async () => [] },
   });
 
   assert.equal(await networkAvailabilityState.isNetworkForcedOutOfStock("MTN"), true);

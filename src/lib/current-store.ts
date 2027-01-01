@@ -54,7 +54,8 @@ export interface MashupPackage {
 
 function settings() {
   return {
-    base: (process.env.DATAMART_PUBLIC_API_BASE_URL ?? process.env.DATAMART_API_BASE_URL ?? DEFAULT_PUBLIC_API_BASE).replace(/\/$/, ""),
+    // The private store API base may be only an origin, not the /api/v1 public API.
+    base: (process.env.DATAMART_PUBLIC_API_BASE_URL ?? DEFAULT_PUBLIC_API_BASE).replace(/\/$/, ""),
     slug: process.env.DATAMART_PUBLIC_STORE_SLUG ?? DEFAULT_STORE_SLUG,
   };
 }

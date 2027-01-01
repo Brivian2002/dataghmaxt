@@ -143,8 +143,10 @@ async function main() {
 
   const previousFetch = global.fetch;
   const previousBase = process.env.DATAMART_PUBLIC_API_BASE_URL;
+  const previousPrivateBase = process.env.DATAMART_API_BASE_URL;
   const previousSlug = process.env.DATAMART_PUBLIC_STORE_SLUG;
   process.env.DATAMART_PUBLIC_API_BASE_URL = "https://catalogue.test/api";
+  process.env.DATAMART_API_BASE_URL = "https://api.datamartgh.shop";
   process.env.DATAMART_PUBLIC_STORE_SLUG = "test-store";
   global.fetch = async () => ({
     ok: true,
@@ -163,6 +165,32 @@ async function main() {
   });
 
   try {
+    const normalStockFetch = global.fetch;
+    const requestedUrls = [];
+    global.fetch = async (url) => {
+      requestedUrls.push(url);
+      return { ok: true, json: async () => ({ status: "success", data: { available: true, products: [
+        { isActive: true, inStock: true, sellingPrice: 10, mb: 1024, comboCost: 10 },
+        { network: "YELLO", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: true, _id: "live-mtn" },
+      ] } }) };
+    };
+    delete process.env.DATAMART_PUBLIC_API_BASE_URL;
+    assert.equal((await store.fetchMashupPackages()).length, 1);
+    assert.equal((await store.fetchCurrentStoreProducts()).length, 1);
+    assert.deepEqual(requestedUrls, [
+      "https://api.datamartgh.shop/api/v1/agent-stores/stores/test-store/mashup",
+      "https://api.datamartgh.shop/api/v1/agent-stores/stores/test-store/products",
+    ], "runtime public feeds use the versioned public default, not the private API origin");
+    const defaultEnv = loadTypeScript("src/lib/env.ts", {}).env;
+    assert.equal(defaultEnv.datamartPublicBaseUrl, "https://api.datamartgh.shop/api/v1", "checkout defaults to the public versioned API");
+    assert.equal(defaultEnv.datamartBaseUrl, "https://api.datamartgh.shop", "the private API setting is unchanged");
+    process.env.DATAMART_PUBLIC_API_BASE_URL = "https://catalogue.test/api";
+    requestedUrls.length = 0;
+    assert.equal((await store.fetchMashupPackages()).length, 1);
+    assert.equal(requestedUrls[0], "https://catalogue.test/api/agent-stores/stores/test-store/mashup", "an explicit public API override remains authoritative");
+    assert.equal(loadTypeScript("src/lib/env.ts", {}).env.datamartPublicBaseUrl, "https://catalogue.test/api");
+    global.fetch = normalStockFetch;
+
     const live = await store.fetchCurrentStoreProducts();
     assert.equal(live.find((product) => product.sku === "MTN-1GB").availability, "available");
     assert.equal(live.find((product) => product.sku === "AIRTELTIGO-1GB").availability, "available", "owner-confirmed active AirtelTigo inventory overrides stale provider stock flags");
@@ -277,6 +305,8 @@ async function main() {
     global.fetch = previousFetch;
     if (previousBase === undefined) delete process.env.DATAMART_PUBLIC_API_BASE_URL;
     else process.env.DATAMART_PUBLIC_API_BASE_URL = previousBase;
+    if (previousPrivateBase === undefined) delete process.env.DATAMART_API_BASE_URL;
+    else process.env.DATAMART_API_BASE_URL = previousPrivateBase;
     if (previousSlug === undefined) delete process.env.DATAMART_PUBLIC_STORE_SLUG;
     else process.env.DATAMART_PUBLIC_STORE_SLUG = previousSlug;
   }

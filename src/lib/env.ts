@@ -40,7 +40,7 @@ export const env = {
   /** Public agent-store pull API (catalogue, mashup feed, purchase handoff). */
   datamartPublicBaseUrl: str(
     "DATAMART_PUBLIC_API_BASE_URL",
-    str("DATAMART_API_BASE_URL", "https://api.datamartgh.shop/api/v1")
+    "https://api.datamartgh.shop/api/v1"
   ),
   datamartStoreSlug: str("DATAMART_PUBLIC_STORE_SLUG", "brivian-ltd"),
 

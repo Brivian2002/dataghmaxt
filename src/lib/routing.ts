@@ -14,7 +14,8 @@ import { getAdapterFor, peekRate, tryConsumeRate, type SupplierRow } from "@/lib
 import { ATTEMPT_STATUS, PAYMENT_STATUS, SUPPLIER_STATUS, newIdempotencyKey } from "@/lib/state";
 import { UPSTREAM_NETWORK } from "@/lib/phone";
 import { marginMinor } from "@/lib/money";
-
+import { isNetworkForcedOutOfStock } from "@/lib/network-availability-state";
+import { writeAudit } from "@/lib/audit";
 type PrismaTx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 // Public tracking refreshes every few seconds. Throttle upstream status calls
@@ -153,8 +154,8 @@ async function evaluateCandidate(
     return result;
   }
 
-  // The global manual switch gates new quotes/checkouts; post-payment fulfilment
-  // still requires an active supplier row with live provider stock.
+  // Supplier selection still requires an active, in-stock catalogue row. The
+  // global switch is checked before fulfillment starts, above.
   const product = await db.supplierCatalogueProduct.findFirst({
     where: {
       supplierId: supplier.id,
@@ -302,6 +303,7 @@ export type FulfilResult =
   | { outcome: "needs_reconciliation"; supplierId: string }
   | { outcome: "failed_no_eligible"; reason: string }
   | { outcome: "failed_refund_pending"; reason: string }
+  | { outcome: "manual_review"; reason: string }
   | { outcome: "skipped"; reason: string };
 
 export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
@@ -309,6 +311,23 @@ export async function fulfilPaidOrder(orderId: string): Promise<FulfilResult> {
   if (!order) return { outcome: "skipped", reason: "Order not found" };
   if (order.paymentStatus !== PAYMENT_STATUS.PAYMENT_VERIFIED) {
     return { outcome: "skipped", reason: `Payment not verified (${order.paymentStatus})` };
+  }
+  if (order.supplierStatus === SUPPLIER_STATUS.MANUAL_REVIEW) {
+    return { outcome: "skipped", reason: "Order is held for manual review" };
+  }
+
+  // The switch cannot cancel a hosted payment, but it can stop our own supplier
+  // dispatch when a previously issued checkout is paid after the switch turns ON.
+  if (await isNetworkForcedOutOfStock(order.network)) {
+    const reason = `The global ${order.network} switch is ON; delivery is held for manual review`;
+    await db.internalOrder.update({ where: { id: order.id }, data: { supplierStatus: SUPPLIER_STATUS.MANUAL_REVIEW } });
+    await writeAudit({
+      action: "order.fulfilment.network_switch_hold",
+      entityType: "internal_order",
+      entityId: order.id,
+      newValue: { network: order.network, reason },
+    });
+    return { outcome: "manual_review", reason };
   }
 
   // One fulfilment claim per paid order, enforced by the database (section 7.2).

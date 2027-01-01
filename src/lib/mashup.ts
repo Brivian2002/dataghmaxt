@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { developerMashupPurchase, localPhone } from "@/lib/datamart";
 import { PAYMENT_STATUS } from "@/lib/state";
 import { writeAudit } from "@/lib/audit";
+import { isNetworkForcedOutOfStock } from "@/lib/network-availability-state";
 
 /**
  * MTN MashUp orders - the documented purchase path.
@@ -154,6 +155,19 @@ export async function dispatchMashupOrder(orderId: string): Promise<{ dispatched
   if (!order) return { dispatched: false, detail: "order not found" };
   if (order.paymentStatus !== PAYMENT_STATUS.PAYMENT_VERIFIED) {
     return { dispatched: false, detail: `payment not verified (${order.paymentStatus})` };
+  }
+  // The switch cannot cancel a hosted payment, but it can stop our own DataMart
+  // Developer API dispatch when an older checkout is paid after MashUp is disabled.
+  if (await isNetworkForcedOutOfStock("MASHUP")) {
+    const detail = "The global MashUp switch is ON; delivery is held for manual review";
+    await db.mashupOrder.update({ where: { id: order.id }, data: { upstreamStatus: "manual_review", upstreamNote: detail } });
+    await writeAudit({
+      action: "mashup.dispatch.network_switch_hold",
+      entityType: "mashup_order",
+      entityId: order.id,
+      newValue: { network: "MASHUP", reason: detail },
+    });
+    return { dispatched: false, detail };
   }
   if (order.upstreamStatus === "completed") return { dispatched: true, detail: "already delivered" };
 

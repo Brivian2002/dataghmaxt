@@ -4,6 +4,7 @@ import { StatCard, HealthPill, NetworkDot, PaymentPill, SupplierPill } from "@/c
 import { formatGHS } from "@/lib/money";
 import { maskPhone } from "@/lib/phone";
 import { AdminAgentEarnings } from "@/components/admin-agent-earnings";
+import { NetworkAvailabilityControls } from "@/components/network-availability-controls";
 import { computeOrderMoney, ledgerByOrder } from "@/lib/finance";
 
 export default async function AdminOverview() {
@@ -58,6 +59,8 @@ export default async function AdminOverview() {
         <div className="min-w-0"><p className="section-eyebrow">ADMIN OVERVIEW</p><h1 className="admin-head mt-1">Store overview</h1></div>
         <div className="flex shrink-0 flex-wrap gap-2"><Link href="/admin/docs" className="btn-outline-dark btn-sm">Guide</Link><Link href="/admin/resellers" className="btn-gold btn-sm shrink-0">Resellers →</Link></div>
       </header>
+
+      <NetworkAvailabilityControls endpoint="/api/admin/network-availability" />
 
       <section aria-label="Store performance" className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
         <StatCard label="Customers" value={String(customers)} tone="blue" icon="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6" />

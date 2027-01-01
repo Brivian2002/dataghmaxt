@@ -89,6 +89,7 @@ async function fetchSimpleProducts() {
     const product = {
       upstreamProductId: String(raw._id ?? raw.id ?? raw.product_id ?? canonicalSku),
       canonicalSku,
+      isActive: raw.isActive !== false,
       network: upstreamNetwork,
       capacityGb,
       costMinor,
@@ -99,7 +100,8 @@ async function fetchSimpleProducts() {
     if (
       !current ||
       (product.availability === "available" && current.availability !== "available") ||
-      (product.availability === current.availability && product.costMinor < current.costMinor)
+      (product.availability === current.availability && product.isActive && !current.isActive) ||
+      (product.availability === current.availability && product.isActive === current.isActive && product.costMinor < current.costMinor)
     ) bySku.set(canonicalSku, product);
   }
   const products = [...bySku.values()];
@@ -226,6 +228,7 @@ async function main() {
         network: product.network,
         capacityGb: product.capacityGb,
         supplierCostMinor: product.costMinor,
+        isActive: product.isActive,
         availability: product.availability,
         syncedAt,
       },
@@ -236,6 +239,7 @@ async function main() {
         network: product.network,
         capacityGb: product.capacityGb,
         supplierCostMinor: product.costMinor,
+        isActive: product.isActive,
         availability: product.availability,
         syncedAt,
       },
@@ -244,7 +248,14 @@ async function main() {
 
   await db.supplierCatalogueProduct.updateMany({
     where: { supplierId: supplier.id, canonicalSku: { notIn: products.map((p) => p.canonicalSku) } },
-    data: { availability: "unavailable", syncedAt },
+    data: { isActive: false, availability: "unavailable", syncedAt },
+  });
+  // Existing non-SIMPLE rows predate the active flag. Preserve only their
+  // already-available offers as active; unavailable rows stay fail-closed until
+  // that supplier is explicitly synced again.
+  await db.supplierCatalogueProduct.updateMany({
+    where: { supplierId: { not: supplier.id }, availability: "available", isActive: false },
+    data: { isActive: true },
   });
   await db.supplier.update({ where: { id: supplier.id }, data: { healthStatus: "healthy", lastHealthyAt: syncedAt } });
   console.log(`SIMPLE catalogue synced: ${products.length} offers (${created} products created, ${updated} products preserved).`);

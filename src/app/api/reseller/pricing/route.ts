@@ -19,7 +19,7 @@ export const GET = withAuth(async (_req, { user }) => {
 
   const [baseRows, mashupRows, overrides] = await Promise.all([
     db.product.findMany({ where: { isActive: true }, orderBy: [{ network: "asc" }, { capacityGb: "asc" }] }),
-    fetchMashupPackages(),
+    fetchMashupPackages({ resellerId: reseller.id }),
     db.resellerPrice.findMany({ where: { resellerId: reseller.id } }),
   ]);
   const supplierFloors = await loadEnabledSupplierCostFloors(baseRows.map((product) => product.sku));
@@ -55,7 +55,7 @@ export const PUT = withAuth(async (req: NextRequest, { user }) => {
     const sku = String(item.sku ?? "").trim();
     if (!sku) continue;
     const product = await db.product.findUnique({ where: { sku } });
-    const mashup = sku.startsWith("MTN-MASHUP-") ? (await fetchMashupPackages()).find((offer) => mashupSku(offer.dataMb) === sku) : null;
+    const mashup = sku.startsWith("MTN-MASHUP-") ? (await fetchMashupPackages({ resellerId: reseller.id })).find((offer) => mashupSku(offer.dataMb) === sku) : null;
     if ((!product || !product.isActive) && !mashup) return err(`Unknown bundle ${sku}`, 422, "unknown_sku");
 
     if (item.price === null || item.price === "") {

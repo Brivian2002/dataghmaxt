@@ -29,6 +29,7 @@ export async function loadEnabledSupplierCostFloors(skus: string[]): Promise<Map
   const rows = await db.supplierCatalogueProduct.findMany({
     where: {
       canonicalSku: { in: uniqueSkus },
+      isActive: true,
       availability: "available",
       supplier: { enabled: true },
     },

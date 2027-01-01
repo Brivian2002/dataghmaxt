@@ -23,6 +23,17 @@ function loadTypeScript(relativePath, mocks) {
 
 async function main() {
   const availability = loadTypeScript("src/lib/checkout-availability.ts", {});
+  const networkAvailability = loadTypeScript("src/lib/network-availability.ts", {});
+  assert.equal(networkAvailability.networkAvailabilityScopeKey(), "global");
+  assert.equal(networkAvailability.networkAvailabilityScopeKey("reseller-1"), "global", "all resellers share the main-store setting");
+  assert.equal(networkAvailability.resolveNetworkAvailability(false, null), false, "OFF follows unavailable provider status");
+  assert.equal(networkAvailability.resolveNetworkAvailability(true, null), true, "OFF follows available provider status");
+  assert.equal(networkAvailability.resolveNetworkAvailability(true, true), false, "ON forces out of stock despite provider availability");
+  assert.equal(networkAvailability.resolveNetworkAvailability(false, true), false, "ON remains out of stock when provider is also unavailable");
+  assert.equal(networkAvailability.isNetworkProductAvailable({ isActive: true, availability: "available" }, true), false, "global ON blocks active provider rows");
+  assert.equal(networkAvailability.isNetworkProductAvailable({ isActive: false, availability: "unavailable" }, null), false, "inactive provider rows remain unavailable");
+  assert.equal(networkAvailability.isNetworkProductAvailable({ isActive: true, availability: "unavailable" }, null), false);
+  assert.equal(networkAvailability.isNetworkProductAvailable({ isActive: true, availability: "available" }, null), true);
   assert.equal(availability.isStockUnavailableMessage("Out of stock"), true);
   assert.equal(availability.isStockUnavailableMessage("Insufficient inventory"), true);
   assert.equal(availability.isStockUnavailableMessage("Payment service timed out"), false);
@@ -42,7 +53,18 @@ async function main() {
   let fallbackLookups = 0;
   let productFindManyCalls = 0;
   let mashupFallbackLookups = 0;
+  let forceMtnOutOfStock = true;
+  let forceMashupOutOfStock = false;
   const db = {
+    networkAvailabilityOverride: {
+      findMany: async ({ where }) => {
+        assert.equal(where.scopeKey, "global", "each storefront reads the shared global override");
+        return [
+          ...(forceMtnOutOfStock ? [{ network: "MTN", forceOutOfStock: true }] : []),
+          ...(forceMashupOutOfStock ? [{ network: "MASHUP", forceOutOfStock: true }] : []),
+        ];
+      },
+    },
     productOverride: { findMany: async () => [] },
     mashupOffer: {
       findMany: async () => {
@@ -67,6 +89,7 @@ async function main() {
   const store = loadTypeScript("src/lib/current-store.ts", {
     "@/lib/db": { db },
     "@/lib/money": { cleanCediText: (value) => value },
+    "@/lib/network-availability": networkAvailability,
   });
 
   const previousFetch = global.fetch;
@@ -80,7 +103,7 @@ async function main() {
       status: "success",
       data: {
         products: [
-          { network: "YELLO", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: false, outOfStock: true, _id: "live-mtn" },
+          { network: "YELLO", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: true, outOfStock: false, _id: "live-mtn" },
           { network: "AT_PREMIUM", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: false, outOfStock: true, _id: "live-at" },
           { network: "AT_PREMIUM", capacity: 2, guestSellingPrice: 8.89, basePrice: 7, isActive: false, inStock: false, outOfStock: true, _id: "inactive-at" },
           { network: "TELECEL", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: true, _id: "live-telecel" },
@@ -92,17 +115,24 @@ async function main() {
 
   try {
     const live = await store.fetchCurrentStoreProducts();
-    assert.equal(live.find((product) => product.sku === "MTN-1GB").availability, "unavailable");
+    assert.equal(live.find((product) => product.sku === "MTN-1GB").availability, "available");
     assert.equal(live.find((product) => product.sku === "AIRTELTIGO-1GB").availability, "available", "owner-confirmed active AirtelTigo inventory overrides stale provider stock flags");
     assert.equal(live.find((product) => product.sku === "AIRTELTIGO-2GB").availability, "unavailable", "inactive AirtelTigo rows remain unavailable");
     assert.equal(live.find((product) => product.sku === "MTN-2GB").availability, "unavailable", "missing inStock cannot be treated as available");
 
     const storefront = await store.getStorefrontCatalogue();
-    assert.deepEqual(storefront.map((product) => product.network), ["AIRTELTIGO", "TELECEL"], "owner-confirmed AirtelTigo and explicitly in-stock Telecel offers appear on the live storefront");
+    assert.deepEqual(storefront.map((product) => product.network), ["AIRTELTIGO", "TELECEL"], "global ON hides available MTN from the main storefront");
+    const resellerStorefront = await store.getStorefrontCatalogue({ resellerId: "r1" });
+    assert.deepEqual(resellerStorefront.map((product) => product.network), ["AIRTELTIGO", "TELECEL"], "the same global ON also hides MTN from a reseller storefront");
+    assert.equal(await store.getCurrentStoreProduct("MTN-1GB", { resellerId: "r1", requireFreshStock: true }), null, "global ON blocks quote and checkout product lookup for resellers");
+    assert.equal(await store.getCurrentStoreProduct("AIRTELTIGO-2GB", { resellerId: "r1", requireFreshStock: true }), null, "global ON never makes inactive provider rows sellable");
+    forceMtnOutOfStock = false;
+    assert.deepEqual((await store.getStorefrontCatalogue({ resellerId: "r1" })).map((product) => product.network), ["AIRTELTIGO", "MTN", "TELECEL"], "OFF clears the override and returns to provider inventory for resellers");
     assert.equal(productFindManyCalls, 0, "a live catalogue never falls back to stale active database products");
 
-    const unavailableMtn = await store.getCurrentStoreProduct("MTN-1GB");
-    assert.equal(unavailableMtn, null, "a sold-out live item does not fall back to a stale supplier mapping");
+    forceMtnOutOfStock = true;
+    const forcedOutOfStockMtn = await store.getCurrentStoreProduct("MTN-1GB", { resellerId: "r1" });
+    assert.equal(forcedOutOfStockMtn, null, "global ON does not fall back to a stale supplier mapping");
     assert.equal(fallbackLookups, 0);
     const confirmedTelecel = await store.getCurrentStoreProduct("TELECEL-1GB", { requireFreshStock: true });
     assert.equal(confirmedTelecel.upstreamProductId, "live-telecel", "an explicit live inStock=true signal confirms one bundle is available");
@@ -126,6 +156,10 @@ async function main() {
     });
     const mashupOffers = await store.fetchMashupPackages();
     assert.deepEqual(mashupOffers.map((offer) => offer.dataMb), [1024, 2048], "active offers may omit inStock only when the feed is available; explicit unavailable signals fail closed");
+    forceMashupOutOfStock = true;
+    assert.deepEqual(await store.fetchMashupPackages({ resellerId: "r1" }), [], "global MashUp ON blocks offers for reseller checkout too");
+    forceMashupOutOfStock = false;
+    assert.deepEqual((await store.fetchMashupPackages()).map((offer) => offer.dataMb), [1024, 2048], "MashUp OFF follows provider inventory again");
     assert.equal(mashupFallbackLookups, 0, "MashUp offers never fall back to stale stock records");
 
     global.fetch = async () => ({
@@ -147,6 +181,7 @@ async function main() {
     const strictFallback = await store.getCurrentStoreProduct("MTN-1GB", { requireFreshStock: true });
     assert.equal(strictFallback, null, "checkout fails closed when fresh provider stock cannot be verified");
     assert.equal(fallbackLookups, 0, "strict checkout never falls back to a stale synced mapping");
+    forceMtnOutOfStock = false;
     const fallback = await store.getCurrentStoreProduct("MTN-1GB");
     assert.equal(fallback.priceSource, "synced-catalogue", "the synced mapping remains available when the live feed is unreachable");
     assert.equal(fallbackLookups, 1);

@@ -18,7 +18,7 @@ export default async function ResellerBulkPurchasePage({ params }: { params: Pro
   if (!store || store.status !== "active" || store.user.status !== "active") notFound();
 
   const [catalogue, resellerPrices, basePrices] = await Promise.all([
-    getStorefrontCatalogue(),
+    getStorefrontCatalogue({ resellerId: store.id }),
     loadResellerPrices(store.id),
     loadResellerBasePrices(),
   ]);

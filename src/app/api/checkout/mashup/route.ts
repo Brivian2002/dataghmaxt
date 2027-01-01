@@ -32,8 +32,12 @@ export const POST = withPublic(async (req: NextRequest) => {
   const dataMb = Number(body.dataMb);
   if (!Number.isFinite(dataMb) || dataMb <= 0) return err("Choose a MashUp package first", 422, "package_required");
 
+  const requestedResellerCode = body.resellerCode?.trim() ?? "";
+  const reseller = await activeResellerByCode(requestedResellerCode);
+  if (requestedResellerCode && !reseller) return err("This reseller storefront is unavailable. Please return to the store and try again.", 404, "reseller_unavailable");
+
   // Only live offers with explicit supplier stock confirmation are sellable.
-  const packages = await fetchMashupPackages();
+  const packages = await fetchMashupPackages({ resellerId: reseller?.id });
   const offer = packages.find((p) => p.dataMb === dataMb);
   if (!offer) return err(unavailableBundleMessage("MTN"), 409, "bundle_unavailable");
 
@@ -56,7 +60,6 @@ export const POST = withPublic(async (req: NextRequest) => {
   const reference = newMashupReference();
   // Storefront attribution and price are resolved from the database, never from
   // the amount or price sent by the browser.
-  const reseller = await activeResellerByCode(body.resellerCode);
   const resellerId = reseller?.id ?? null;
   const basePriceMinor = offer.priceMinor;
   const sellingPriceMinor = reseller

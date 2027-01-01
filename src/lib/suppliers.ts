@@ -34,6 +34,7 @@ export interface SupplierProduct {
   capacityGb: number;
   costMinor: number;
   retailPriceMinor?: number;
+  isActive?: boolean;
   availability: "available" | "unavailable";
 }
 
@@ -224,6 +225,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
             capacityGb: Number(p.capacity ?? p.capacity_gb ?? 0),
             costMinor: Math.round(Number(p.basePrice ?? p.price ?? p.cost ?? 0) * 100),
             retailPriceMinor: Math.round(Number(p.sellingPrice ?? p.guestSellingPrice ?? 0) * 100),
+            isActive: p.isActive !== false,
             availability: p.isActive === false || (!ownerConfirmedAtStock && p.inStock === false) ? "unavailable" : "available",
           } as SupplierProduct;
         });
@@ -240,6 +242,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
           network: networkUp,
           capacityGb: Number(p.capacity ?? p.capacity_gb ?? 0),
           costMinor: Math.round(Number(p.price ?? p.cost ?? 0) * 100),
+          isActive: p.isActive !== false,
           availability: (p.available === false ? "unavailable" : "available") as "available" | "unavailable",
         };
       });

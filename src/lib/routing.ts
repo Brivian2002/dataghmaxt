@@ -153,8 +153,16 @@ async function evaluateCandidate(
     return result;
   }
 
+  // The global manual switch gates new quotes/checkouts; post-payment fulfilment
+  // still requires an active supplier row with live provider stock.
   const product = await db.supplierCatalogueProduct.findFirst({
-    where: { supplierId: supplier.id, capacityGb: order.capacityGb, availability: "available", network: UPSTREAM_NETWORK[order.network] ?? order.network },
+    where: {
+      supplierId: supplier.id,
+      capacityGb: order.capacityGb,
+      isActive: true,
+      availability: "available",
+      network: UPSTREAM_NETWORK[order.network] ?? order.network,
+    },
   });
   if (!product) {
     reasons.push("Network/capacity not available in this store's catalogue");

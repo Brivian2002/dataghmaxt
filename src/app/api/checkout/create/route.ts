@@ -42,23 +42,28 @@ export const POST = withPublic(async (req: NextRequest) => {
     return err("Quote expired - please start again", 422, "quote_expired");
   }
 
-  const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
-  const mapping = supplier
-    ? await db.supplierCatalogueProduct.findFirst({
-        where: { supplierId: supplier.id, canonicalSku: quote.sku, availability: "available" },
-      })
-    : null;
-  if (!supplier || !mapping) return err("This bundle is temporarily unavailable", 409, "supplier_unavailable");
-
-  const currentProduct = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true });
-  if (!currentProduct || !currentProduct.upstreamProductId) {
-    return err(unavailableBundleMessage(quote.product.network), 409, "bundle_unavailable");
-  }
-
   const requestedResellerCode = body.resellerCode?.trim() ?? "";
   const reseller = await activeResellerByCode(requestedResellerCode);
   if (requestedResellerCode && !reseller) {
     return err("This reseller storefront is unavailable. Please return to the store and try again.", 404, "reseller_unavailable");
+  }
+
+  const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
+  const mapping = supplier
+    ? await db.supplierCatalogueProduct.findFirst({
+        where: {
+          supplierId: supplier.id,
+          canonicalSku: quote.sku,
+          isActive: true,
+          availability: "available",
+        },
+      })
+    : null;
+  if (!supplier || !mapping) return err("This bundle is temporarily unavailable", 409, "supplier_unavailable");
+
+  const currentProduct = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true, resellerId: reseller?.id });
+  if (!currentProduct || !currentProduct.upstreamProductId) {
+    return err(unavailableBundleMessage(quote.product.network), 409, "bundle_unavailable");
   }
 
   // Re-resolve the amount from server-owned pricing at checkout. Never trust a

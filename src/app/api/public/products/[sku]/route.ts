@@ -20,7 +20,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ sku
   }
   const product = await db.product.findUnique({
     where: { sku: decodeURIComponent(sku) },
-    include: { supplierProducts: { where: { availability: "available", supplier: { enabled: true } } } },
+    include: { supplierProducts: { where: { isActive: true, availability: "available", supplier: { enabled: true } } } },
   });
   if (!product || !product.isActive || product.supplierProducts.length === 0) return err("Product not found", 404);
 

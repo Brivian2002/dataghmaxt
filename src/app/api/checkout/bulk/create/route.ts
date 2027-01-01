@@ -140,14 +140,19 @@ export const POST = withPublic(async (req: NextRequest) => {
     const quote = validQuotes[i];
     const phone = normalizeGhanaPhone(quote.customerPhone);
     if (!phone) return err("One or more recipient numbers are invalid. Refresh the basket and try again.", 422, "phone_invalid");
-    const current = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true });
+    const current = await getCurrentStoreProduct(quote.sku, { requireFreshStock: true, resellerId: reseller?.id });
     if (!current) return err(unavailableBundleMessage(quote.product.network), 409, "bundle_unavailable");
     const expected = storeScope === "reseller"
       ? (await effectiveResellerPriceMinor(reseller!.code, quote.sku, current?.priceMinor ?? 0)) ?? null
       : current?.priceMinor ?? null;
     if (!current.upstreamProductId || expected == null || expected !== quote.sellingPriceMinor) return err("A bundle price has changed. Refresh the basket and review the current total.", 409, "price_changed");
     const supplier = await db.supplier.findFirst({ where: { internalCode: "datamart_simple", enabled: true } });
-    const mapping = supplier ? await db.supplierCatalogueProduct.findFirst({ where: { supplierId: supplier.id, canonicalSku: quote.sku, availability: "available" } }) : null;
+    const mapping = supplier ? await db.supplierCatalogueProduct.findFirst({ where: {
+      supplierId: supplier.id,
+      canonicalSku: quote.sku,
+      isActive: true,
+      availability: "available",
+    } }) : null;
     if (!supplier || !mapping) return err("A selected bundle is temporarily unavailable", 409, "supplier_unavailable");
     const basePriceMinor = storeScope === "reseller" ? await resellerBasePriceMinor(quote.sku, current.priceMinor) : current.priceMinor;
     lines.push({ quote, phone, recipientName: recipientNames[i], basePriceMinor, costMinor: current.costMinor, supplierId: supplier.id });

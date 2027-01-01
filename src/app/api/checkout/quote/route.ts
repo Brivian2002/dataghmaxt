@@ -4,6 +4,7 @@ import { err, ok, readJson, withPublic } from "@/lib/api";
 import { createQuote } from "@/lib/catalogue";
 import { detectNetwork, normalizeGhanaPhone } from "@/lib/phone";
 import { unavailableBundleMessage } from "@/lib/checkout-availability";
+import { activeResellerByCode } from "@/lib/storefront-pricing";
 
 /** POST /api/checkout/quote - calculate and persist a price quote (section 3.4). */
 export const POST = withPublic(async (req: NextRequest) => {
@@ -21,8 +22,11 @@ export const POST = withPublic(async (req: NextRequest) => {
   }
 
   try {
+    const requestedResellerCode = body.resellerCode?.trim() ?? "";
+    const reseller = await activeResellerByCode(requestedResellerCode);
+    if (requestedResellerCode && !reseller) return err("This reseller storefront is unavailable. Please return to the store and try again.", 404, "reseller_unavailable");
     // resellerCode prices the quote at the agent storefront's published price.
-    const quote = await createQuote(product.sku, phone, { resellerCode: body.resellerCode });
+    const quote = await createQuote(product.sku, phone, { resellerCode: body.resellerCode, resellerId: reseller?.id });
     return ok(quote, 201);
   } catch (e) {
     return err(e instanceof Error ? e.message : "Quote failed", 422);

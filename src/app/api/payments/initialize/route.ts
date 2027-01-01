@@ -27,7 +27,7 @@ export const POST = withPublic(async (req: NextRequest) => {
     return ok({ reference: order.publicReference, checkoutUrl: intent.checkoutUrl, paid: true });
   }
 
-  const currentProduct = await getCurrentStoreProduct(order.sku, { requireFreshStock: true });
+  const currentProduct = await getCurrentStoreProduct(order.sku, { requireFreshStock: true, resellerId: order.resellerId });
   if (!currentProduct) {
     return err(unavailableBundleMessage(order.network), 409, "bundle_out_of_stock");
   }

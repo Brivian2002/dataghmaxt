@@ -70,8 +70,8 @@ export default async function ResellerStorefrontPage({ params }: { params: Promi
   const supportPhone = (store.storeSupportPhone ?? "").trim();
   const shareText = encodeURIComponent(`Browse MTN, Telecel and AirtelTigo data bundles on ${storeName}:`);
   const [products, mashupPackages, resellerPrices, basePrices] = await Promise.all([
-    getStorefrontCatalogue(),
-    fetchMashupPackages(),
+    getStorefrontCatalogue({ resellerId: store.id }),
+    fetchMashupPackages({ resellerId: store.id }),
     loadResellerPrices(store.id),
     loadResellerBasePrices(),
   ]);

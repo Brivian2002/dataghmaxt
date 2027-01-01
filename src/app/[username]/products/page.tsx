@@ -38,8 +38,8 @@ export default async function ResellerProductsPage({ params }: { params: Promise
   if (!store) notFound();
 
   const [products, mashupPackages, resellerPrices, basePrices] = await Promise.all([
-    getStorefrontCatalogue(),
-    fetchMashupPackages(),
+    getStorefrontCatalogue({ resellerId: store.id }),
+    fetchMashupPackages({ resellerId: store.id }),
     loadResellerPrices(store.id),
     loadResellerBasePrices(),
   ]);

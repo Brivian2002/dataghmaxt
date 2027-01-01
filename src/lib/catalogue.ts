@@ -76,18 +76,19 @@ export async function syncSupplierCatalogue(supplierId: string): Promise<{ synce
           network: p.network,
           capacityGb: p.capacityGb,
           supplierCostMinor: p.costMinor,
+          isActive: p.isActive !== false,
           availability: p.availability,
           syncedAt,
         },
       });
       changes.push(`+${p.canonicalSku}`);
     } else {
-      if (existing.supplierCostMinor !== p.costMinor || existing.availability !== p.availability) {
-        changes.push(`~${p.canonicalSku} cost ${existing.supplierCostMinor}->${p.costMinor} ${existing.availability}->${p.availability}`);
+      if (existing.supplierCostMinor !== p.costMinor || existing.isActive !== (p.isActive !== false) || existing.availability !== p.availability) {
+        changes.push(`~${p.canonicalSku} cost ${existing.supplierCostMinor}->${p.costMinor} active ${existing.isActive}->${p.isActive !== false} ${existing.availability}->${p.availability}`);
       }
       await db.supplierCatalogueProduct.update({
         where: { id: existing.id },
-        data: { supplierCostMinor: p.costMinor, availability: p.availability, syncedAt, upstreamProductId: p.upstreamProductId },
+        data: { supplierCostMinor: p.costMinor, isActive: p.isActive !== false, availability: p.availability, syncedAt, upstreamProductId: p.upstreamProductId },
       });
     }
   }
@@ -97,7 +98,7 @@ export async function syncSupplierCatalogue(supplierId: string): Promise<{ synce
   if (incomingSkus.length > 0) {
     await db.supplierCatalogueProduct.updateMany({
       where: { supplierId, canonicalSku: { notIn: incomingSkus } },
-      data: { availability: "unavailable", syncedAt },
+      data: { isActive: false, availability: "unavailable", syncedAt },
     });
   }
 
@@ -125,19 +126,24 @@ export interface QuoteResult {
  * belongs to an agent storefront (resellerCode), the agent's published price
  * for the SKU replaces the base price - it can only raise the base price.
  */
-export async function createQuote(sku: string, customerPhone: string, opts?: { resellerCode?: string }): Promise<QuoteResult> {
+export async function createQuote(sku: string, customerPhone: string, opts?: { resellerCode?: string; resellerId?: string }): Promise<QuoteResult> {
   const product = await db.product.findUnique({ where: { sku } });
   if (!product) throw new Error("Product not available");
   // Live customer-store price when reachable; otherwise the synced catalogue
   // price captured from the same feed at build/sync time (priceSource
   // "synced-catalogue"). Both keep the customer price aligned with the store.
-  const liveProduct = await getCurrentStoreProduct(sku, { requireFreshStock: true });
+  const liveProduct = await getCurrentStoreProduct(sku, { requireFreshStock: true, resellerId: opts?.resellerId });
   if (!liveProduct) {
     throw new Error(unavailableBundleMessage(product.network));
   }
 
   const mapping = await db.supplierCatalogueProduct.findFirst({
-    where: { canonicalSku: sku, availability: "available", supplier: { enabled: true } },
+    where: {
+      canonicalSku: sku,
+      isActive: true,
+      availability: "available",
+      supplier: { enabled: true },
+    },
     orderBy: { supplierCostMinor: "asc" },
   });
   const estimatedCostMinor = liveProduct?.costMinor ?? mapping?.supplierCostMinor ?? product.sellingPriceMinor;

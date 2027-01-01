@@ -1,5 +1,12 @@
 import { db } from "@/lib/db";
 import { cleanCediText } from "@/lib/money";
+import {
+  isNetworkProductAvailable,
+  networkAvailabilityScopeKey,
+  NETWORK_AVAILABILITY_KEYS,
+  resolveNetworkAvailability,
+  type NetworkAvailabilityControl,
+} from "@/lib/network-availability";
 
 const DEFAULT_PUBLIC_API_BASE = "https://api.datamartgh.shop/api/v1";
 const DEFAULT_STORE_SLUG = "brivian-ltd";
@@ -20,6 +27,7 @@ export interface CurrentStoreProduct {
   isOnSale: boolean;
   priceSource: "customer-store" | "synced-catalogue";
   availability: "available" | "unavailable";
+  isActive: boolean;
 }
 
 export interface StorefrontProduct {
@@ -84,12 +92,16 @@ async function applyMashupOverrides(offers: MashupPackage[]): Promise<MashupPack
   }
 }
 
-export async function fetchMashupPackages(): Promise<MashupPackage[]> {
+export async function fetchMashupPackages(options: { resellerId?: string | null; ignoreNetworkAvailabilityOverride?: boolean; ignoreProductOverrides?: boolean } = {}): Promise<MashupPackage[]> {
+  const scopeKey = networkAvailabilityScopeKey(options.resellerId);
+  const networkOverrides = options.ignoreNetworkAvailabilityOverride ? new Map<string, boolean>() : await networkAvailabilityOverrideMap(scopeKey);
+  const forceOutOfStock = networkOverrides.get("MASHUP");
+  if (forceOutOfStock === true) return [];
   const { base, slug } = settings();
   const body = await fetchJson(`${base}/agent-stores/stores/${encodeURIComponent(slug)}/mashup`);
   const data = dataObject(body);
   const rows = Array.isArray(data?.products) ? data.products as Array<Record<string, unknown>> : [];
-  if (body?.status !== "success" || data?.available !== true) return [];
+  if (body?.status !== "success" || !data || data.available !== true) return [];
   const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
@@ -118,7 +130,7 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
       validityDays: Number(row.validityDays ?? 30),
     }];
   });
-  return applyMashupOverrides(parsed);
+  return options.ignoreProductOverrides ? parsed : applyMashupOverrides(parsed);
 }
 
 /** Normalized upstream store identity, secured for future updates (section 8). */
@@ -208,13 +220,15 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
       originalPriceMinor,
       isOnSale: originalPriceMinor !== null || row.isOnSale === true,
       priceSource: "customer-store",
+      isActive: row.isActive !== false,
       availability: row.isActive === false || (!ownerConfirmedAtStock && (row.inStock !== true || row.outOfStock === true)) ? "unavailable" : "available",
     };
     const existing = bySku.get(sku);
     if (
       !existing ||
       (product.availability === "available" && existing.availability !== "available") ||
-      (product.availability === existing.availability && product.priceMinor < existing.priceMinor)
+      (product.availability === existing.availability && product.isActive && !existing.isActive) ||
+      (product.availability === existing.availability && product.isActive === existing.isActive && product.priceMinor < existing.priceMinor)
     ) bySku.set(sku, product);
   }
   return [...bySku.values()].sort((a, b) => a.network.localeCompare(b.network) || a.capacityGb - b.capacityGb);
@@ -256,7 +270,7 @@ async function syncedCatalogueFallback(): Promise<StorefrontProduct[]> {
 async function syncedProductFallback(sku: string): Promise<CurrentStoreProduct | null> {
   try {
     const mapping = await db.supplierCatalogueProduct.findFirst({
-      where: { canonicalSku: sku, availability: "available", supplier: { enabled: true } },
+      where: { canonicalSku: sku, isActive: true, availability: "available", supplier: { enabled: true } },
       orderBy: { supplierCostMinor: "asc" },
     });
     if (!mapping) return null;
@@ -273,6 +287,7 @@ async function syncedProductFallback(sku: string): Promise<CurrentStoreProduct |
       priceMinor: product?.sellingPriceMinor ?? mapping.supplierCostMinor,
       originalPriceMinor: null,
       isOnSale: false,
+      isActive: true,
       priceSource: "synced-catalogue",
       availability: "available",
     };
@@ -290,6 +305,17 @@ async function overrideMap(): Promise<Map<string, { hidden: boolean; priceOverri
   } catch (e) {
     console.error("[current-store] override lookup failed:", e instanceof Error ? e.message : e);
     return new Map();
+  }
+}
+
+/** One global network override map shared by every storefront. */
+async function networkAvailabilityOverrideMap(scopeKey: string): Promise<Map<string, boolean>> {
+  try {
+    const rows = await db.networkAvailabilityOverride.findMany({ where: { scopeKey }, select: { network: true, forceOutOfStock: true } });
+    return new Map(rows.map((row) => [row.network, row.forceOutOfStock]));
+  } catch (e) {
+    console.error("[current-store] network availability lookup failed:", e instanceof Error ? e.message : e);
+    throw e;
   }
 }
 
@@ -313,12 +339,17 @@ function applyOverride(
   return product;
 }
 
-export async function getStorefrontCatalogue(): Promise<StorefrontProduct[]> {
-  const [live, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
+export async function getStorefrontCatalogue(options: { resellerId?: string | null } = {}): Promise<StorefrontProduct[]> {
+  const scopeKey = networkAvailabilityScopeKey(options.resellerId);
+  const [live, overrides, networkOverrides] = await Promise.all([
+    fetchCurrentStoreProducts(),
+    overrideMap(),
+    networkAvailabilityOverrideMap(scopeKey),
+  ]);
   if (live !== null) {
     return live
-      .filter((p) => p.availability === "available")
-      .map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, ...product }) => product)
+      .filter((p) => isNetworkProductAvailable(p, networkOverrides.get(p.network)))
+      .map(({ costMinor: _costMinor, upstreamProductId: _upstreamProductId, priceSource: _priceSource, availability: _availability, isActive: _isActive, ...product }) => product)
       .map((p) => applyOverride(p, overrides.get(p.sku)))
       .filter((p): p is StorefrontProduct => p !== null);
   }
@@ -327,15 +358,21 @@ export async function getStorefrontCatalogue(): Promise<StorefrontProduct[]> {
   // empty so stale offers are not exposed as available.
   const fallback = await syncedCatalogueFallback();
   return fallback
+    .filter((p) => networkOverrides.get(p.network) !== true)
     .map((p) => applyOverride(p, overrides.get(p.sku)))
     .filter((p): p is StorefrontProduct => p !== null);
 }
 
-export async function getCurrentStoreProduct(sku: string, options: { requireFreshStock?: boolean } = {}): Promise<CurrentStoreProduct | null> {
-  const [products, overrides] = await Promise.all([fetchCurrentStoreProducts(), overrideMap()]);
+export async function getCurrentStoreProduct(sku: string, options: { requireFreshStock?: boolean; resellerId?: string | null } = {}): Promise<CurrentStoreProduct | null> {
+  const scopeKey = networkAvailabilityScopeKey(options.resellerId);
+  const [products, overrides, networkOverrides] = await Promise.all([
+    fetchCurrentStoreProducts(),
+    overrideMap(),
+    networkAvailabilityOverrideMap(scopeKey),
+  ]);
   if (products !== null) {
-    const live = products.find((p) => p.sku === sku && p.availability === "available");
-    if (!live) return null;
+    const live = products.find((p) => p.sku === sku);
+    if (!live || !isNetworkProductAvailable(live, networkOverrides.get(live.network))) return null;
     const override = overrides.get(sku);
     if (override?.hidden) return null;
     if (override?.priceOverrideMinor != null && override.priceOverrideMinor > 0) {
@@ -348,13 +385,48 @@ export async function getCurrentStoreProduct(sku: string, options: { requireFres
   // A successful feed is authoritative, including an empty feed or a SKU that
   // is now marked out of stock.
   const fallback = await syncedProductFallback(sku);
-  if (!fallback) return null;
+  if (!fallback || !isNetworkProductAvailable(fallback, networkOverrides.get(fallback.network))) return null;
   const override = overrides.get(sku);
   if (override?.hidden) return null;
   if (override?.priceOverrideMinor != null && override.priceOverrideMinor > 0) {
     return { ...fallback, priceMinor: Math.round(override.priceOverrideMinor) };
   }
   return fallback;
+}
+
+/** Effective and provider network state for the dashboard switch panel. */
+export async function getNetworkAvailabilityControls(resellerId?: string | null): Promise<NetworkAvailabilityControl[]> {
+  const scopeKey = networkAvailabilityScopeKey(resellerId);
+  const [liveProducts, mashupOffers, overrides] = await Promise.all([
+    fetchCurrentStoreProducts(),
+    fetchMashupPackages({ resellerId, ignoreNetworkAvailabilityOverride: true, ignoreProductOverrides: true }),
+    networkAvailabilityOverrideMap(scopeKey),
+  ]);
+  const providerAvailable = new Map<string, boolean>(NETWORK_AVAILABILITY_KEYS.map((network) => [network, false]));
+  if (liveProducts !== null) {
+    for (const product of liveProducts) {
+      if (isNetworkProductAvailable(product, undefined)) providerAvailable.set(product.network, true);
+    }
+  } else {
+    const fallback = await syncedCatalogueFallback();
+    const mappings = fallback.length ? await db.supplierCatalogueProduct.findMany({
+      where: {
+        canonicalSku: { in: fallback.map((product) => product.sku) },
+        isActive: true,
+        availability: "available",
+        supplier: { enabled: true },
+      },
+      select: { canonicalSku: true },
+    }) : [];
+    const availableSkus = new Set(mappings.map((mapping) => mapping.canonicalSku));
+    for (const product of fallback) if (availableSkus.has(product.sku)) providerAvailable.set(product.network, true);
+  }
+  if (mashupOffers.length > 0) providerAvailable.set("MASHUP", true);
+  return NETWORK_AVAILABILITY_KEYS.map((network) => {
+    const available = providerAvailable.get(network) ?? false;
+    const override = overrides.get(network) ?? null;
+    return { network, providerAvailable: available, enabled: resolveNetworkAvailability(available, override), override };
+  });
 }
 
 /** One row of the Admin > Store Products table. */

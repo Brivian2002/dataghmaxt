@@ -78,6 +78,20 @@ model Reseller {
   bulkCheckouts     BulkCheckout[]
 }
 
+/// One global forced-out-of-stock override per network, shared by main and reseller storefronts.
+/// A missing row means normal provider-controlled availability.
+model NetworkAvailabilityOverride {
+  id        String   @id @default(cuid())
+  scopeKey  String
+  network   String   // MTN | TELECEL | AIRTELTIGO | MASHUP
+  forceOutOfStock Boolean
+  updatedBy String
+  updatedAt DateTime @updatedAt
+
+  @@unique([scopeKey, network])
+  @@index([scopeKey])
+}
+
 // One global switch controls whether the Blogger-backed marketplace is shown
 // on the main and reseller storefronts.
 model MarketplaceConfig {
@@ -218,6 +232,7 @@ model SupplierCatalogueProduct {
   network           String // upstream value: YELLO | TELECEL | AT_PREMIUM
   capacityGb        Float
   supplierCostMinor Int
+  isActive          Boolean  @default(false) // distinct from temporary stock availability; manual ON never revives inactive rows
   availability      String // available | unavailable
   syncedAt          DateTime @default(now())
 

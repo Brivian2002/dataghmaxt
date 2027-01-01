@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { formatGHC } from "@/lib/money";
 import { NetworkDot } from "@/components/ui";
 import type { MashupPackage } from "@/lib/current-store";
+import { reviewActionState } from "@/lib/buy-flow-state";
 
 interface ProductLite {
   sku: string;
@@ -77,6 +78,14 @@ export function BuyFlow({
   const bundles = useMemo(() => products.filter((p) => p.network === network), [products, network]);
   const selected = products.find((p) => p.sku === sku) ?? null;
   const oneGbBundle = bundles.find((p) => p.capacityGb === 1);
+  const reviewAction = reviewActionState({
+    bundleUnavailable,
+    busy,
+    phoneLength: phone.length,
+    hasSelection: Boolean(mashup || selected),
+    compact,
+    priceLabel: formatGHC(mashup?.priceMinor ?? selected?.priceMinor ?? 0),
+  });
 
   function pickNetwork(n: string) {
     setNetwork(n);
@@ -166,6 +175,8 @@ export function BuyFlow({
         if (data.code === "bundle_unavailable" || data.code === "bundle_out_of_stock") {
           setBundleUnavailable(true);
           setVerification(null);
+          setQuote(null);
+          setStep(3);
           return;
         }
         setError(data.error ?? "Could not validate the recipient number");
@@ -214,6 +225,7 @@ export function BuyFlow({
           if (dataM.code === "bundle_unavailable" || dataM.code === "bundle_out_of_stock") {
             setBundleUnavailable(true);
             setVerification(null);
+            setStep(3);
             if (checkoutTab && !checkoutTab.closed) checkoutTab.close();
             return;
           }
@@ -238,6 +250,8 @@ export function BuyFlow({
         if (data.code === "bundle_unavailable" || data.code === "bundle_out_of_stock") {
           setBundleUnavailable(true);
           setVerification(null);
+          setQuote(null);
+          setStep(3);
           if (checkoutTab && !checkoutTab.closed) checkoutTab.close();
           return;
         }
@@ -439,10 +453,10 @@ export function BuyFlow({
               {!compact ? <button onClick={() => setStep(2)} className="btn-outline">Back</button> : null}
               <button
                 onClick={validateAndQuote}
-                disabled={busy || phone.length < 9 || bundleUnavailable || (!mashup && !selected)}
+                disabled={reviewAction.disabled}
                 className={storefrontModal || compact ? "min-h-11 flex-1 rounded-xl bg-black px-5 py-2.5 text-sm font-extrabold text-brand-gold hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" : "btn-gold flex-1"}
               >
-                {busy ? <CheckingLabel /> : compact ? `Review ${formatGHC(mashup?.priceMinor ?? selected?.priceMinor ?? 0)}` : "Continue to payment"}
+                {reviewAction.label}
               </button>
               {compact && !storefrontModal ? <button type="button" onClick={() => void checkNumber()} disabled={busy || phone.length < 9} className="min-h-11 rounded-xl border border-black/30 px-4 py-2.5 text-sm font-semibold text-[#17243a] hover:bg-black/5 disabled:opacity-50">Check number</button> : null}
             </div>
@@ -527,10 +541,6 @@ export function BuyFlow({
 /** Renders a real check mark without relying on JSX text escape handling. */
 function CheckGlyph() {
   return <span aria-hidden="true">{"\u2713"}</span>;
-}
-
-function CheckingLabel() {
-  return <span>{"Checking\u2026"}</span>;
 }
 
 function OpeningLabel() {

@@ -115,13 +115,25 @@ async function main() {
             { isActive: true, sellingPrice: 10, mb: 1024, comboCost: 10 },
             { isActive: true, inStock: true, sellingPrice: 12, mb: 2048, comboCost: 12 },
             { isActive: true, inStock: false, sellingPrice: 14, mb: 3072, comboCost: 14 },
+            { isActive: true, inStock: true, outOfStock: true, sellingPrice: 16, mb: 4096, comboCost: 16 },
+            { isActive: false, inStock: true, sellingPrice: 18, mb: 5120, comboCost: 18 },
+            { isActive: true, inStock: null, sellingPrice: 20, mb: 6144, comboCost: 20 },
           ],
         },
       }),
     });
     const mashupOffers = await store.fetchMashupPackages();
-    assert.deepEqual(mashupOffers.map((offer) => offer.dataMb), [2048], "MashUp checkout catalogue includes only explicit live in-stock offers");
+    assert.deepEqual(mashupOffers.map((offer) => offer.dataMb), [1024, 2048], "active offers may omit inStock only when the feed is available; explicit unavailable signals fail closed");
     assert.equal(mashupFallbackLookups, 0, "MashUp offers never fall back to stale stock records");
+
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        status: "success",
+        data: { available: false, products: [{ isActive: true, sellingPrice: 10, mb: 1024, comboCost: 10 }] },
+      }),
+    });
+    assert.deepEqual(await store.fetchMashupPackages(), [], "an unavailable provider feed blocks active rows without item stock signals");
 
     global.fetch = async () => ({ ok: true, json: async () => ({ status: "success", data: { products: [] } }) });
     assert.deepEqual(await store.getStorefrontCatalogue(), [], "a successful empty catalogue remains empty");

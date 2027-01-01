@@ -93,7 +93,18 @@ export async function fetchMashupPackages(): Promise<MashupPackage[]> {
   const parsed = rows.flatMap((row) => {
     const price = Number(row.sellingPrice);
     const dataMb = Number(row.mb);
-    if (row.isActive !== true || row.inStock !== true || row.outOfStock === true || !Number.isFinite(price) || price <= 0 || !Number.isFinite(dataMb) || dataMb <= 0) return [];
+    // The public MashUp feed uses a top-level availability flag plus per-row isActive,
+    // and may omit inStock. If the field is present, require an explicit true signal.
+    const hasStockSignal = Object.prototype.hasOwnProperty.call(row, "inStock");
+    if (
+      row.isActive !== true ||
+      (hasStockSignal && row.inStock !== true) ||
+      row.outOfStock === true ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      !Number.isFinite(dataMb) ||
+      dataMb <= 0
+    ) return [];
     return [{
       title: cleanCediText(
         `${dataMb >= 1024 ? `${(dataMb / 1024).toFixed(2)}GB` : `${dataMb}MB`} MTN MashUp`

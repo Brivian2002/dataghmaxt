@@ -216,6 +216,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
         return list.map((p) => {
           const networkUp = String(p.network ?? "").toUpperCase();
           const canonical = Object.entries(UPSTREAM_NETWORK).find(([, up]) => up === networkUp)?.[0] ?? networkUp;
+          const ownerConfirmedAtStock = networkUp === "AT_PREMIUM" && p.isActive === true;
           return {
             upstreamProductId: String(p._id ?? p.id ?? ""),
             canonicalSku: `${canonical}-${Number(p.capacity ?? p.capacity_gb ?? 0)}GB`,
@@ -223,7 +224,7 @@ function createLiveAdapter(supplier: SupplierRow): DataMartSupplierAdapter {
             capacityGb: Number(p.capacity ?? p.capacity_gb ?? 0),
             costMinor: Math.round(Number(p.basePrice ?? p.price ?? p.cost ?? 0) * 100),
             retailPriceMinor: Math.round(Number(p.sellingPrice ?? p.guestSellingPrice ?? 0) * 100),
-            availability: p.isActive === false || p.inStock === false ? "unavailable" : "available",
+            availability: p.isActive === false || (!ownerConfirmedAtStock && p.inStock === false) ? "unavailable" : "available",
           } as SupplierProduct;
         });
       }

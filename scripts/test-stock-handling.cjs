@@ -81,7 +81,8 @@ async function main() {
       data: {
         products: [
           { network: "YELLO", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: false, outOfStock: true, _id: "live-mtn" },
-          { network: "AT_PREMIUM", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: true, outOfStock: true, _id: "live-at" },
+          { network: "AT_PREMIUM", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: false, outOfStock: true, _id: "live-at" },
+          { network: "AT_PREMIUM", capacity: 2, guestSellingPrice: 8.89, basePrice: 7, isActive: false, inStock: false, outOfStock: true, _id: "inactive-at" },
           { network: "TELECEL", capacity: 1, guestSellingPrice: 4.89, basePrice: 3.5, isActive: true, inStock: true, _id: "live-telecel" },
           { network: "YELLO", capacity: 2, guestSellingPrice: 8.89, basePrice: 7, isActive: true, _id: "live-unknown-stock" },
         ],
@@ -92,11 +93,12 @@ async function main() {
   try {
     const live = await store.fetchCurrentStoreProducts();
     assert.equal(live.find((product) => product.sku === "MTN-1GB").availability, "unavailable");
-    assert.equal(live.find((product) => product.sku === "AIRTELTIGO-1GB").availability, "unavailable", "explicit outOfStock wins over inStock");
+    assert.equal(live.find((product) => product.sku === "AIRTELTIGO-1GB").availability, "available", "owner-confirmed active AirtelTigo inventory overrides stale provider stock flags");
+    assert.equal(live.find((product) => product.sku === "AIRTELTIGO-2GB").availability, "unavailable", "inactive AirtelTigo rows remain unavailable");
     assert.equal(live.find((product) => product.sku === "MTN-2GB").availability, "unavailable", "missing inStock cannot be treated as available");
 
     const storefront = await store.getStorefrontCatalogue();
-    assert.deepEqual(storefront.map((product) => product.network), ["TELECEL"], "sold-out offers are filtered from the live storefront");
+    assert.deepEqual(storefront.map((product) => product.network), ["AIRTELTIGO", "TELECEL"], "owner-confirmed AirtelTigo and explicitly in-stock Telecel offers appear on the live storefront");
     assert.equal(productFindManyCalls, 0, "a live catalogue never falls back to stale active database products");
 
     const unavailableMtn = await store.getCurrentStoreProduct("MTN-1GB");

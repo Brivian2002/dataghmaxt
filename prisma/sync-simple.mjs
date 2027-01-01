@@ -85,6 +85,7 @@ async function fetchSimpleProducts() {
     const retailPriceMinor = Math.round(Number(raw.sellingPrice ?? raw.guestSellingPrice ?? 0) * 100);
     const canonicalSku = `${network}-${capacityGb}GB`;
     if (!network || !Number.isFinite(capacityGb) || capacityGb <= 0 || !Number.isFinite(costMinor) || costMinor < 0) continue;
+    const ownerConfirmedAtStock = upstreamNetwork === "AT_PREMIUM" && raw.isActive === true;
     const product = {
       upstreamProductId: String(raw._id ?? raw.id ?? raw.product_id ?? canonicalSku),
       canonicalSku,
@@ -92,7 +93,7 @@ async function fetchSimpleProducts() {
       capacityGb,
       costMinor,
       retailPriceMinor,
-      availability: raw.isActive === false || raw.inStock !== true || raw.outOfStock === true ? "unavailable" : "available",
+      availability: raw.isActive === false || (!ownerConfirmedAtStock && (raw.inStock !== true || raw.outOfStock === true)) ? "unavailable" : "available",
     };
     const current = bySku.get(canonicalSku);
     if (

@@ -195,6 +195,8 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
     const originalPriceMinor = Number.isFinite(wasPrice) && wasPrice > livePrice ? Math.round(wasPrice * 100) : null;
     const sku = `${network}-${capacityGb}GB`;
     const cost = Number(row.basePrice ?? livePrice);
+    // The owner confirmed AirtelTigo inventory while the provider stock flags remain stale.
+    const ownerConfirmedAtStock = upstreamNetwork === "AT_PREMIUM" && row.isActive === true;
     const product: CurrentStoreProduct = {
       upstreamProductId: String(row._id ?? row.id ?? ""),
       sku,
@@ -206,7 +208,7 @@ export async function fetchCurrentStoreProducts(): Promise<CurrentStoreProduct[]
       originalPriceMinor,
       isOnSale: originalPriceMinor !== null || row.isOnSale === true,
       priceSource: "customer-store",
-      availability: row.isActive === false || row.inStock !== true || row.outOfStock === true ? "unavailable" : "available",
+      availability: row.isActive === false || (!ownerConfirmedAtStock && (row.inStock !== true || row.outOfStock === true)) ? "unavailable" : "available",
     };
     const existing = bySku.get(sku);
     if (

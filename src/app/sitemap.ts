@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
 import { fetchBlogPosts, fetchMarketplaceItems } from "@/lib/marketplace";
+import { NETWORK_LANDING_PAGES } from "@/lib/network-landing-pages";
 
 /**
  * Site map for crawlers: every public page plus the active reseller
@@ -19,6 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${base}/` },
     { url: `${base}/buy` },
+    ...NETWORK_LANDING_PAGES.map((network) => ({ url: `${base}/buy/${network.slug}` })),
     { url: `${base}/resellers` },
     { url: `${base}/about` },
     { url: `${base}/contact` },

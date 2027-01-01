@@ -90,9 +90,9 @@ export function SiteFooter() {
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-goldLight">Networks</p>
           <ul className="mt-4 space-y-2 text-sm text-brand-fog">
-            <li><Link href="/buy?network=MTN" className="hover:text-white">MTN bundles</Link></li>
-            <li><Link href="/buy?network=TELECEL" className="hover:text-white">Telecel bundles</Link></li>
-            <li><Link href="/buy?network=AIRTELTIGO" className="hover:text-white">AirtelTigo bundles</Link></li>
+            <li><Link href="/buy/mtn" className="hover:text-white">MTN bundles</Link></li>
+            <li><Link href="/buy/telecel" className="hover:text-white">Telecel bundles</Link></li>
+            <li><Link href="/buy/airteltigo" className="hover:text-white">AirtelTigo bundles</Link></li>
           </ul>
         </div>
         <div>

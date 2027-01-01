@@ -8,8 +8,9 @@ import { BuyFlow } from "@/components/buy-flow";
 import { BRAND } from "@/lib/brand";
 import { formatGHCFrom } from "@/lib/money";
 import type { Metadata } from "next";
+import { NETWORK_LANDING_PAGES } from "@/lib/network-landing-pages";
 
-export const metadata: Metadata = {
+const buyPageMetadata: Metadata = {
   title: "Buy Ghana Data Bundles Online",
   description: "Compare current MTN, Telecel, AirtelTigo and MTN MashUp data bundles in Ghana cedis. Enter a recipient number, pay by mobile money or card, and track delivery.",
   alternates: { canonical: "/buy" },
@@ -20,6 +21,27 @@ export const metadata: Metadata = {
     images: [{ url: "/logo.png", width: 512, height: 512, alt: "DataGHmart logo" }],
   },
 };
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
+  const params = await searchParams;
+  const networkCode = typeof params.network === "string" ? params.network.toUpperCase() : "";
+  const network = NETWORK_LANDING_PAGES.find((item) => item.code === networkCode);
+  const filteredNetwork = network && Object.keys(params).every((key) => key === "network") ? network : null;
+  const canonical = filteredNetwork ? `/buy/${filteredNetwork.slug}` : "/buy";
+
+  return {
+    ...buyPageMetadata,
+    title: filteredNetwork?.title ?? buyPageMetadata.title,
+    description: filteredNetwork?.description ?? buyPageMetadata.description,
+    alternates: { canonical },
+    openGraph: {
+      title: filteredNetwork ? `${filteredNetwork.title} | DataGHmart` : "Buy Ghana Data Bundles Online | DataGHmart",
+      description: filteredNetwork?.description ?? "Compare live MTN, Telecel, AirtelTigo and MTN MashUp offers, then check out and track your order.",
+      url: canonical,
+      images: [{ url: "/logo.png", width: 512, height: 512, alt: "DataGHmart logo" }],
+    },
+  };
+}
 export const dynamic = "force-dynamic";
 
 export default async function BuyPage() {
@@ -34,11 +56,7 @@ export default async function BuyPage() {
     isOnSale: p.isOnSale,
   }));
   const cheapest = products.length ? Math.min(...products.map((p) => p.priceMinor)) : 0;
-  const networks = [
-    { code: "MTN", name: "MTN" },
-    { code: "TELECEL", name: "Telecel" },
-    { code: "AIRTELTIGO", name: "AirtelTigo" },
-  ].map((network) => {
+  const networks = NETWORK_LANDING_PAGES.map((network) => {
     const offers = products.filter((product) => product.network === network.code);
     return { ...network, lowest: offers.length ? Math.min(...offers.map((offer) => offer.priceMinor)) : null };
   });
@@ -113,7 +131,7 @@ export default async function BuyPage() {
               <div key={network.code} className="card flex flex-col items-start p-5">
                 <h3 className="text-lg font-extrabold text-brand-navy">{network.name} data bundles</h3>
                 <p className="mt-2 text-sm text-brand-muted">{network.lowest !== null ? `Current offers from ${formatGHCFrom(network.lowest)}.` : "Check current availability in the catalogue."}</p>
-                <a href={`/buy?network=${network.code}#choose-bundle`} className="mt-4 text-sm font-bold text-brand-goldHover underline underline-offset-4">Browse {network.name} bundles</a>
+                <Link href={`/buy/${network.slug}`} className="mt-4 text-sm font-bold text-brand-goldHover underline underline-offset-4">Browse {network.name} bundles</Link>
               </div>
             ))}
           </div>

@@ -250,13 +250,6 @@ async function main() {
     where: { supplierId: supplier.id, canonicalSku: { notIn: products.map((p) => p.canonicalSku) } },
     data: { isActive: false, availability: "unavailable", syncedAt },
   });
-  // Existing non-SIMPLE rows predate the active flag. Preserve only their
-  // already-available offers as active; unavailable rows stay fail-closed until
-  // that supplier is explicitly synced again.
-  await db.supplierCatalogueProduct.updateMany({
-    where: { supplierId: { not: supplier.id }, availability: "available", isActive: false },
-    data: { isActive: true },
-  });
   await db.supplier.update({ where: { id: supplier.id }, data: { healthStatus: "healthy", lastHealthyAt: syncedAt } });
   console.log(`SIMPLE catalogue synced: ${products.length} offers (${created} products created, ${updated} products preserved).`);
 
